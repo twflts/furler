@@ -8,7 +8,7 @@ __Furler__ is a keyboard-driven launcher for Windows.
 It indexes the names, attributes, and paths of the folders and files you register. Type part of a name to start a program or open a file.
 It has a simple, modern GUI that matches Windows 11. A setting switches it to the look of a classic Windows application.
 
-![app1](assets/app2.png)
+![app2](assets/app2.png)
 
 
 ## Requirements
