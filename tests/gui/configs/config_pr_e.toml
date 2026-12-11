@@ -1,0 +1,15 @@
+# 索引の対象のオプション（verify_index_options.ps1）。 %FURLER_PR_SHORT% は、スクリプトが設定する。
+default_index = "P"
+
+[[index]]
+name = "P"
+search_target = "name"
+
+# 設定 e: .git を除外する（3.5）。
+[[index.definition]]
+dir = '%TEMP%\furler-v2\p\root'
+exclude = ['.git']
+
+[ui]
+rows = 10
+close_on_blur = false

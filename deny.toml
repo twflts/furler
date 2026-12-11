@@ -1,0 +1,28 @@
+# cargo-deny の設定（cargo-deny 0.20 系）。 実行は build/podman_build.sh audit（Podman のビルド環境）。
+# ライセンスの許可リストは、scripts/check_licenses.py の DEFAULT_ALLOW と同じにする。
+# MPL、LGPL、GPL は、採用前に利用者へ確認する（プロジェクトの方針）ため、許可しない。
+
+[graph]
+targets = ["x86_64-pc-windows-gnu", "aarch64-pc-windows-msvc"]
+
+[advisories]
+# 修正版が存在する既知の脆弱性を含む依存を使わない（要件 nfr/9.4）。
+unmaintained = "all"
+unsound = "all"
+# 取り下げ（yank）された版を使わない（全体レビュー D32）。
+yanked = "deny"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.93
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unlicense"]
+
+[bans]
+multiple-versions = "warn"
+# バージョン指定のない（`*`）依存を拒否する。 ワークスペース内のパス依存は、除く（全体レビュー D32）。
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,23 @@
+# verify_index_options.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+IX-P0
+IX-P1
+IX-A-normal
+IX-A-hidden
+IX-A-inside
+IX-A-deep
+IX-A-git
+IX-A-system
+IX-A-link
+IX-B-normal
+IX-B-hidden
+IX-B-inside
+IX-B-system
+IX-B-deep
+IX-B-git
+IX-B-link
+IX-B-cycle-warn
+IX-C-warn
+IX-C-others
+IX-D-short
+IX-E-normal
+IX-E-git

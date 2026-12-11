@@ -1,0 +1,4 @@
+# verify_dll_search.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+DL-PRECONDITION
+DL-LOADED
+DL-OUTSIDE

@@ -1,0 +1,59 @@
+# Furler の仮想ワークスペース。 構成は docs/repository_layout.md。
+[workspace]
+resolver = "3"
+members = ["crates/furler-core", "crates/furler-win", "crates/furler", "crates/furler-tools"]
+# PoC は使い捨てで、独立したワークスペースを持つ。 製品の crate から参照しない。
+exclude = ["poc"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+authors = ["twofaults <twofaults@users.noreply.github.com>"]
+publish = false
+
+[workspace.dependencies]
+furler-core = { path = "crates/furler-core" }
+furler-win = { path = "crates/furler-win" }
+
+# 全 crate に共通の lint。 crate ごとの追加（コアの unsafe の禁止、Win32 層の unsafe の規則）は、各 lib.rs の属性で指定する。
+[workspace.lints.rust]
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stdout = "warn"
+print_stderr = "warn"
+
+# リリースは、大きさを優先し（opt-level = "s"）、速度に効く crate だけを 3 にする（docs/specs/nfr/design.md の「main（起動）」）。
+# 実測（2026-11-25）: 全体を 3 にした 1,501,696 バイトに対して 1,335,808 バイト（-11 %）。 検索の速度は同等、復元は約 8 % 遅い。
+# panic は中断にする（docs/specs/nfr/design.md の「パニックの扱い」）。
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+# 速度に効く crate: 検索、索引、スナップショット（furler-core）、展開と圧縮（ruzstd）、そのチェックサム（twox-hash）、
+# 部分一致の走査（memchr）、正規表現（regex-lite）。
+[profile.release.package.furler-core]
+opt-level = 3
+
+[profile.release.package.ruzstd]
+opt-level = 3
+
+[profile.release.package.twox-hash]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.regex-lite]
+opt-level = 3

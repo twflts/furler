@@ -1,0 +1,12 @@
+# verify_ui_transparency.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+TR-A-SEE
+TR-A-CLICK
+TR-A-HALF
+TR-A-TEXT
+TR-A-DEFAULT
+TR-A-CLASSIC
+TR-B-SEE
+TR-B-TEXT
+TR-R-NONE
+TR-LOG
+TR-LOOK

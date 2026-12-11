@@ -1,0 +1,3 @@
+# verify_ui_style.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+ST-B9
+ST-LOOK

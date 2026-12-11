@@ -1,0 +1,44 @@
+# Furler の設定（呼び出しキー、既定のキー、再読み込み、終了、スナップショットの確認）。 UTF-8。
+# 試験データ: %TEMP%\furler-v2\t\items と ui\kinds（tests\gui\gui_testdata.ps1）。
+default_index = "V"
+
+[index.V]
+search_target = "name"
+
+[[index.V.definition]]
+dir = '%TEMP%\furler-v2\t\items'
+
+[index.K]
+search_target = "name"
+
+[[index.K.definition]]
+dir = '%TEMP%\furler-v2\ui\kinds'
+recurse = false
+
+[hotkey]
+keys = ["W-C-S-j"]
+
+# ---- 見た目 --------------------------------------------------------------
+# 配色は OS に合わせる（theme = "system"）。 余白は、各項目の最小値（0）にする。
+# 枠（border_width）は、既定の 1 のまま。 余白を 0 にしても、1 画素の枠が残る。
+[ui]
+theme = "system"
+rows = 5
+close_on_blur = true
+
+[ui.window]
+title_bar = true
+padding = 0
+gap = 0
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+row_padding = 0
+line_spacing = 0
+
+[ui.status]
+row_padding = 0
+line_spacing = 0

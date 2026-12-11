@@ -1,0 +1,28 @@
+# keybindings-modes 7.5 の実機の確認用（docs/verification/keybindings_notation_runbook.md）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+
+# 設定 a: 既定のキーのまま、入力欄の標準の編集のキー（C-z 元に戻す、C-x 切り取り、Delete）を遮断する
+[keys]
+"C-z" = "none"
+"C-x" = "none"
+"Delete" = "none"
+

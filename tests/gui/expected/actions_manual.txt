@@ -1,0 +1,9 @@
+# manual_actions.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+AM-CLIP
+AM-TEXT
+AM-IMAGE
+AM-FOLDER
+AM-RUN-CMD
+AM-RUN-URL
+AM-UAC
+AM-LNK

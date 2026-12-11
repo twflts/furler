@@ -1,0 +1,26 @@
+# Furler の設定（ウィンドウの表示、移動、タイトルバーの確認。 タイトルバーあり、ダーク）。 UTF-8。
+# 試験データ: %TEMP%\furler-v2\ui\kinds（tests\gui\gui_testdata.ps1）。
+default_index = "K"
+
+[index.K]
+search_target = "name"
+
+[[index.K.definition]]
+dir = '%TEMP%\furler-v2\ui\kinds'
+recurse = false
+
+# ---- ホットキー ----------------------------------------------------------
+# Win+A は、RegisterHotKey で登録できないため、キーボード フック（hook_keys）で受ける。
+# keys の Win+Ctrl+I は、フックが働かない場合（管理者権限のウィンドウが前面にあるとき）の予備。
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+
+[ui]
+theme = "dark"
+
+[ui.window]
+title_bar = true
+remember_position = false
+padding = 12
+gap = 0

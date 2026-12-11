@@ -1,0 +1,60 @@
+# Furler の設定（引数入力のモードの確認。 actions 6）。 UTF-8。 ケース b: 既定の上書き（exe と lnk は入らない。 md は open で入る。 txt は外部アプリケーションで入る）。
+# 試験データ: %TEMP%\furler-v2\ui\args（tests\gui\gui_testdata.ps1 が作る）。
+default_index = "Args"
+
+[index.Args]
+search_target = "name"
+
+[[index.Args.definition]]
+dir = '%TEMP%\furler-v2\ui\args'
+recurse = false
+
+
+# ---- ホットキー ----------------------------------------------------------
+# Win+A は、RegisterHotKey で登録できないため、キーボード フック（hook_keys）で受ける。
+# keys の Win+Ctrl+I は、フックが働かない場合（管理者権限のウィンドウが前面にあるとき）の予備。
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+
+# ---- 見た目 --------------------------------------------------------------
+# 配色は OS に合わせる（theme = "system"）。 余白は、各項目の最小値（0）にする。
+# 枠（border_width）は、既定の 1 のまま。 余白を 0 にしても、1 画素の枠が残る。
+[ui]
+theme = "system"
+
+[ui.window]
+title_bar = true
+padding = 0
+gap = 0
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+row_padding = 0
+line_spacing = 0
+
+[ui.status]
+row_padding = 0
+line_spacing = 0
+
+# 外部アプリケーション: 受け取った引数を、環境変数 ECHOARGS_OUT のファイルに書く（echoargs.exe は、配布しない試験用）。
+[[external]]
+name = "EchoArgs"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{1}", "{path}", "{2:quote}"]
+
+[[args_ext]]
+ext = ["exe", "lnk"]
+args_input = false
+
+[[args_ext]]
+ext = "md"
+use = "open"
+
+[[args_ext]]
+ext = "txt"
+use = "external"
+external_name = "EchoArgs"

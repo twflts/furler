@@ -1,0 +1,21 @@
+# verify_ui_wincolor.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+WC-A-ROW
+WC-A-LOG
+WC-C-LOG
+WC-B-ROW
+WC-C-ROW
+WC-D-ROW
+WC-D-BAR
+WC-E-ROW
+WC-E-BAR
+WC-F-FOCUS
+WC-G-ROW
+WC-H-OPACITY
+WC-I-OPACITY
+WC-J-OPACITY
+WC-K-OPACITY
+WC-L-HOVER
+WC-M-HOVER
+WC-N-HOVER
+WC-O-HOVER
+WC-LOOK

@@ -1,0 +1,47 @@
+[package]
+name = "furler-win"
+description = "Furler の Win32 層（監視、列挙、ウィンドウ、実行。 unsafe はここに集約する）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+furler-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Environment",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+# 計測用のビルド（`furler-core` の `timing-trace` を有効にする）。
+timing-trace = ["furler-core/timing-trace"]
+# 診断用のビルド。 フックの経過を、ローカル用フォルダーの hook_trace.log に追記する（`hooktrace`）。 配布するビルドには、含めない。
+hook-trace = []
+
+[lints]
+workspace = true

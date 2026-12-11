@@ -1,0 +1,15 @@
+# verify_ui_kind.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+KD-T1
+KD-T2
+KD-T3
+KD-T6
+KD-O1
+KD-O2
+KD-K1
+KD-K2
+KD-T1-content
+KD-T2-content
+KD-T4
+KD-T5
+KD-O1-content
+KD-X

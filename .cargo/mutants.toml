@@ -1,0 +1,78 @@
+# cargo-mutants（Mutation Testing）の設定。
+# 対象は、OS に依存しない furler-core だけにする。 cargo-mutants は cfg を解釈せず、Linux では、Windows 専用のコード
+# （furler-win、furler の cfg(windows)）の変異を、誤って「生存」と報告するため（https://mutants.rs/limitations.html）。
+# 対象は、examine_globs ではなく、exclude_globs で限る。 27.1.0 では、examine_globs を書くと、コマンドラインの --file で
+# 対象を絞れない（実測。 --file の範囲に加えて、examine_globs の全体が対象になる）。
+exclude_globs = [
+    "crates/furler-win/**",
+    "crates/furler/**",
+    # 診断ツールのバイナリは、OS の収集だけを持つ（Windows 専用の cfg）。 判定は lib にあり、対象にする。
+    "crates/furler-tools/src/bin/**",
+    # 計測用（timing-trace）の記録は、試験の対象外の副作用だけを持つ。
+    "crates/furler-core/src/common/trace.rs",
+]
+
+# 試験は、単体試験（--lib）だけを実行する。 furler-core には、結合試験（tests/）と doctest がなく、
+# rustdoc の起動を省ける。 結合試験か doctest を足したら、この行を見直す。
+additional_cargo_test_args = ["--lib"]
+# 試験のタイムアウトの下限（秒）。 既定は 20 秒。 変異のない試験は約 1 秒で、自動の値
+# （5 倍）より長い 10 秒で足りる。 全件の実行で、タイムアウトの 96 個が約 38 分を使っていた。
+minimum_test_timeout = 10
+
+# 生存として報告しない変異（正規表現は、cargo mutants --list の名前と照合する）。 2026-11-26 の全件の実行の生存を、
+# 1 件ずつ調べた。
+# 行番号を含む正規表現は、同じ名前の検出される変異と区別するためのもの。 ソースの行が動くと外れ、生存として再び
+# 報告される（見落としにはならない。 その時点で、行番号を直す）。
+exclude_re = [
+    # ---- A. 論理的に等価（結果が必ず同じ） ----
+    'index/snapshot\.rs:\d+:\d+: replace \| with \^ in put_varint',           # 第 7 ビットは常に 0
+    'index/build\.rs:95:\d+: replace > with >= in walk_definition',           # 長さが同じなら根そのもの
+    'index/config\.rs:.*replace > with >= in read_indexes',                    # 直前の腕が 128 文字以下を受ける
+    'index/data\.rs:.*replace match guard p != NO_PARENT with true in IndexData::dir_path',  # 次の周回で打ち切る
+    'index/event\.rs:.*replace Lister::first_visit -> bool with true',         # 既定の実装も true
+    'index/names\.rs:.*replace < with <= in Bitmap::get',                      # 位置 len のビットは常に 0
+    'keys/controller\.rs:.*replace < with <= in Controller::dispatch_normal',  # switch_index が範囲を検査する
+    'keys/controller\.rs:.*delete match arm Action::None in Controller::dispatch',  # 各モードの表も、None を無視する（空の列）ため、先に返しても結果が同じ
+    'rules/config\.rs:162:\d+: replace &= with \|= in read_definition',       # ok は真で始まり、根の有無で決まる
+    'rules/definition\.rs:.*delete ! in Definition::is_pruned',                # root_excluded は global_exclude に入る
+    'rules/pattern\.rs:\d+:69: replace \+ with \* in disables_case_insensitivity',  # 1 回余分に回るだけ
+    'rules/wildcard\.rs:\d+:37: replace \+ with \* in Wildcard::is_match',    # 戻り先が * 自身で、記録し直す
+    'search/engine\.rs:.*replace SearchEngine::stop with \(\)',                # Drop が同じ停止を行う
+    'search/mode\.rs:.*replace > with >= in ModeState::advance',               # 要素 1 つで位置が変わらない
+    'search/rank\.rs:.*replace <impl HistoryRanks for NoHistory>::entries -> Vec<\(String, u64\)> with vec!\[\]$',  # 元も空
+    'search/rank\.rs:.*replace > with >= in top_by_name_then_path',            # 全件を選び、同じ並べ替えをする
+    'search/scan\.rs:\d+:(36|32): replace \+ with \* in scan_arena',          # item_end は常に hit + 1 以上
+    'common/store\.rs:\d+:27: replace match guard e\.kind\(\) == io::ErrorKind::AlreadyExists with false in Storage::create_new',  # 直後の作成も同じ失敗を返す
+    'ui/layout\.rs:\d+:39: replace - with \+ in place_window',                # clamp の上限は効かない
+    'ui/listmodel\.rs:\d+:\d+: replace < with <= in ListModel::scroll_to_current',  # 同じ値の代入
+    'ui/rowfmt\.rs:\d+:\d+: replace - with \+ in Slot<.*>::shrink',           # deficit の減り方が同じ
+    'ui/safe_text\.rs:\d+:\d+: replace > with >= in to_atoms',                # 製品は同じ種類の区間を隣り合わせない
+    'ui/theme\.rs:\d+:\d+: replace \| with \^ in Rgb::colorref',              # 成分のビットが重ならない
+    'ui/winpos\.rs:\d+:\d+: replace > with >= in PositionTable::set',         # drain(..0) は何もしない
+    'ui/winpos\.rs:\d+:\d+: replace - with / in PositionTable::set',          # 33 - 32 == 33 / 32
+    'actions/lnk\.rs:19:40: replace << with >>$',                              # 1 << 0 == 1 >> 0
+    'actions/lnk\.rs:.*replace \| with \^ in local_target',                    # 定数のビットが重ならない
+    'watch/diff\.rs:.*replace DiffSink::ready with \(\)',                      # 既定の本体は引数を捨てるだけ
+    'ui/iconscale\.rs:.*replace < with <= in plan_icon_draw',                # 同じ大きさは、先に Native で返す
+    'ui/iconscale\.rs:.*replace > with >= in plan_icon_draw',                # 同上
+    'ui/rowfmt\.rs:\d+:\d+: delete match arm ElemKind::(Fill|Icon) in build_slots',  # 最後の腕が同じ結果を返す（ui 14）
+    'ui/theme\.rs:\d+:\d+: replace < with <= in adjust_selection',          # 割合 100 の混色は、混ぜない値と同じ。 比の境界は、実数が一致しない
+    'ui/wincolor\.rs:\d+:\d+: replace > with >= in readable_text',         # 黒と白の比が、ちょうど等しい灰色は、実数では存在しない
+    'ui/compose\.rs:10[12]:\d+: replace < with <= in rounded_coverage',   # w == 2r のとき、選ぶ中心が同じ（要件 16）
+    'furler-tools/src/redact\.rs:\d+:\d+: replace < with <= in Redactor::apply',  # at == len のとき、残りは空で一致しない（nfr 10.7）
+    # ---- B. 結果は同じで、性能、ロックの単位、確保の回数だけが変わる ----
+    'index/snapshot\.rs:319:\d+: replace \* with (\+|/)',                      # PREALLOC_MAX（確保の容量だけ）
+    'index/set\.rs:\d+:\d+: replace \|\| with && in IndexSet::compact_if_needed',  # 競合の時機だけ
+    # IndexSet::apply の区切り（1 回の排他ロックで適用する件数と時間）だけ。 同じ行の検出される変異を除外しないよう、1 つずつ書く
+    'index/set\.rs:314:\d+: replace < with <= in IndexSet::apply',
+    'index/set\.rs:315:\d+: replace (&& with \|\||< with <=) in IndexSet::apply',
+    'index/set\.rs:316:\d+: replace (&& with \|\||== with !=|\|\| with &&|< with (<=|>|==)) in IndexSet::apply',
+    'index/data\.rs:.*replace > with (==|>=) in IndexData::depth',              # 深さ 16,384 付近の同順位の並びだけ
+    'index/lookup\.rs:.*replace (\^= with (\||&)=|>> with <<) in mix',         # ハッシュの分布だけ（結果は同じ）
+    'search/scan\.rs:\d+:14: replace \+= with \*= in scan_arena',             # 中断の確認の頻度だけ
+    'search/scan\.rs:.*replace <= with > in scan_all',                         # 並列の数だけ
+    # ---- C. 結果が変わり得るが、単体試験で再現できない（利用者の判断で除外。 2026-12-02。 注入点は設けない） ----
+    'search/engine\.rs:.*replace SearchEngine::is_running -> bool with true',  # スレッドの生成の失敗だけ
+    'common/store\.rs:\d+:27: replace match guard e\.kind\(\) == io::ErrorKind::AlreadyExists with true in Storage::create_new',
+    'common/store\.rs:\d+:36: replace == with != in Storage::create_new',     # ハード リンクの非対応だけ
+]

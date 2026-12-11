@@ -1,0 +1,6 @@
+# verify_ui_icon_cache.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+IS-RELOAD-DIR
+IS-SAVE
+IS-ONE-FILE
+IS-LOAD
+IS-LOG

@@ -1,0 +1,8 @@
+# verify_ui_opacity.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+OP-DRAG-b
+OP-DRAG-k
+OP-LOOK
+OP-CARET
+OP-SELECT
+OP-INACTIVE
+OP-IME

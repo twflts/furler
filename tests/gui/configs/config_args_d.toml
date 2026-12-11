@@ -1,0 +1,69 @@
+# Furler の設定（引数入力のモードの確認。 actions 6）。 UTF-8。 ケース d: txt だけを索引にし、外部アプリケーション 2 つ（echoargs。 先頭が EchoArgs、2 つ目が EchoArgsTwo）で、方法の選択（actions 6.17〜6.21）を確かめる。 Enter が起動するのは、echoargs だけ。
+# 試験データ: %TEMP%\furler-v2\ui\args（tests\gui\gui_testdata.ps1 が作る）。
+default_index = "Args"
+
+[index.Args]
+search_target = "name"
+
+[[index.Args.definition]]
+dir = '%TEMP%\furler-v2\ui\args'
+recurse = false
+include = ["*.txt", "*.md", "*.log"]
+
+# ---- ホットキー ----------------------------------------------------------
+# Win+A は、RegisterHotKey で登録できないため、キーボード フック（hook_keys）で受ける。
+# keys の Win+Ctrl+I は、フックが働かない場合（管理者権限のウィンドウが前面にあるとき）の予備。
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+
+# ---- 見た目 --------------------------------------------------------------
+# 配色は OS に合わせる（theme = "system"）。 余白は、各項目の最小値（0）にする。
+# 枠（border_width）は、既定の 1 のまま。 余白を 0 にしても、1 画素の枠が残る。
+[ui]
+theme = "system"
+
+[ui.window]
+title_bar = true
+padding = 0
+gap = 0
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+row_padding = 0
+line_spacing = 0
+
+[ui.status]
+row_padding = 0
+line_spacing = 0
+
+# 外部アプリケーション: 受け取った引数を、環境変数 ECHOARGS_OUT のファイルに書く（echoargs.exe は、配布しない試験用）。
+[[external]]
+name = "EchoArgs"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{1}", "{path}", "{2:quote}"]
+
+# 2 つ目の方法。 先頭の EchoArgs と、書式で区別する（先頭に "second" を付ける）。
+[[external]]
+name = "EchoArgsTwo"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["second", "{path}", "{1}"]
+
+[[args_ext]]
+ext = "txt"
+use = "external"
+external_name = ["EchoArgs", "EchoArgsTwo"]
+
+# 方法が 1 つの対象（External Launcher モードに入れない確認用）。
+[[args_ext]]
+ext = "md"
+use = "open"
+
+# 内蔵の方法と外部アプリケーションの混在（open を先頭、EchoArgs を 2 番目）。
+[[args_ext]]
+ext = "log"
+use = "external"
+external_name = ["open", "EchoArgs"]

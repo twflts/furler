@@ -1,0 +1,213 @@
+//! `furler-report`: Furler の現在の状態を、テキストで出力する（`nfr/10.6`、`nfr/10.7`）。 読み取りだけを行う。
+//!
+//! サポートに送る情報の採取に使う。 既定で、ユーザー名、コンピューター名、プロファイル配下のパスを置き換え、
+//! インデックスの項目のパスと履歴のパスを出力しない。 使い方は `--help`。
+
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use furler_tools::report::{ReportArgs, USAGE, parse_report_args};
+use std::process::ExitCode;
+
+#[cfg(windows)]
+mod gather {
+    use furler_core::appconfig::ReadEnv;
+    use furler_core::common::limits::CONFIG_MAX_BYTES;
+    use furler_core::common::log::LOG_FILE;
+    use furler_tools::inspect::{sample_paths, summarize_storage};
+    use furler_tools::redact::Redactor;
+    use furler_tools::report::{
+        ConfigState, OsFacts, ReportInput, SAMPLE_PATHS, collect_config, collect_log,
+    };
+    use furler_win::env_lookup::get_env;
+    use std::io::{Read, Seek, SeekFrom};
+    use std::path::Path;
+    use std::time::UNIX_EPOCH;
+
+    /// ログを読む大きさの上限（末尾から）。 ログの上限（1 MiB）の数世代分。
+    const LOG_READ_MAX: u64 = 4 * 1024 * 1024;
+
+    fn unix_secs(t: std::time::SystemTime) -> Option<i64> {
+        t.duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|d| i64::try_from(d.as_secs()).ok())
+    }
+
+    fn modified_secs(path: &Path) -> Option<i64> {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(unix_secs)
+    }
+
+    fn read_tail(path: &Path, max: u64) -> Option<(String, u64)> {
+        let mut f = std::fs::File::open(path).ok()?;
+        let len = f.metadata().ok()?.len();
+        f.seek(SeekFrom::Start(len.saturating_sub(max))).ok()?;
+        let mut buf = Vec::new();
+        f.take(max).read_to_end(&mut buf).ok()?;
+        Some((String::from_utf8_lossy(&buf).into_owned(), len))
+    }
+
+    pub fn run(full: bool, with_log: bool) -> Result<(ReportInput, Redactor), String> {
+        let layout = furler_win::known_folders::resolve_storage()
+            .map_err(|code| format!("保存先を解決できない（OS エラー {code}）"))?;
+        let env = ReadEnv {
+            lookup: &get_env,
+            fs: &furler_win::actions::WinFs,
+            root: &furler_win::root_probe::WinRootProbe,
+        };
+        // 設定。
+        let config_path = layout.config_dir.join("config.toml");
+        let config_len = std::fs::metadata(&config_path).ok().map(|m| m.len());
+        let raw = match config_len {
+            Some(n) if n <= CONFIG_MAX_BYTES => std::fs::read(&config_path).ok(),
+            _ => None,
+        };
+        let mut config = collect_config(raw.as_deref(), &env);
+        config.bytes = config_len;
+        config.modified = modified_secs(&config_path);
+        if let Some(n) = config_len {
+            if n > CONFIG_MAX_BYTES {
+                config.state = ConfigState::Defaulted(format!("TooLarge {{ bytes: {n} }}"));
+            } else if raw.is_none() {
+                config.state = ConfigState::Defaulted("Unreadable".to_string());
+            }
+        }
+        // 保存ファイル。
+        let files = summarize_storage(&layout.local_dir);
+        let samples = if full {
+            files
+                .iter()
+                .map(|f| {
+                    let bytes = std::fs::read(layout.local_dir.join(&f.name)).unwrap_or_default();
+                    (f.name.clone(), sample_paths(&bytes, SAMPLE_PATHS))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // ログ。
+        let log = if with_log {
+            read_tail(&layout.local_dir.join(LOG_FILE), LOG_READ_MAX)
+                .map(|(text, len)| collect_log(&text, len))
+        } else {
+            None
+        };
+        let ver = furler_win::sysinfo::os_version();
+        let os = OsFacts {
+            product_name: ver.product_name,
+            build: ver.build,
+            revision: ver.revision,
+            display_version: ver.display_version,
+            dpi: Some(furler_win::sysinfo::system_dpi()),
+            apps_dark: Some(furler_win::ui::gdi::os_apps_use_dark()),
+            transparency: furler_win::sysinfo::transparency_enabled(),
+            high_contrast: Some(furler_win::ui::gdi::high_contrast()),
+            furler_running: furler_win::sysinfo::furler_running(),
+        };
+        let local_parent = layout.local_dir.parent().map(Path::to_path_buf);
+        let config_parent = layout.config_dir.parent().map(Path::to_path_buf);
+        let path_rule = |p: Option<std::path::PathBuf>, to: &str| {
+            p.map(|p| (p.to_string_lossy().into_owned(), to.to_string()))
+        };
+        let env_rule = |name: &str, to: &str| get_env(name).map(|v| (v, to.to_string()));
+        let rules: Vec<(String, String)> = [
+            path_rule(local_parent, "%LOCALAPPDATA%"),
+            path_rule(config_parent, "%APPDATA%"),
+            env_rule("LOCALAPPDATA", "%LOCALAPPDATA%"),
+            env_rule("APPDATA", "%APPDATA%"),
+            furler_win::known_folders::profile_dir()
+                .ok()
+                .map(|p| (p, "%USERPROFILE%".to_string())),
+            env_rule("USERPROFILE", "%USERPROFILE%"),
+            env_rule("USERNAME", "<user>"),
+            env_rule("COMPUTERNAME", "<computer>"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let input = ReportInput {
+            tool_version: env!("CARGO_PKG_VERSION").to_string(),
+            generated_at: unix_secs(std::time::SystemTime::now()).unwrap_or(0),
+            os,
+            config_dir: layout.config_dir.to_string_lossy().into_owned(),
+            local_dir: layout.local_dir.to_string_lossy().into_owned(),
+            config,
+            files,
+            log,
+            samples,
+            full,
+        };
+        Ok((input, Redactor::new(&rules)))
+    }
+
+    /// 出力先が、保存先のフォルダーの中なら、拒否する（設定、履歴、スナップショット、ログを、上書きせず、保存先に、ファイルを作らない）。
+    /// 出力先がまだないときは、置き先のフォルダーで判定する。
+    pub fn check_out_path(out: &str) -> Result<(), String> {
+        let layout = furler_win::known_folders::resolve_storage()
+            .map_err(|c| format!("保存先を解決できない（OS エラー {c}）"))?;
+        let path = Path::new(out);
+        let resolved = std::fs::canonicalize(path).ok().or_else(|| {
+            let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
+            let name = path.file_name()?;
+            std::fs::canonicalize(parent.unwrap_or_else(|| Path::new(".")))
+                .ok()
+                .map(|d| d.join(name))
+        });
+        let Some(target) = resolved else {
+            return Ok(());
+        };
+        for dir in [&layout.config_dir, &layout.local_dir] {
+            if let Ok(d) = std::fs::canonicalize(dir)
+                && target.starts_with(&d)
+            {
+                return Err("--out に、Furler の保存先のフォルダーの中は指定できない".to_string());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn run(a: &ReportArgs) -> Result<(), String> {
+    use furler_tools::report::render;
+    if let Some(out) = &a.out {
+        gather::check_out_path(out)?;
+    }
+    let (input, redactor) = gather::run(a.full, !a.no_log)?;
+    let text = render(&input, &redactor);
+    match &a.out {
+        Some(path) => std::fs::write(path, text.as_bytes()).map_err(|e| format!("書けない: {e}")),
+        None => {
+            print!("{text}");
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn run(_: &ReportArgs) -> Result<(), String> {
+    Err("furler-report は、Windows だけで使える".to_string())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let parsed = match parse_report_args(&args) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("エラー: {e}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    if parsed.help {
+        print!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    match run(&parsed) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("エラー: {e}");
+            ExitCode::from(1)
+        }
+    }
+}

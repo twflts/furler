@@ -1,0 +1,6 @@
+# 改行は、リポジトリの中で LF にそろえる。
+# README の TOML の例を読む試験（appconfig.rs の include_str!）と、build/*.sh（コンテナの bash）が、CRLF だと失敗するため。
+* text=auto eol=lf
+
+# 画像は、改行の変換と差分の対象にしない。
+*.png binary

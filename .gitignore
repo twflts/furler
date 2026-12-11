@@ -1,0 +1,53 @@
+# ビルドの成果物（作り直せる）。 `target/` は、crates/ の下で cargo を実行した場合の出力も除く
+target/
+/poc/target/
+/poc/target-static/
+/dist/
+mutants.out/
+mutants.out.old/
+__pycache__/
+*.pyc
+*.rs.bk
+*.orig
+*.rej
+
+# 参照専用の資料（公開しない）
+/original_*/
+
+# Claude Code への指示（公開しない。 公開の時点で、公開用に整えて含めるかを決める）
+/CLAUDE.md
+
+# 開発ツールの設定、作業の記録、個人の設定（公開しない。 cc-sdd は scripts/install_cc_sdd.sh で導入する）。
+# .claude/ の全体を除く（rules、skills、settings.json、memo、backup、settings.local.json のほか、今後できるファイルも含める）
+/.claude/
+/docs/settings/
+
+# 開発の管理の補助スクリプト（altodo の作業の記録が前提のため、公開しない）
+/scripts/altodo_set.py
+/scripts/expand_tasks_to_altodo.py
+/scripts/mark_design.py
+
+# 実機の確認の作業用（設定、スクリーンショット、ログ。 利用者の環境のパスを含む）
+/tmp/
+
+# 作業の記録（公開しない）
+/project.altodo
+/project_done.altodo
+/bug_reports/
+
+# 秘密情報（誤って置いても、コミットしない）
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+.mcp.json
+
+# エディターと OS の生成物
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

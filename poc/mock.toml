@@ -1,0 +1,81 @@
+# PoC-06 / PoC-09 のウィンドウ実験と操作モックの設定。実行ファイルと同じフォルダーに置く。
+# 書式は `キー = 値` の行のみ（# 以降はコメント）。値を変えて再起動するか、F5 で再読み込みする。
+# 不正な値は警告になり、既定の値が使われる。
+
+# 呼び出しキー（例: Win+Ctrl+I、Alt+Space、Win+Space、F13、CapsLock）
+hotkey = "Win+Ctrl+I"
+
+# 前面化の方式（1: SetForegroundWindow のみ、2: AttachThreadInput を併用、
+# 3: ALT キー入力の送出を併用、4: 最前面属性を併用）
+activate = 1
+
+# 他のウィンドウがアクティブになったときに閉じるか（on / off）
+close_on_blur = "off"
+
+# 呼び出すたびに入力欄を空にするか（on / off）
+clear_on_show = "on"
+
+# IME の変換中の文字列でも、検索を更新するか（on / off）
+ime_live = "on"
+
+# 表示する候補の行数（1〜30）
+rows = 10
+
+# ウィンドウの上端の位置（モニターの作業領域の高さに対する %。0〜90）
+position_y_percent = 20
+
+# パスの置き方（inline: 名前の右、second_line: 2 行目、right: 右寄せ）
+path_style = "right"
+
+# 拡張子の強調（bold: 太字、color: 色、underline: 下線）
+ext_emphasis = "underline"
+
+# 制御文字の記号の形式（code: ‹U+202E›、name: ‹RLO›）
+control_char_style = "code"
+
+# ZWJ と ZWNJ の扱い（always: 常に可視化、never: 可視化しない、
+# aware: 絵文字・ZWNJ を使う文字の間は可視化しない）
+zwj = "aware"
+
+# アイコンを表示するか（on / off）
+icons = "on"
+
+# 検索モードの配列。先頭が既定。F2 で順に切り替える（2 つでもよい）。
+# 使える名前: partial、wildcard、regex
+modes = ["partial", "wildcard", "regex"]
+
+# 正規表現でも、半角スペース区切りの AND にするか（on / off）。
+# on のとき、語の中のスペースは \x20 と書く。
+regex_and = "off"
+
+# 検索の対象（name: ファイル名のみ、path: パスを含める）
+match_target = "name"
+
+# Ctrl+Enter で呼び出す外部アプリケーション。{paths} は選択した全件、{path} は 1 件目。
+external = "notepad.exe {paths}"
+
+# ---- フォントと色（PoC-09 で試す。F5 で再読み込みすると反映される）----
+# `system` は OS の設定を使う。フォントの既定は、OS のアイコン タイトル用フォント。
+# 色の既定は、OS のシステム カラー（COLOR_WINDOW、COLOR_WINDOWTEXT、COLOR_HIGHLIGHT、COLOR_HIGHLIGHTTEXT）。
+
+# 書体名（例: "Yu Gothic UI"、"BIZ UDPGothic"、"Consolas"）。存在しない書体は OS が代わりの書体を選ぶ
+font_face = "system"
+
+# 大きさ（ポイント。6〜72）
+font_pt = "system"
+
+# 配色のテーマ。system: OS のアプリのテーマ（ライト / ダーク）に合わせる（既定）、light、dark。
+# ダークのときの既定の配色は、背景 #202020、文字 #E8E8E8、選択の背景 #0A64AD、選択の文字 #FFFFFF。
+# OS のテーマを切り替えると、再起動せずに反映される。
+theme = "system"
+
+# 色は #RRGGBB。背景、文字、選択した候補の背景、選択した候補の文字（指定すると、テーマの色より優先する）
+color_bg = "system"
+color_fg = "system"
+color_sel_bg = "system"
+color_sel_fg = "system"
+# ダーク配色の例:
+#   color_bg = "#202020"
+#   color_fg = "#E8E8E8"
+#   color_sel_bg = "#0A64AD"
+#   color_sel_fg = "#FFFFFF"

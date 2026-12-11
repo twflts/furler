@@ -1,0 +1,25 @@
+[package]
+name = "furler-tools"
+description = "Furler の診断ツール（保存ファイルの表示 furler-inspect、状態のレポート furler-report）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# 実行ファイルの名前は、ファイル名（アンダースコア）でなく、ハイフンにする（配布物の tools/ の名前）。
+[[bin]]
+name = "furler-inspect"
+path = "src/bin/furler_inspect.rs"
+
+[[bin]]
+name = "furler-report"
+path = "src/bin/furler_report.rs"
+
+[dependencies]
+furler-core.workspace = true
+furler-win.workspace = true
+
+[lints]
+workspace = true

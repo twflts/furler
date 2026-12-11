@@ -1,0 +1,308 @@
+# Furler settings (UTF-8 TOML).
+#
+# This file is created once, the first time Furler runs. Furler never rewrites it.
+# Edit it, then choose "Reload settings" from the tray icon menu (or press F5 in the
+# Furler window) to apply changes without restarting.
+# If this file has a mistake, Furler shows a warning and uses its built-in defaults.
+# Details of each setting: see the documentation distributed with Furler.
+
+# ---- Indexes -------------------------------------------------------------
+# An index is a named set of files that Furler can search. Each index has one or more
+# definitions. A definition names a directory and, optionally, patterns that include or
+# exclude files (see the documentation for the full list of keys).
+#
+# default_index: the index that is searched when the window is shown (the first index if
+#                omitted).
+# search_target: "name" (file name, the default) or "path" (full path).
+default_index = "Start Menu"
+
+# index_exclude: paths that are never added to any index (it applies to every index and every
+# definition). Each entry is matched against the full path: a directory (the directory and
+# everything under it), a file path, a wildcard, or a regular expression. %NAME% is expanded in
+# strings, not in regular expressions.
+# index_exclude = [
+#   '%USERPROFILE%\Downloads',
+#   'C:\Windows\Temp\*',
+#   { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },
+# ]
+
+# Another way to write indexes: a table named after the index, with "paths" (the same entry
+# forms as index_exclude, except regular expressions): a directory (everything under it), a file
+# path, or a wildcard (its directory part, up to the first * or ?, is scanned).
+# Put the index name in quotes if it has spaces. Do not mix this form with [[index]].
+# [index.Work]
+# search_target = "name"
+# paths = ['%USERPROFILE%\Documents', 'C:\Tools\*.exe']
+# [index."My Docs"]
+# paths = ['D:\Notes']
+
+[[index]]
+name = "Start Menu"
+search_target = "name"
+
+# Start Menu shortcuts for all users.
+[[index.definition]]
+dir = '%ProgramData%\Microsoft\Windows\Start Menu\Programs'
+include = ["*.lnk", "*.url"]
+
+# Start Menu shortcuts for the current user.
+[[index.definition]]
+dir = '%APPDATA%\Microsoft\Windows\Start Menu\Programs'
+include = ["*.lnk", "*.url"]
+
+# ---- Hotkey --------------------------------------------------------------
+# Keys that show or hide the Furler window. The default is Win+Ctrl+I ("W-C-i").
+# A hotkey needs at least one of Ctrl, Alt or Win ("C-", "A-" or "W-"). Keys are written in the
+# Emacs style (see "Key notation" below).
+# [hotkey]
+# keys = ["W-C-i"]
+#
+# hook_keys: keys that "keys" cannot register because Windows or another application already
+# uses them (Furler warns with "error 1409"), such as "W-a" (Win+A). Furler receives them with a
+# keyboard hook, which is installed only when hook_keys is not empty. The hook does not work
+# while a window that runs as administrator is active.
+# hook_keys = []
+#
+# win_tap_guard: what Furler does when another program resends a lone Win key press after Furler
+# received a hook_keys key. Emacs does this: it swallows the Win press, and when no other key
+# reaches Emacs before Win is released, it resends Win down and up, which opens the Start menu.
+#   "off"     does nothing (default).
+#   "swallow" swallows the resent Win down and up that arrive within win_tap_window_ms after Win is released.
+#   "mask"    injects a mask key when the resent Win down arrives (experimental; the order is not
+#             guaranteed, so the Start menu may still open).
+# Setting (setq w32-pass-lwindow-to-system nil) in Emacs avoids the problem without Furler.
+# win_tap_guard = "off"
+# win_tap_window_ms = 200   # how long after Win is released a resent Win press counts as a resend (10-2000 ms).
+#                           # Raise it if Emacs is slow to resend (for example, while it is busy).
+
+# ---- Key bindings --------------------------------------------------------
+# Key notation (Emacs style): zero or more prefixes, then the key name.
+#   C- Ctrl, S- Shift, A- Alt, W- Win, for example "C-a", "C-S-a", "A-x", "W-C-i".
+#   Key names are not case sensitive: letters and digits, "F1" to "F24", "Enter", "Esc",
+#   "Space", "Tab", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
+#   "Up", "Down", "Left", "Right". Symbol keys can be written as the character: "C-;", "C-/".
+#   Write the minus key as "C--" or "C-Minus" and the plus key as "C-+" or "C-Plus".
+#   A key without a name can be written with its virtual-key code: "vk:0xE2" or "C-vk:226".
+#   Shift is only given with "S-" ("C-A" is Ctrl+A, not Ctrl+Shift+A).
+#   The "Ctrl+A" style is not accepted.
+#
+# In [keys], one line sets one key:  "key" = "action".
+# defaults selects the default keys: "all" (default), "basic" (only Enter, Esc, the arrow keys,
+# PageUp and PageDown) or "none". A key you set replaces the default of the same key, and an
+# action can have several keys. "none" as the action removes the key from the actions and keeps
+# it from reaching the input box (for example "C-z" = "none").
+# Same key twice with the same action counts once; with different actions, the key is ignored.
+# [keys]
+# defaults = "all"
+# "C-j" = "move_down"
+# "C-k" = "move_up"
+# "C-z" = "none"
+# "F5" = "reload_config"
+#
+# Keys for the applications defined with [[external]]: "key" = "application name".
+# [keys.external]
+# "C-A-e" = "Editor"
+
+# ---- Search --------------------------------------------------------------
+# [search]
+# modes = ["substring", "wildcard", "regex"]
+# kind_order = "none"                     # "none", "folders_first" or "files_first" (after history)
+# max_query_chars = 1024                  # longest query, in characters (1-1000000)
+# regex_and = false                       # true: in the regex mode, spaces separate terms (AND); write \x20 for a space
+# regex_and_max_terms = 8                 # most terms with regex_and (1-1000)
+# regex_and_bracket = false               # true: a space inside [ ] does not separate terms
+
+# ---- History -------------------------------------------------------------
+# Programs you run often or recently are listed first. Set enabled = false to turn it off.
+# [history]
+# enabled = true
+
+# ---- Window --------------------------------------------------------------
+# [ui]
+# rows = 10               # number of result rows (1-30)
+# icons = true
+# icon_size = "auto"      # "auto" (the largest standard size that fits the result text) or pixels at 96 DPI (12-64)
+# icon_min_size = 16      # the smallest icon size for "auto" (12-64)
+# icon_scaling = "smooth_cached"  # how to shrink an icon when Windows has no image of that size:
+#                                 # "fast" (jagged), "smooth" (smooth, slower), "smooth_cached" (smooth, kept and saved),
+#                                 # "none" (no shrinking; a smaller image is centered)
+# icon_cache_entries = 256        # shrunk icons kept in memory for "smooth_cached" (32-65536)
+# icon_cache_dir = '%LOCALAPPDATA%\Furler\icon_cache'   # where "smooth_cached" saves shrunk icons (a drive path)
+# close_on_blur = false   # hide the window when another window becomes active
+# style = "modern"        # "modern" (close to the Windows 11 look) or "classic" (the look of earlier versions)
+# theme = "system"        # "system", "light" or "dark"
+# ime_live = false        # true: update the results while an IME is converting
+# unreadable_warning = true          # show the "Some folders could not be read" warning (false: log only)
+#                                    # the log lists up to 20 of those folders, as "scan.skipped_folder" lines
+# unreadable_warning_seconds = 10    # how long the warning stays while the window is open (0: until it is resolved)
+
+# ---- Appearance ----------------------------------------------------------
+# Fonts, colors and spacing. Every item is optional. An item that is not set inherits, in this
+# order: the area (input, list, status) -> the global [ui.font] / [ui.colors] / [ui.window] ->
+# the style ([ui] style) and the theme -> the system font and colors. An item with a wrong value
+# is ignored with a warning.
+# Spacing values are pixels at 96 DPI; Furler scales them for the monitor. The spacing values below
+# are the "modern" defaults (multiples of 4, following the Windows 11 layout guidance). "classic" uses padding 8, border_width 1, gap 4, padding_x 6,
+# padding_y 6, row_padding 3 and line_spacing 6, and the system font.
+# "modern" uses "Segoe UI Variable Text" (or "Segoe UI") and "Yu Gothic UI" (or "Meiryo UI"),
+# 10.5 points for the input box and the results and 9 points for the status line.
+#
+# [ui.font]
+# face = ["Consolas", "Yu Gothic UI"]     # fonts for Latin letters and others; the first installed one is used
+# cjk_face = ["BIZ UDGothic", "Meiryo UI"]  # fonts for Japanese, Chinese and Korean characters (default: face)
+# size = 10                               # points (6-72; 10.5 and other tenths are allowed)
+#
+# [ui.colors]                             # "#RRGGBB"
+# background = "#202020"
+# foreground = "#E0E0E0"
+# selected_background = "#264F78"
+# selected_foreground = "#FFFFFF"
+# dim = "#9A9A9A"                         # paths and other secondary text
+# accent = "#4FC1FF"                      # emphasis, the label of the input box
+# mark = "#FFB454"                        # visible marks and errors
+# border = "#9A9A9A"                      # window border
+#
+# Windows colors: every color item also accepts one of these names instead of "#RRGGBB" (case does not matter):
+#   "windows_accent"          the accent color of Windows (Settings > Personalization > Colors), as a fill:
+#                             a dark shade in the light theme, a light shade in the dark theme
+#   "windows_accent_base"     the accent color itself
+#   "windows_highlight"       the Win32 text selection color (it does not follow the accent color)
+#   "windows_highlight_text"  the text color on "windows_highlight"
+# selected_foreground also accepts "auto": the default color, or black or white when the default is hard to read.
+# Example (a soft accent fill and a bar): in [ui.list], set selection_indicator to "bar"; in [ui.list.colors],
+# set selected_background and indicator to "windows_accent".
+#
+# [ui.window]
+# padding = 12                            # edge to contents, including the border (0-64)
+# border_width = 0                        # window border drawn by Furler; 0: none (0-8)
+# gap = 8                                 # between the input box, the list and the status line (0-32)
+# corner = "round"                        # "system" (the Windows default), "round", "small" or "square"
+#                                         # ("modern": "round", "classic": "system")
+# backdrop = "none"                       # "none", "mica", "acrylic", "mica_alt" (Windows 11 2022 Update or later),
+#                                         # "transparent" or "layered" (see through to the windows and wallpaper behind)
+#                                         # Microsoft: Mica is for long-lived windows; Acrylic is for transient surfaces such
+#                                         # as flyouts, which is closer to this launcher. With Acrylic, accent-colored text is
+#                                         # not used on a see-through area (it is drawn in the text color) unless you set accent.
+# background_opacity = 0                  # with a backdrop: default background opacity of each area, in percent
+#                                         # (0: backdrop only, 100: opaque). Only the background shows the backdrop;
+#                                         # text, borders, icons and the caret stay opaque. Default: the input box 100,
+#                                         # the list and the status line 50 (light theme) or 30 (dark theme) for "modern", a thin
+#                                         # layer of the background color over the backdrop, and 0 for "classic"; or 100 for an
+#                                         # area with a background color
+#                                         # "transparent": no material; only the backgrounds are see-through (text stays opaque).
+#                                         # Default layer: 50 (light theme) or 30 (dark theme), for "classic" too.
+#                                         # "layered": the whole window (text included) uses window_opacity; the area
+#                                         # opacities below have no effect.
+# window_opacity = 80                     # with "layered": opacity of the whole window, in percent (10-100)
+# margin_opacity = 0                      # default for the margins: the window padding and the gaps, split in half
+#                                         # between the areas (default: background_opacity, then 0)
+# remember_position = false              # true: remember where you move the window, for each monitor
+# title_bar = false                       # true: show the Windows title bar (drag it, or the window frame, to move the window)
+#
+# [ui.input]
+# border_width = 1                        # input box border (0-8; default: [ui.window] border_width, then the style)
+# padding_x = 8                           # inside the input box: border to text (0-32)
+# padding_y = 8                           # (0-32)
+# label_gap = 8                           # between the label ("Args: ...", "Run:") and the text you type (0-32)
+# height = "auto"                         # input box height including the border: "auto" or pixels (16-128)
+# focus_line = true                       # a line along the bottom of the input box ("modern": true, "classic": false)
+# background_opacity = 100                # inside the input box, including padding_x and padding_y (0-100)
+# margin_opacity = 0                      # the margin around the input box (0-100)
+# [ui.input.font]                         # the input box uses one font: face and size only (cjk_face is not read)
+# face = ["Consolas"]
+# size = 12
+# [ui.input.label]                        # decoration of the label: bold, italic, underline, strike, color
+# italic = true                           # [ui.input.label.args] ("Args: ...") and [ui.input.label.run] ("Run:") override it
+# [ui.input.label.run]
+# color = "accent"                        # default: [ui.input.colors] label
+# [ui.input.colors]                       # background, foreground, border, label, caret, focus
+# focus = "windows_accent"                # the focus line (default: the Windows accent color, then accent)
+# background = "#303030"
+# caret = "#FFFFFF"                       # the text cursor (default: the input text color). Only in [ui.input.colors]
+#
+# [ui.list]
+# row_padding = 4                         # above and below each result (0-16)
+# line_spacing = 8                        # added to the text height (0-32)
+# row_height = "auto"                     # height of each result: "auto" or pixels (12-128)
+#                                         # "auto": the text height plus line_spacing, or the icon if taller
+#                                         # a height too small for the text and icon is raised, with a warning
+# background_opacity = 0                  # the results and the line under the input box (0-100)
+# margin_opacity = 0                      # the margin around the results (0-100)
+# selected_background_opacity = 100       # the selected result (0-100). Default 100; "modern" uses background_opacity of
+#                                         # [ui.list] (or [ui.window]) when you write it.
+#                                         # With 0, only selected_foreground shows the selection
+# selected_background_strength = 100      # 0-100: how much of the selected row color is mixed into the list background.
+#                                         # Default: 20 when selected_background is a Windows color name, otherwise 100
+# selection_indicator = "bar"             # "none" or "bar" (a bar at the left edge of the selected result;
+#                                         # "modern": "bar", "classic": "none"). The bar color is [ui.list.colors] indicator
+#                                         # (default: the Windows accent color, then accent)
+# hover = true                            # fill the result under the pointer ("modern": true, "classic": false)
+# selection_indicator_width = 3           # width of the bar (1-8 pixels at 96 DPI)
+# [ui.list.font]                          # face, cjk_face, size, same_as_input
+# same_as_input = false                   # true: face and size follow the input box
+# [ui.list.colors]                        # background, foreground, selected_background, selected_foreground, dim, accent, mark, indicator, hover
+# hover = "#EDEDED"                       # the result under the pointer (default: a faint black or white over the list background)
+# dim = "#808080"
+#
+# [ui.status]
+# visible = true                          # false: hide the status line (warnings are written to the log only)
+# row_padding = 4                         # (0-16)
+# line_spacing = 8                        # (0-32)
+# background_opacity = 0                  # (0-100; not used while the status line is hidden)
+# margin_opacity = 0                      # (0-100)
+# [ui.status.font]                        # face, cjk_face, size
+# size = 9
+# [ui.status.colors]                      # background, foreground, dim, accent, mark
+# mark = "#FF8A3D"
+#
+# Result row layout. This is the default layout plus "kind" after the name:
+# "\" for a folder and "@" for a link or junction (dir, link, system, cloud and file set the text).
+# [[ui.row.line]]
+# elements = [{ type = "mark", suffix = " " }, { type = "icon" }, { type = "name" }, { type = "kind", prefix = " " }, { type = "fill" }, { type = "dir", color = "dim", truncate = "start" }]
+#
+# Text decoration (bold, italic, underline, strike, color) with rules. Rules apply in order; a later rule wins per attribute.
+# match: "all" (default), "ext", "stem", "hit" (the part that matches your search) or "regex" (with pattern).
+# when: dir, link, system, cloud, pinned (true or false) and index (the index name).
+# Selected rows ignore colors (the selection color is used). Marks for control characters are never decorated.
+# [ui.row]
+# defaults = "all"                        # "none": no built-in decoration (extension underline, mark and warning colors)
+# allow_plain_extension = false           # true: allow an extension that looks like the rest of the name (not recommended).
+#                                         # Otherwise Furler flips the extension underline and warns once
+# [[ui.row.line]]
+# elements = [{ type = "mark", suffix = " " }, { type = "icon" }, { type = "name", styles = [{ match = "regex", pattern = '^\d{8}_', color = "dim" }, { match = "hit", bold = true }, { when = { cloud = true }, italic = true }] }, { type = "fill" }, { type = "dir", color = "dim", truncate = "start" }]
+#
+# With a high-contrast theme, Furler uses the system colors and ignores the colors above
+# (fonts and spacing still apply).
+
+# ---- External applications ----------------------------------------------
+# [[external]]
+# name = "Editor"
+# exe = '%ProgramFiles%\Notepad++\notepad++.exe'
+# args = ["{path}"]
+# kinds = "files"                         # "any" (default), "files" or "folders"
+# [[external]]
+# name = "Vim"
+# exe = 'vim.exe'
+# args = ["{path}"]
+
+# ---- Arguments (Tab) -----------------------------------------------------
+# Which files can take arguments (Tab), and how they are started, per extension.
+# Built in (you can override or disable them):
+# [[args_ext]]
+# ext = ["exe", "com", "lnk"]
+# use = "open"                            # open: start through the file association
+# [[args_ext]]
+# ext = ["bat", "cmd"]
+# use = "cmd"                             # cmd: like open, but refuse characters that cmd.exe interprets (& | < > ^ % !)
+#
+# Start with an [[external]] application (a list: the first one is the default).
+# Press Ctrl+Tab on an item to choose one of its methods from a list (start_external_launcher): Enter runs it, Tab adds arguments.
+# [[args_ext]]
+# ext = ["txt", "log"]
+# use = "external"
+# external_name = ["Editor", "Vim"]       # "open" and "cmd" also work here: they are the built-in methods
+# Do not enter the argument mode for an extension.
+# [[args_ext]]
+# ext = "lnk"
+# args_input = false
+# In the args of an [[external]], {args}, {1} .. {9} and {1:quote} .. {9:quote} insert what you typed.

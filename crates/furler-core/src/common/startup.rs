@@ -1,0 +1,229 @@
+//! 起動の共通の手順（`nfr` の設計の「main（起動）」）。
+//!
+//! 順序: 保存先の確認 → フォルダーの作成 → 一時ファイルの掃除 → 設定の読み込み → 既定の設定ファイルの作成 →
+//! 診断のログへの追記。 保存先が書き込めなくても、設定の読み込みと警告までを実行する（`nfr/4.4`）。
+//! 多重起動の判定は、この手順より前に、`ui` が行う（後から起動したプロセスが、一時ファイルを削除しないため）。
+//! OS に依存しない。 保存先の解決の結果と、現在の時刻を、引数で受ける。
+
+use super::config_read::{ConfigError, ConfigLoad, load};
+use super::default_config::create_if_missing;
+use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText};
+use super::log::LogWriter;
+use super::store::{Storage, StorageLayout, StorageState};
+use std::panic::Location;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+
+/// 起動の結果。
+#[derive(Debug)]
+pub struct Startup {
+    /// 保存先。 保存先を解決できなかった場合は `None`（保存、履歴、ログを行わない）。
+    pub storage: Option<Arc<Mutex<Storage>>>,
+    /// 設定の読み込みの結果。 `Defaulted` のとき、各仕様は、内蔵の既定値を使う。
+    pub config: ConfigLoad,
+    /// ログの書き手。 保存先がなければ `None`。
+    pub log: Option<Arc<LogWriter>>,
+    /// 起動中に出た診断（画面に出すため。 ログには、追記済み）。
+    pub diags: Vec<Diag>,
+    /// 保存先の状態。
+    pub storage_state: StorageState,
+}
+
+/// 起動の手順を実行する。
+///
+/// `layout` は、Win32 層が解決した保存先（失敗は、OS のエラー番号）。 `now` は、ログの時刻。
+#[must_use]
+pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
+    let mut bag = DiagBag::new();
+    let layout = match layout {
+        Ok(l) => l,
+        Err(code) => {
+            bag.push(Diag::new(
+                CommonDiag::StorageUnavailable,
+                Detail::OsError(code),
+            ));
+            return Startup {
+                storage: None,
+                config: ConfigLoad::Defaulted(ConfigError::Missing),
+                log: None,
+                diags: bag.take(),
+                storage_state: StorageState::ReadOnly,
+            };
+        }
+    };
+    let mut storage = Storage::new(layout);
+    let state = storage.ensure_dirs(&mut bag);
+    if state == StorageState::Writable {
+        storage.cleanup_stale_tmp();
+    }
+    // フォルダーを作れなかった（または使えない）場合、設定ファイルは存在し得ない。 読まずに、既定値にする（重複した警告を出さない）。
+    let config = if state == StorageState::Writable {
+        load(&storage, &mut bag)
+    } else {
+        ConfigLoad::Defaulted(ConfigError::Missing)
+    };
+    create_if_missing(&mut storage, &config, &mut bag);
+    let state = storage.state();
+    let storage = Arc::new(Mutex::new(storage));
+    let log = Arc::new(LogWriter::new(Arc::clone(&storage)));
+    log.append_all(now, bag.all());
+    Startup {
+        storage: Some(storage),
+        config,
+        log: Some(log),
+        diags: bag.take(),
+        storage_state: state,
+    }
+}
+
+/// パニックの診断を作る（ソースの位置だけ。 パニックのメッセージは含めない。 `nfr/6.4`）。
+#[must_use]
+pub fn panic_diag(loc: Option<&Location<'_>>) -> Diag {
+    let detail = loc.map_or(Detail::None, |l| {
+        let name = l.file().rsplit(['/', '\\']).next().unwrap_or("");
+        Detail::Source {
+            file: SafeText::from_config(name),
+            line: l.line(),
+        }
+    });
+    Diag::new(CommonDiag::InternalPanic, detail)
+}
+
+/// パニックのフックを設定する。 位置だけをログに追記する。 リリースは、`panic = "abort"` で、その後に終了する。
+pub fn install_panic_hook(log: Arc<LogWriter>) {
+    std::panic::set_hook(Box::new(move |info| {
+        log.append_without_blocking(SystemTime::now(), &panic_diag(info.location()));
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::config_read::CONFIG_FILE;
+    use crate::common::log::LOG_FILE;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn tmp(tag: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("furler-start-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        p
+    }
+
+    fn layout(root: &std::path::Path) -> StorageLayout {
+        StorageLayout {
+            config_dir: root.join("c"),
+            local_dir: root.join("l"),
+        }
+    }
+
+    #[test]
+    fn nfr_4_3_first_run_creates_folders_and_the_default_config_without_warnings() {
+        let root = tmp("first");
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        assert_eq!(s.storage_state, StorageState::Writable);
+        assert!(s.diags.is_empty(), "{:?}", s.diags);
+        assert!(matches!(
+            s.config,
+            ConfigLoad::Defaulted(ConfigError::Missing)
+        ));
+        assert!(root.join("c").join(CONFIG_FILE).exists());
+        let second = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        assert!(matches!(second.config, ConfigLoad::Loaded(_)));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nfr_4_4_read_only_storage_still_loads_config_and_warns() {
+        let root = tmp("ro");
+        fs::create_dir_all(&root).unwrap();
+        let blocker = root.join("file");
+        fs::write(&blocker, b"x").unwrap();
+        let s = run(
+            Ok(StorageLayout {
+                config_dir: blocker.join("c"),
+                local_dir: blocker.join("l"),
+            }),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(s.storage_state, StorageState::ReadOnly);
+        assert_eq!(
+            s.diags.iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["storage.unavailable"]
+        );
+        assert!(matches!(
+            s.config,
+            ConfigLoad::Defaulted(ConfigError::Missing)
+        ));
+        assert!(s.log.is_some());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nfr_4_1_unresolved_storage_runs_without_saving_and_warns() {
+        let s = run(Err(0x8007_0057), SystemTime::UNIX_EPOCH);
+        assert!(s.storage.is_none() && s.log.is_none());
+        assert_eq!(s.diags.first().map(|d| d.id), Some("storage.unavailable"));
+        assert!(matches!(s.config, ConfigLoad::Defaulted(_)));
+    }
+
+    #[test]
+    fn nfr_6_1_config_warnings_are_logged_and_returned_for_display() {
+        let root = tmp("warn");
+        fs::create_dir_all(root.join("c")).unwrap();
+        fs::write(root.join("c").join(CONFIG_FILE), "a = = 1\n").unwrap();
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        assert_eq!(
+            s.diags.iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["config.syntax"]
+        );
+        let log = fs::read_to_string(root.join("l").join(LOG_FILE)).unwrap();
+        assert!(
+            log.contains("config.syntax") && log.starts_with("1970-01-01T00:00:00Z WARN"),
+            "{log}"
+        );
+        // 構文の誤りの設定ファイルは、書き換えない。
+        assert_eq!(
+            fs::read_to_string(root.join("c").join(CONFIG_FILE)).unwrap(),
+            "a = = 1\n"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nfr_4_6_stale_tmp_files_are_removed_at_startup() {
+        let root = tmp("tmp");
+        fs::create_dir_all(root.join("l")).unwrap();
+        fs::write(root.join("l").join("snap.bin.tmp"), b"partial").unwrap();
+        let _ = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        assert!(!root.join("l").join("snap.bin.tmp").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// パニックのフックは、位置だけをログに追記する。 フックは、プロセスに 1 つの共有の状態のため、試験の後に元へ戻す
+    /// （並列に動く他の試験のパニックが、この間だけ、このログに入りうる。 確かめるのは、追記されたことだけ）。
+    #[test]
+    fn nfr_6_4_the_panic_hook_logs_the_location_without_the_message() {
+        let root = tmp("hook");
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let log = s.log.expect("log");
+        let previous = std::panic::take_hook();
+        install_panic_hook(log);
+        let caught = std::panic::catch_unwind(|| panic!("secret-message"));
+        std::panic::set_hook(previous);
+        assert!(caught.is_err());
+        let text = fs::read_to_string(root.join("l").join(LOG_FILE)).unwrap();
+        assert!(text.contains("ERROR internal.panic"), "{text}");
+        assert!(!text.contains("secret-message"), "{text}");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nfr_6_4_panic_diag_has_location_only() {
+        let d = panic_diag(Some(Location::caller()));
+        assert_eq!(d.id, "internal.panic");
+        assert!(matches!(d.detail, Detail::Source { .. }));
+        assert!(!d.render().contains("panicked"));
+        assert_eq!(panic_diag(None).detail, Detail::None);
+    }
+}

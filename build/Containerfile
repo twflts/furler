@@ -1,0 +1,27 @@
+# Furler のビルド環境。Linux 上で Windows 向け実行ファイル
+# （x86_64-pc-windows-gnu）をクロスコンパイルする。
+#
+# 版の根拠（2026-11-10 JST に公式ページで確認）:
+# - rust:1.99.1-trixie は Docker Hub のタグ一覧に存在する。
+# - Rust の windows-gnu は Binutils 2.44・GCC 14.2・mingw-w64 12.0.0 を
+#   最低限の版として要求する。 Debian trixie の gcc-mingw-w64-x86-64-posix
+#   は 14.2.0 で、mingw-w64 は 12.0.0 である。
+# - 本番ビルドでは、イメージのダイジェスト固定（@sha256:...）を併記する。
+#   ダイジェストの値は未取得である。
+FROM docker.io/library/rust:1.99.1-trixie
+
+# posix スレッド モデルの版を使う。リンカーに -posix の名前を直接指定する
+# ため、update-alternatives の既定に依存しない。
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        gcc-mingw-w64-x86-64-posix \
+        binutils-mingw-w64-x86-64 \
+        file \
+        python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# aarch64-pc-windows-msvc は、ARM64 の型検査（リンカーなし）だけに使う。 リリースは出さない。
+RUN rustup target add x86_64-pc-windows-gnu aarch64-pc-windows-msvc \
+    && rustup component add clippy rustfmt
+
+WORKDIR /work

@@ -1,0 +1,72 @@
+//! `furler-inspect`: 保存ファイル（スナップショット、履歴）の内容を表示する（`nfr/10.5`）。 読み取りだけを行う。
+//!
+//! 使い方は `--help`。 ファイルを指定しないとき、保存先（`%LOCALAPPDATA%\Furler`）の保存ファイルを一覧にする。
+
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use furler_tools::inspect::{
+    MAX_INPUT_BYTES, USAGE, inspect_bytes, parse_args, render_summaries, summarize_storage,
+};
+use std::process::ExitCode;
+
+/// 保存先のフォルダー（ローカル用）。
+#[cfg(windows)]
+fn local_dir() -> Result<std::path::PathBuf, String> {
+    furler_win::known_folders::resolve_storage()
+        .map(|l| l.local_dir)
+        .map_err(|code| format!("保存先を解決できない（OS エラー {code}）"))
+}
+
+#[cfg(not(windows))]
+fn local_dir() -> Result<std::path::PathBuf, String> {
+    Err("保存先の自動検出は、Windows だけで使える。 ファイルを指定する".to_string())
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{USAGE}");
+        return Ok(());
+    }
+    let o = parse_args(args)?;
+    let text = if o.path.is_empty() {
+        let dir = local_dir()?;
+        render_summaries("%LOCALAPPDATA%\\Furler", &summarize_storage(&dir))
+    } else {
+        // 入力を書き換えない（`--out` に入力と同じパスを指定すると、入力を上書きするため、拒否する。 全体レビュー U31）。
+        if let Some(out) = &o.out
+            && let (Ok(a), Ok(b)) = (std::fs::canonicalize(&o.path), std::fs::canonicalize(out))
+            && a == b
+        {
+            return Err("--out に、入力と同じファイルは指定できない".to_string());
+        }
+        // 保存ファイルは、上限（スナップショットの宣言の上限）を超えない。 超えるファイルは、読まない。
+        let size = std::fs::metadata(&o.path)
+            .map_err(|e| format!("読めない: {e}"))?
+            .len();
+        if size > MAX_INPUT_BYTES {
+            return Err(format!(
+                "大きすぎる（{size} バイト。 上限 {MAX_INPUT_BYTES} バイト）"
+            ));
+        }
+        let bytes = std::fs::read(&o.path).map_err(|e| format!("読めない: {e}"))?;
+        inspect_bytes(&o.path, &bytes, &o)?
+    };
+    match &o.out {
+        Some(path) => std::fs::write(path, text.as_bytes()).map_err(|e| format!("書けない: {e}")),
+        None => {
+            print!("{text}");
+            Ok(())
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("エラー: {e}\n\n{USAGE}");
+            ExitCode::from(1)
+        }
+    }
+}

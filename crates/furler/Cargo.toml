@@ -1,0 +1,25 @@
+[package]
+name = "furler"
+description = "Furler のバイナリ（コアと Win32 層を組み合わせる）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+furler-core.workspace = true
+furler-win.workspace = true
+
+[features]
+# 計測用のビルド。 時刻と経過時間だけを、ローカル用フォルダーの timing.csv に追記する。 配布するビルドには、含めない。
+timing-trace = ["furler-core/timing-trace", "furler-win/timing-trace"]
+# 診断用のビルド。 フック（hook_keys）の経過を、ローカル用フォルダーの hook_trace.log に追記する。 配布するビルドには、含めない。
+hook-trace = ["furler-win/hook-trace"]
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[lints]
+workspace = true

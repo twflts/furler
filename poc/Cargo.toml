@@ -1,0 +1,23 @@
+# PoC（概念実証）用のワークスペース。使い捨てで、製品の crates/ とは独立している。
+[workspace]
+members = ["crates/poc-core", "crates/poc-bench", "crates/poc-win"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# PoC-10 用: サイズ重視の構成。cargo build --profile size で使う。
+[profile.size]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+panic = "abort"

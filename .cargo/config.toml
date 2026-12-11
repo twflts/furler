@@ -1,0 +1,4 @@
+# コンテナ内で Windows 向けにビルドするときのリンカー（build/Containerfile に入っている）。
+# 型検査（cargo check、cargo clippy）は、リンカーを使わない。
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc-posix"

@@ -1,0 +1,32 @@
+# Furler の設定（背景の不透明度の実機の確認用。 docs/verification/ui_opacity_runbook.md）。 ドッグフーディング用の設定のインデックスとホットキーを使う。 UTF-8。
+# 反映は、通知領域のアイコンの「設定の再読み込み」、またはウィンドウで F5。
+
+# ---- インデックス --------------------------------------------------------
+# Apps: 試験用の exe、lnk、url（tests\gui\gui_testdata.ps1 が %TEMP%\furler-v2\ui に作る）。
+# paths の `*` は `\` を含む。 `...\apps\*.exe` は、apps の配下（サブフォルダー）のすべての exe に一致する。
+default_index = "Apps"
+
+[index.Apps]
+search_target = "name"
+paths = [
+  '%TEMP%\furler-v2\ui\apps\*.exe',
+  '%TEMP%\furler-v2\ui\apps2\*.exe',
+]
+
+# スタート メニューの代わり（lnk、url）。
+[[index.Apps.definition]]
+dir = '%TEMP%\furler-v2\ui\menu'
+include = ["*.lnk", "*.url"]
+
+# ---- ホットキー ----------------------------------------------------------
+# Win+A は、RegisterHotKey で登録できないため、キーボード フック（hook_keys）で受ける。
+# keys の Win+Ctrl+I は、フックが働かない場合（管理者権限のウィンドウが前面にあるとき）の予備。
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+
+# ---- 見た目（h: Mica、すべて 100 %（素材が見えない警告 ui.backdrop_hidden）） ----------------------------------------------
+[ui.window]
+backdrop = "mica"
+background_opacity = 100
+margin_opacity = 100

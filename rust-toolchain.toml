@@ -1,0 +1,7 @@
+# Rust の版の正本は build/Containerfile の rust:X.Y.Z。 版を変えるときは、この channel と Cargo.toml の rust-version（X.Y）も手で変え、
+# `python3 scripts/check_rust_version.py` で一致を確かめる。
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-gnu", "aarch64-pc-windows-msvc"]
+profile = "minimal"

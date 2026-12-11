@@ -1,0 +1,6 @@
+# verify_nfr.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+NF-SIZE
+NF-MEM
+NF-CPU
+NF-EXEDIR
+NF-TIMING

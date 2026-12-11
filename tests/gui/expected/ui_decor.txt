@@ -1,0 +1,15 @@
+# verify_ui_decor.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+DC-B-diff
+DC-R-same
+DC-N-same
+DC-N-log
+DC-P-diff
+DC-P-log
+DC-H-diff
+DC-L-diff
+DC-I-same
+DC-ARGS
+DC-HC
+DC-LOOK
+DC-SEL
+DC-WIDTH

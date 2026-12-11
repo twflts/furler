@@ -1,0 +1,10 @@
+# verify_ui_reload.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+RL-P0
+RL-R2-icons
+RL-R3-icons
+RL-R4-icons
+RL-R5-found
+RL-R6-notfound
+RL-OPT01-scan
+RL-OPT01-skip
+RL-R5-extra

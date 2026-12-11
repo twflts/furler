@@ -1,0 +1,1157 @@
+# Furler
+
+[日本語](README_ja.md) | English
+
+![app1](assets/app1.png)
+
+__Furler__ is a keyboard-driven launcher for Windows.
+It indexes the names, attributes, and paths of the folders and files you register. Type part of a name to start a program or open a file.
+It has a simple, modern GUI that matches Windows 11. A setting switches it to the look of a classic Windows application.
+
+![app1](assets/app2.png)
+
+
+## Requirements
+
+- Windows 11 x86_64
+- No administrator rights required
+- Targets NTFS drives
+    - Operation on FAT32, exFAT, and ReFS is not guaranteed
+
+
+## Usage
+
+1. Extract the zip to any folder. No installation is needed
+2. Run `furler.exe`. An icon appears in the notification area and Furler stays resident
+3. Press the hotkey (default `Win+Ctrl+I`; `"W-C-i"` in the settings) to show the window, type part of a name, and press Enter to run it
+4. The menu of the notification-area icon has "Show", "Open settings file", "Reload settings", "Open data folder", and "Quit". They show the window, open the settings file, reload the settings, open the data folder (`%LOCALAPPDATA%\Furler`), and quit
+
+The settings file is `%APPDATA%\Furler\config.toml`. The first launch creates it with an explanatory default. An existing file is never overwritten.
+The index, history, and log are stored in `%LOCALAPPDATA%\Furler`. If Furler quits while the settings file is being written and the next launch reports a syntax warning, delete the file and restart. Furler then recreates the default file.
+
+Furler does not write to the registry or to the folder of the executable. It writes only to the two folders above.
+
+
+## Basic operations
+
+When you type part of a name, the matching items appear in the list (separated by half-width spaces, the words must all match). The following operations use the default keys. To change them, see the section "Key bindings".
+
+| Operation                | Key                          | Description                                                                                                  |
+|--------------------------|------------------------------|--------------------------------------------------------------------------------------------------------------|
+| Choose a result          | `Up`, `Down` (`C-p`, `C-n`)  | Moves in the list of results                                                                                 |
+| Run                      | `Enter`                      | Opens the selected target with the OS file association. With several selected, runs them together (up to 10) |
+| Multiple selection       | `Insert`, `C-d`              | Toggles the selection, and clears it                                                                         |
+| Copy the full path       | `C-S-c`                      | Copies the full path of the target to the clipboard                                                          |
+| Switch the search method | `F2`                         | Partial match, wildcard, regular expression                                                                  |
+| Switch the index         | `F3`, `S-F3`, `A-1` to `A-9` | Changes the index to search                                                                                  |
+| Filter by kind           | `F6`                         | All, files only, folders only                                                                                |
+| Close, quit              | `Esc`, `C-q`                 | Closes the window. Quits Furler                                                                              |
+
+Besides the normal list, Furler has three modes. The label at the left of the input box shows the current mode.
+
+| Mode                | How to enter | Label                       | Description                                                                                                      |
+|---------------------|--------------|-----------------------------|------------------------------------------------------------------------------------------------------------------|
+| Run mode            | `F4`         | `Run:`                      | Does not search; runs the typed text like Windows "Run" (a path, a command, or a URL). Return with `F4` or `Esc` |
+| Argument input mode | `Tab`        | `Args: <name>`              | Runs the one selected item with the typed text as its arguments (see "Argument input targets")                   |
+| External Launcher   | `C-Tab`      | `External Launcher: <name>` | Chooses from a list what opens the target (see "External Launcher")                                              |
+
+
+## Configuration
+
+Settings go in the settings file (`%APPDATA%\Furler\config.toml`, TOML in UTF-8). Every item is optional, and an omitted item uses its default. The default file created at the first launch explains the main items in comments. The details of `[[args_ext]]`, `[[external]]`, and text decoration are in this README.
+
+After you change the settings, choose "Reload settings" from the notification-area menu, or press `F5` in the Furler window. No restart is needed.
+
+An invalid value is replaced with its default for that item only, with a warning. Warnings appear in the status row at the bottom of the window and in the log (`%LOCALAPPDATA%\Furler\furler.log`). If the whole file cannot be read as TOML at startup, Furler runs with the built-in default settings and shows a warning. If the whole file cannot be read on reload (syntax error, size over the limit, or wrong character encoding), Furler keeps the settings from before the reload.
+
+`%NAME%` in a path (for example `%USERPROFILE%` or `%APPDATA%`) expands to the value of the environment variable. Enclose a string that contains a backslash in `'...'` (single quotes).
+
+
+### Settings overview
+
+These are the tables and keys you can set. The section in the right column explains each one.
+
+| Table and key                            | Description                                               | Section                                                                         |
+|------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
+| `default_index`, `index_exclude`         | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
+| `[index.<name>]`, `[[index]]`            | Index definitions                                         | [Indexes](#indexes)                                                             |
+| `[hotkey]`                               | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
+| `[keys]`, `[keys.external]`              | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
+| `[search]`                               | Search method and search text limits                      | [Search](#search)                                                               |
+| `[history]`                              | Ranking by history                                        | [History](#history)                                                             |
+| `[ui]`                                   | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.window]`                            | Saved position, title bar, padding, border                | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.font]`, `[ui.colors]`               | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
+| `[ui.input]`, `[ui.list]`, `[ui.status]` | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
+| `[[ui.row.line]]`, `[[ui.status.line]]`  | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
+| `[ui.row]`, `[ui.input.label]`           | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
+| `[[external]]`                           | External applications                                     | [External applications](#external-applications)                                 |
+| `[[args_ext]]`                           | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
+
+
+### Indexes
+
+An index is a set of files to search. You can create several indexes with names and switch between them with `F3` (`Shift+F3` goes back). They switch in the order written in the settings file. `default_index` names the index used at startup (the first index if omitted).
+
+Write an index in one of two forms. Do not mix them in the same file.
+
+- `[index.<name>]`: the name is the table name. Enclose a name that contains spaces or Japanese in quotes (`[index."My Docs"]`)
+- `[[index]]`: the name is the `name` key. The default settings use this form
+
+A name is 1 to 128 characters. Names are compared without regard to case, and each name can be used once. An index with no name, a name that is too long, or a duplicate name is skipped with a warning. `search_target` is `"name"` (file name; default) or `"path"` (full path).
+
+You can register files with `paths`, with `[[index.<name>.definition]]`, or with both.
+
+```toml
+default_index = "Apps"
+
+index_exclude = [               # Shared exclusions: removed from every registration of every index (matched against the full path. See "Shared exclusions" below)
+  '%USERPROFILE%\Downloads',     # Directory: everything under it is excluded
+  { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },   # Regular expression
+]
+
+[index.Apps]
+search_target = "name"          # "name": search file names (default). "path": search full paths
+paths = [
+  'D:\Tools\*.exe',             # Glob: exe files under D:\Tools (including subfolders)
+  'C:\Program Files',           # Directory: all files under it
+  'C:\Tools\setup.exe',         # Full path of a file: that file only
+]
+
+[[index.Apps.definition]]       # Definition: specify conditions in detail
+dir = '%APPDATA%\Microsoft\Windows\Start Menu\Programs'
+include = ["*.lnk", "*.url"]
+exclude = [                     # Patterns to exclude (take priority over include. Matched against the name, because match defaults to "name")
+  "*uninstall*",                # Wildcard: names that contain uninstall
+  { type = "regex", pattern = '(?i)^readme' },    # Regular expression: names that start with readme
+]
+```
+
+
+#### paths
+
+An element of `paths` is a directory, the full path of a file, or a wildcard. `*` matches any string including `\`, and `?` matches any single character. A wildcard is scanned from the deepest directory before the first `*` or `?` (the starting point of `C:\Tools\*.exe` is `C:\Tools`). Furler skips the following elements with a warning and uses the rest.
+
+- Regular expressions (the starting directory cannot be determined)
+- Relative paths, paths that do not exist, and network paths
+- Wildcards such as `*.exe` whose starting directory cannot be determined
+- Paths that contain an undefined environment variable
+
+One index can have up to 64 `paths`.
+
+Write `paths` with long names (`Program Files`), not short 8.3 names (such as `PROGRA~1`). A short name expands to the long name in a directory element, but not in a full file path or a wildcard, so those do not match.
+
+
+#### definition
+
+`[[index.<name>.definition]]` specifies, for each directory, the conditions for the files to register.
+
+| Key            | Description                                                      | Default  |
+|----------------|------------------------------------------------------------------|----------|
+| `dir`          | Directory to scan (required)                                     | none     |
+| `include`      | Patterns of files to register. If omitted, all files             | all      |
+| `exclude`      | Patterns to exclude. Takes priority over `include`               | none     |
+| `match`        | What the patterns match: `"name"` (name) or `"path"` (full path) | `"name"` |
+| `recurse`      | Scan subfolders                                                  | `true`   |
+| `hidden`       | Include hidden files                                             | `true`   |
+| `system`       | Include system files                                             | `false`  |
+| `follow_links` | Follow junctions and symbolic links (see the note)               | `false`  |
+| `include_dirs` | Include the folders themselves                                   | `false`  |
+
+Note: Even when links are not followed, if `include_dirs` is `true`, Furler includes the junction or the symbolic link to a folder itself according to the other rules (hidden, system, patterns). It does not scan the contents.
+
+An element of `include` or `exclude` is a wildcard string (matches the whole name) or `{ type = "regex", pattern = '...' }` (regular expression; matches a part). To write a wildcard in table form, use `{ type = "wildcard", pattern = '...' }` or `{ pattern = '...' }` without `type`. Case is ignored.
+
+One definition can have up to 64 elements in `include` and `exclude` together, and one pattern can have up to 1,024 characters. Furler skips the whole definition, with a warning, if it exceeds a limit, has an element with an unknown `type`, or has an invalid regular expression.
+
+
+#### Shared exclusions
+
+A path in the top-level `index_exclude` is removed from every registration of every index. An element is a directory (everything under it is excluded), the full path of a file, a wildcard, or a regular expression, and is always matched against the full path. It takes priority over `include` and `paths`. One list can have up to 64 elements.
+
+```toml
+index_exclude = [
+  '%USERPROFILE%\Downloads',
+  'C:\Windows\Temp\*',
+  { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },
+]
+```
+
+
+### Hotkey
+
+`[hotkey] keys` lists the keys that show the window (default `Win+Ctrl+I`, written `"W-C-i"`). Keys are written the same way as key bindings (see "Key bindings"). A key needs at least one of `Ctrl`, `Alt`, and `Win` (`C-`, `A-`, `W-`).
+
+A key that Windows or another application already uses, and so cannot be registered in `keys` (the warning shows `error 1409`), such as `Win+A` (`"W-a"`), goes in `hook_keys`. Furler receives `hook_keys` with a keyboard hook, and does not use a hook when the list is empty. The hook does not work while a window with administrator rights is in front.
+
+```toml
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+```
+
+
+#### Replayed Win taps (`win_tap_guard`)
+
+When you use the `hook_keys` key `Win+A` while Emacs is in front, the Start menu may open when you release Win. Emacs swallows the Win press with its own keyboard hook. If no other key reaches Emacs between pressing and releasing Win, Emacs replays the Win press and release right after the release (to open the Start menu). Furler swallows the hotkey, so `A` never reaches Emacs and the replay happens. This was confirmed in the Emacs source (`funhook` in `src/w32fns.c`) and in the log of a diagnostic build.
+
+`win_tap_guard` selects how Furler handles this. The default is `off`.
+
+| Value     | Behavior                                                                                                                                    |
+|-----------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `off`     | Does nothing                                                                                                                                |
+| `swallow` | Swallows the Win press and release that another program injects within `win_tap_window_ms` (default 200) milliseconds after you release Win |
+| `mask`    | Injects a mask key (`vkE8`) at that Win press. Experimental; the Start menu may still open                                                  |
+
+```toml
+[hotkey]
+hook_keys = ["W-a"]
+win_tap_guard = "swallow"
+```
+
+- If you start Emacs after Furler, the hook of Emacs runs first and the real `Win+A` does not reach Furler (Emacs injects Win and `A` again). Furler treats the injected hotkey that arrives right after an injected Win (an input whose extra information is 0; AutoHotkey injections are not covered) as real input. The start order does not matter
+- It acts only after a `hook_keys` key has been matched while Win is held. It does not interfere with a lone Win tap that has not matched (the action that opens the Start menu)
+- `win_tap_window_ms` (10 to 2000; default `200`) is the time after you release Win during which a Win press counts as a replay. Increase it if Emacs is slow and the replay is late (when the Start menu opens). If it is too large, the next real Win press is mistaken for a replay
+- `swallow` may swallow a Win that another program injects within that time by mistake. That is why it is not the default
+- With `mask`, nothing guarantees that the injection comes before the replayed Win release. In a log from a real machine, the AutoHotkey script `~LWin::Send("{Blind}{vkE8}")` ran 3 ms after the replayed release and did not prevent the Start menu
+- A way to handle this outside Furler is the Emacs setting `(setq w32-pass-lwindow-to-system nil)`. Emacs then no longer passes a lone Win tap to the system. It does not change Furler's behavior, so it is the recommended method if you use it only with Emacs. The drawback is that a lone Win tap no longer opens the Start menu while Emacs is in front
+
+
+### Key bindings
+
+`[keys]` assigns a function to each key (`"key" = "function"`). You can assign several keys to one function. A key you write replaces the default assignment of the same key. Default keys you do not write stay.
+
+```toml
+[keys]
+"C-j" = "move_down"          # Adds C-j to the default Down and C-n
+"C-n" = "quit"               # Replaces the default of C-n (move_down) with quit
+"C-z" = "none"               # Assigns C-z to no function, and does not pass it to the input box
+```
+
+
+#### Writing keys
+
+A key is written Emacs-style: modifier prefixes followed by the key name (`"C-S-a"`). `[hotkey]` uses the same notation.
+
+- Modifier prefixes: `C-` (Ctrl), `S-` (Shift), `A-` (Alt), `W-` (Win). Write them in upper case, in any order. Examples: `"C-a"`, `"C-S-a"`, `"A-x"`, `"W-C-i"`
+- Key names: `a` to `z`, `0` to `9`, `F1` to `F24`. Case is ignored. Shift is specified only with `S-` (`"C-A"` is Ctrl+A, not Ctrl+Shift+A)
+- Named keys: `Enter`, `Esc`, `Space`, `Tab`, `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`. You can enclose a name in `<` and `>` (`"C-<f5>"`). The Emacs names `RET`, `SPC`, `TAB`, and `ESC` also work. Emacs `DEL` is Backspace, but in Furler it is Delete
+- Symbol keys: write the character itself (`"C-;"`, `"C-/"`, `"C-\\"`, `"C-["`) or a name (`Plus`, `Minus`, `Comma`, `Period`, `Slash`, `Backslash`, `Semicolon`, `Quote`, `Backquote`, `LBracket`, `RBracket`). In TOML, write a backslash twice (`\\`)
+- **The hyphen `-` and plus `+` keys**: write `"C--"` or `"C-Minus"` (Ctrl and `-`), and `"C-+"` or `"C-Plus"` (Ctrl and `+`). You do not need a virtual key code
+- Virtual key codes: write a key without a name as `vk:` followed by a decimal number or a hexadecimal number with `0x` (`"vk:0xE2"`, `"C-vk:226"`). You cannot specify modifier keys, mouse buttons, or the IME-processing mark (0xE5)
+
+The characters and names of symbol keys correspond to the key positions of the US layout (virtual keys `VK_OEM_*`). On a Japanese keyboard they correspond as follows (values recorded on one Japanese keyboard; for the symbol keys from `¥` to `]`, the pressed keys were matched by scan code). You cannot write the characters `:`, `^`, and `@`. Use the notation in the right column.
+
+| Key on a Japanese keyboard | Virtual key code | Notation                     |
+|----------------------------|------------------|------------------------------|
+| `¥`                        | 0xDC             | `"C-\\"`, `"C-Backslash"`    |
+| `;`                        | 0xBB             | `"C-Plus"` (same as `"C-+"`) |
+| `:`                        | 0xBA             | `"C-;"`, `"C-Semicolon"`     |
+| `^`                        | 0xDE             | `"C-'"`, `"C-Quote"`         |
+| `@`                        | 0xC0             | ``"C-`"``, `"C-Backquote"`   |
+| `[`, `]`                   | 0xDB, 0xDD       | `"C-["`, `"C-]"`             |
+| `ろ` (`\` and `_`)         | 0xE2             | `"C-vk:0xE2"`                |
+| `-`                        | 0xBD             | `"C--"`, `"C-Minus"`         |
+| Muhenkan, Henkan           | 0x1D, 0x1C       | `"vk:0x1D"`, `"vk:0x1C"`     |
+| Hiragana                   | 0xF0, 0xF2       | `"vk:0xF0"`, `"vk:0xF2"`     |
+| Hankaku/Zenkaku            | 0xF3, 0xF4       | `"vk:0xF3"`, `"vk:0xF4"`     |
+
+We have not confirmed whether the Muhenkan, Henkan, and Hankaku/Zenkaku keys reach the input box while the IME is on.
+
+You cannot assign keys that only type a character (letters, digits, and symbols without a modifier, and `Space`) or keys that contain `Win`. Furler ignores them with a warning.
+
+
+#### Default key range and disabling keys
+
+`defaults` selects the range of default keys.
+
+| Value   | Default keys                                                  |
+|---------|---------------------------------------------------------------|
+| `all`   | All (default)                                                 |
+| `basic` | `Enter`, `Esc`, the four arrow keys, `PageUp`, and `PageDown` |
+| `none`  | None (`Enter` is removed too)                                 |
+
+```toml
+[keys]
+defaults = "basic"
+"C-n" = "move_down"
+"C-p" = "move_up"
+```
+
+A value of `none` assigns the key to no function and does not pass it to the input box. Besides removing a default key, you can use it to block the standard editing keys of the input box (such as `"C-z"` (undo) and `"C-x"` (cut)). Keys are not blocked during IME conversion.
+
+- If you write the same key twice in different notations (`"C-a"` and `"C-A"`) with the same value, Furler treats them as one. With different values, Furler ignores the specification of that key and shows a warning
+- Furler shows a warning if no key is assigned to `execute` (for example, when `defaults = "none"` removes `Enter`)
+- The old notation that used the function name as the key (`move_up = ["Up"]`) is not accepted. Furler ignores it with a warning
+
+
+The functions you can assign (the values of `[keys]`) and their default keys are as follows.
+
+
+#### Run and select
+
+| Function                  | Description                                                                                                                      | Default  |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------------|----------|
+| `execute`                 | Runs the selected target                                                                                                         | `Enter`  |
+| `start_args_input`        | Enters the argument input mode (the extension decides the target)                                                                | `Tab`    |
+| `start_external_launcher` | Enters the External Launcher mode to choose from a list what opens the target (from the normal list and the argument input mode) | `C-Tab`  |
+| `toggle_run_mode`         | Turns the run mode on and off                                                                                                    | `F4`     |
+| `toggle_select`           | Toggles the selection (multiple selection)                                                                                       | `Insert` |
+| `clear_selection`         | Clears the selection                                                                                                             | `C-d`    |
+| `copy_path`               | Copies the full path of the target to the clipboard                                                                              | `C-S-c`  |
+| `close_window`            | Closes the window                                                                                                                | `Esc`    |
+| `quit`                    | Quits Furler                                                                                                                     | `C-q`    |
+
+
+#### Moving in the list and the input box
+
+| Function                    | Description                                    | Default                       |
+|-----------------------------|------------------------------------------------|-------------------------------|
+| `move_up`, `move_down`      | Moves up and down in the results               | `Up`, `C-p`, `Down`, `C-n`    |
+| `move_first`, `move_last`   | Moves to the first and last result             | `C-Home`, `C-End`             |
+| `page_up`, `page_down`      | Moves one page up and down in the results      | `PageUp`, `PageDown`          |
+| `caret_left`, `caret_right` | Moves the input box caret left and right       | `Left`, `C-b`, `Right`, `C-f` |
+| `caret_home`, `caret_end`   | Moves the input box caret to the start and end | `C-a`, `C-e`                  |
+
+
+#### Indexes and search methods
+
+| Function                   | Description                                      | Default        |
+|----------------------------|--------------------------------------------------|----------------|
+| `index_1` to `index_9`     | Switches to the 1st to 9th index                 | `A-1` to `A-9` |
+| `next_index`, `prev_index` | Switches to the next and previous index          | `F3`, `S-F3`   |
+| `next_search_mode`         | Switches the search method                       | `F2`           |
+| `cycle_kind_filter`        | Cycles through all, files only, and folders only | `F6`           |
+
+While `cycle_kind_filter` filters the results, the status row shows `Files` or `Folders`. Every time the window is shown, the filter returns to all. It does not switch in the run mode and the argument input mode.
+
+
+#### Maintenance
+
+| Function        | Description                | Default      |
+|-----------------|----------------------------|--------------|
+| `reload_config` | Reloads the settings       | `F5`         |
+| `rebuild_index` | Rebuilds the index         | `C-F5`       |
+| `save_snapshot` | Saves the index (snapshot) | `C-s`        |
+| `clear_history` | Clears the history         | `C-S-Delete` |
+
+`[keys.external]` assigns the `name` of an `[[external]]` to each key (`"key" = "name"`). Names match without regard to case. External applications have no default keys (see the section on external applications).
+
+```toml
+[keys.external]
+"C-A-e" = "Editor"
+```
+
+
+### Search
+
+Furler splits the search text into words at half-width spaces and finds the items that match all words (AND). It ignores the case of ASCII letters. A full-width space is not a separator; it is compared as a character.
+
+`[search]` specifies the search methods and the limits of the search text.
+
+| Key                   | Description                                                           | Default                              | Notes                                     |
+|-----------------------|-----------------------------------------------------------------------|--------------------------------------|-------------------------------------------|
+| `modes`               | Array of search methods. The first is the default                     | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
+| `max_query_chars`     | Maximum number of characters in the search text                       | `1024`                               | 1 to 1000000                              |
+| `regex_and`           | In regular expressions, treats a half-width space as an AND separator | `false`                              | Write a space inside a term as `\x20`     |
+| `regex_and_max_terms` | Maximum number of terms for `regex_and`                               | `8`                                  | 1 to 1000                                 |
+| `regex_and_bracket`   | With `regex_and`, does not treat a space inside `[ ]` as a separator  | `false`                              | none                                      |
+| `kind_order`          | The order in which result kinds are compared                          | `"none"`                             | `"folders_first"`, `"files_first"`        |
+
+- The values of `modes` are `"substring"` (partial match), `"wildcard"` (wildcard), and `"regex"` (regular expression). You can reorder them and list only some. An empty array, an unknown name, or a duplicate is an error: Furler shows a warning and uses the default order
+- While `regex_and` is `false`, the regular expression mode treats the whole search text (including half-width spaces) as one regular expression
+- Search text that exceeds `regex_and_max_terms` is treated as invalid
+- `kind_order` set to `"none"` does not order by kind. `"folders_first"` puts folders first and `"files_first"` puts files first. The kind is compared after the history value, and results with different history values are not reordered. A junction counts as a folder, and a link to a file counts as a file
+
+
+### History
+
+While `[history] enabled` is `true` (default), Furler puts frequently used and recently used targets at the top of the results. With `false`, it does not use the history and sorts in ascending order of name and path. The history holds only the path, the run count, and the last run time. It does not record search text. To clear the history, use `clear_history` (default `C-S-Delete`).
+
+
+### Window and appearance
+
+`[ui]` specifies how the window is displayed.
+
+| Key                          | Description                                                            | Default                            |
+|------------------------------|------------------------------------------------------------------------|------------------------------------|
+| `rows`                       | Number of result rows (1 to 30)                                        | `10`                               |
+| `icons`                      | Shows icons                                                            | `true`                             |
+| `icon_size`                  | Icon size (`"auto"`, or 12 to 64)                                      | `"auto"`                           |
+| `icon_min_size`              | Minimum size when `"auto"` (12 to 64)                                  | `16`                               |
+| `icon_scaling`               | How icons are reduced (see below)                                      | `"smooth_cached"`                  |
+| `icon_cache_entries`         | Number of reduced icons kept in memory (32 to 65536)                   | `256`                              |
+| `icon_cache_dir`             | Where reduced icons are saved (a path that starts with a drive letter) | `%LOCALAPPDATA%\Furler\icon_cache` |
+| `close_on_blur`              | Closes the window when another window comes to the front               | `false`                            |
+| `style`                      | Appearance style (`"modern"`, `"classic"`; see below)                  | `"modern"`                         |
+| `theme`                      | `"system"` (follows the OS), `"light"`, `"dark"`                       | `"system"`                         |
+| `ime_live`                   | Updates the results during IME conversion too                          | `false`                            |
+| `unreadable_warning`         | Shows the "some folders cannot be read" warning                        | `true`                             |
+| `unreadable_warning_seconds` | Seconds to show that warning (0 to 3600; 0: until resolved)            | `10`                               |
+
+The "some folders cannot be read" warning does not show folder paths. The log keeps up to 20 paths regardless of the value of `unreadable_warning` (`scan.skipped_folder`).
+
+`[ui.window]` specifies the position and border of the window.
+
+| Key                  | Description                                                                                                                   | Default              |
+|----------------------|-------------------------------------------------------------------------------------------------------------------------------|----------------------|
+| `remember_position`  | Remembers the position to which you moved the window, for each monitor                                                        | `false`              |
+| `title_bar`          | Shows the standard Windows title bar ("Furler" and the close button)                                                          | `false`              |
+| `padding`            | Padding from the edge of the window to the content (0 to 64; in pixels at 96 DPI)                                             | Depends on the style |
+| `border_width`       | Thickness of the border that Furler draws (0 to 8; 0 means no border)                                                         | Depends on the style |
+| `gap`                | Gap between the input box, the list, and the status row (0 to 32)                                                             | Depends on the style |
+| `corner`             | Corner shape (`"system"`, `"round"`, `"small"`, `"square"`)                                                                   | Depends on the style |
+| `backdrop`           | Background material (`"none"`, `"mica"`, `"acrylic"`, `"mica_alt"`) or transparency (`"transparent"`, `"layered"`; see below) | `"none"`             |
+| `background_opacity` | Overall default opacity of the backgrounds (0 to 100 %; see below)                                                            | none                 |
+| `margin_opacity`     | Overall default opacity of the margin backgrounds (0 to 100 %; see below)                                                     | none                 |
+| `window_opacity`     | Opacity of the whole window for `backdrop = "layered"` (10 to 100 %)                                                          | `80`                 |
+
+- When you enable remembering the position, Furler saves the position to `%LOCALAPPDATA%\Furler\window_pos.toml`
+- `[ui.status] visible = false` hides the status row at the bottom of the window (search mode, index name, count, warnings). The window becomes shorter by that row. While it is hidden, warnings do not appear on screen and remain only in the log (`furler.log`). The default is `true`
+- You can move the window by dragging the border, the padding, or the gaps between parts. Dragging the input box, the list, or the status row does not move it
+- When the Furler theme is dark, the title bar uses dark colors. With high contrast, it follows the colors of the OS
+
+
+#### Styles
+
+`[ui] style` selects a set of default appearance values. `"modern"` looks close to Windows 11, and `"classic"` is the conventional look. The default is `"modern"`. Write `style = "classic"` to return to the conventional look.
+
+| Item                           | `"modern"`                 | `"classic"`                      | Notes                                                                                    |
+|--------------------------------|----------------------------|----------------------------------|------------------------------------------------------------------------------------------|
+| Corners (`corner`)             | `"round"`                  | `"system"` (square)              | With `"round"`, Windows rounds the corners and draws the border and shadow               |
+| Window border (`border_width`) | `0`                        | `1`                              | none                                                                                     |
+| Padding (`padding`, `gap`)     | `12`, `8`                  | `8`, `4`                         | `"modern"` uses multiples of 4. You can change each value                                |
+| Colors                         | Derived from the OS colors | OS colors and a built-in dark    | "Colors" below                                                                           |
+| Selected row                   | Light fill and a left bar  | The conventional selection color | "Selected row" below                                                                     |
+| Row under the pointer          | Filled with a light color  | Not filled                       | `[ui.list] hover`. The color is `[ui.list.colors] hover`                                 |
+| Line under the input box       | Accent line, thickness 2   | None                             | Turn it off with `[ui.input] focus_line = false`. The color is `[ui.input.colors] focus` |
+| Font                           | Segoe UI Variable family   | OS font                          | "Fonts" below                                                                            |
+
+- Padding (`"modern"`): `12` and `8` are multiples of 4, following the layout guidance of Windows 11
+- Colors (`"modern"` light): Derived from the OS colors (background `COLOR_WINDOW`, text `COLOR_WINDOWTEXT`, emphasis the Windows accent color). The colors of dim text, the border, and the selected row are derived from the background and the text (dim text and emphasis have a contrast of at least 4.5 against the background)
+- Colors (`"modern"` dark): The background and text come from a theme class for the dark mode (a source with no official documentation). If Furler cannot get them, it uses fixed values (`#202020`, `#EEEEEE`). The other colors are derived with the same formula. You can check the source of the background and text in the log entry `ui.dark_colors_source` (`[name: os]` or `[name: fixed]`)
+- Mark and error color (`mark`): The OS has no source for it, so it is a fixed value: `#C42B1C` for light and `#FF99A4` for dark (you can change it with `mark`)
+- Selected row: `"modern"` fills the selected row with a color made by mixing a little black (light) or white (dark) into the list background (4 %, 6 %). It keeps the text color and draws a bar in the Windows accent color at the left edge. The row under the pointer gets the same light fill (turn it off with `[ui.list] hover = false`). `"classic"` uses the conventional selection color, with no bar and no pointer fill (`[ui.list] hover = true` fills the row under the pointer)
+- Rounded corners: `"modern"` also rounds the corners of the selected row, the row under the pointer, and the input box (radius 4 for `corner = "round"`, 2 for `"small"`, and square for `"square"` and `"system"`; at 96 DPI)
+- Fonts: `"modern"` uses Segoe UI Variable (or Segoe UI) and, for Japanese, Yu Gothic UI (or Meiryo UI), at 10.5 points (9 points for the status row). `"classic"` uses the OS font
+- Line under the input box (`"modern"`): draws a line in the Windows accent color (thickness 2)
+- Each item is decided in this order: the setting of the area, the overall setting, the default of the style, and the value of the OS. You can choose a style and rewrite only the items you want to change (example: `corner = "round"` with `style = "classic"`)
+
+
+#### Background materials and transparency
+
+- `backdrop` set to `"mica"`, `"acrylic"`, or `"mica_alt"` shows a Windows material behind the window (Windows 11 2022 Update or later). On a Windows that does not support it, Furler shows the window without the material and warns
+    - You choose how much the material shows through with the background opacity of each part (see "Background opacity" below). By default the inside of the input box is opaque. Inside the list and the status row, Furler puts a light layer of the background color (50 % for light, 30 % for dark) over the material, and only the material shows in the outer margins. To show only the material, write `background_opacity = 0`
+    - Microsoft's guidance says Mica is for windows that stay open for a long time and Acrylic is for temporary surfaces that close soon. Furler, which you call and use briefly, is closer to the Acrylic use. While the background of an area shows through on Acrylic, accent-colored text (emphasis, the input box label) is drawn in the normal text color (writing `accent` draws it in that color)
+    - Padding and layout are the same with or without a material
+    - Furler does not use a material during high contrast
+    - While another window is in front, Windows turns Acrylic and Mica Alt into a flat gray. Mica does not change
+- `backdrop` set to `"transparent"` or `"layered"` shows the windows and the wallpaper behind Furler through it, without a material (confirmed on Windows 11 build 26300). Furler, not the window behind, receives clicks on the see-through parts
+    - `"transparent"` (main): makes only the background surfaces see-through. Text, border lines, icons, the caret, and the selected row (by default) stay opaque. You choose how much they show through with the same per-part background opacity as the materials (see "Background opacity" below). If you write nothing, a light layer of the background color applies (50 % for light, 30 % for dark; also for `classic`). Because there is no material blur, raise the opacity if a busy background makes the text hard to read. The default for the outer padding and the gaps between parts (the margins) is 0 %, so the color behind shows as a thin line. If that bothers you, write `margin_opacity` (example: `margin_opacity = 50`)
+    - `"layered"` (simple): makes the whole window uniformly see-through with `window_opacity` (10 to 100 %; default 80). Text, icons, and the input box become lighter by the same ratio. Per-part opacity has no effect (Furler warns once if you write it). The implementation is small and reliable
+    - The corner shape (`corner`), the dark mode, and the title bar work as they are
+    - Furler does not make the window see-through during high contrast. If it cannot, it shows the window opaque and warns
+
+
+#### Background opacity
+
+While a background material or `"transparent"` (`backdrop`) is in use, Furler divides the window into three sections (the input box, the result list, and the status row). For each section you can choose, from 0 to 100 (%), the opacity of the background inside the area and of the margin around it. 0 shows only the material, and 100 is opaque. Only backgrounds show through. Text, border lines, icons, and the caret are always opaque.
+
+- Margins are the padding at the edge of the window (`padding`) and the gaps between parts (`gap`). The upper and lower sections each take half of a gap. The inner padding of the input box (`padding_x`, `padding_y`) belongs to the inside of the input box
+- The list section includes the row under the input box (error messages and so on). While the status row is hidden, the list section extends to the bottom edge
+
+| Key                                                          | Part                         | When not specified                                                      |
+|--------------------------------------------------------------|------------------------------|-------------------------------------------------------------------------|
+| `[ui.window] background_opacity`                             | Overall default inside areas | The style default (below)                                               |
+| `[ui.window] margin_opacity`                                 | Overall default of margins   | `[ui.window] background_opacity`                                        |
+| `[ui.input] background_opacity`                              | Inside the input box         | The overall default                                                     |
+| `[ui.list] background_opacity`                               | Inside the list              | The overall default                                                     |
+| `[ui.status] background_opacity`                             | Inside the status row        | The overall default                                                     |
+| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.window] margin_opacity`                                            |
+| `[ui.list] selected_background_opacity`                      | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
+
+- The style defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row: `"modern"`, when it uses a material or `"transparent"`, uses `50` for light and `30` for dark (a light layer of the background color). `"classic"` uses `0` (only the material) for a material, and the same `50` and `30` as `"modern"` for `"transparent"`
+- An area for which you write a background color but no opacity is painted opaque with that color, as before (the overall background color makes the margins opaque too). If you write both a color and an opacity, that color becomes semi-transparent
+- With `selected_background_opacity = 0`, you can tell the selected row only by its text color (`selected_foreground`)
+- Windows draws the material of the title bar (`title_bar = true`), so opacity does not apply to it
+- If you write an opacity while no background material is in use (`backdrop = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
+- If you set every part to `100`, Furler warns once that the material is not visible
+
+```toml
+[ui.window]
+backdrop = "mica"
+background_opacity = 70        # 70 % inside the input box, the list, and the status row
+margin_opacity = 30            # 30 % for the surrounding margins
+
+[ui.list]
+margin_opacity = 0             # Only the margin around the list shows just the material
+```
+
+
+#### Fonts
+
+`[ui.font]` specifies the overall font. You can specify it for each area with `[ui.input.font]`, `[ui.list.font]`, and `[ui.status.font]` (the input box, the result list, and the status row).
+
+| Key             | Description                                                                                      |
+|-----------------|--------------------------------------------------------------------------------------------------|
+| `face`          | Array of font names for alphanumeric characters and so on. Furler uses the first installed one   |
+| `cjk_face`      | Array of font names for Japanese, Chinese, and Korean characters. If omitted, Furler uses `face` |
+| `size`          | Size (in points; 6 to 72; decimals in steps of 0.1 such as `10.5` are allowed)                   |
+| `same_as_input` | `[ui.list.font]` only. With `true`, the list inherits `face` and `size` from the input box       |
+
+- Write `face` and `cjk_face` as arrays. A string (`face = "Consolas"`) is an error: Furler shows a warning and uses the inherited value for that item
+- The input box (including the labels `Args:`, `Run:`, and `External Launcher:`) uses a single font. `[ui.input.font]` reads only `face` and `size` (`cjk_face` gets a warning as an unknown key)
+- Items you do not specify for an area are inherited, item by item, from the overall setting, the font of the style, and the OS font, in this order
+- If none of the fonts you specify is installed, Furler uses the inherited font and shows a warning. If only some are missing, Furler uses the first installed font
+- In the list and the status row, Japanese characters use `cjk_face` and other characters use `face`. A row that uses two fonts is drawn with the baselines aligned
+
+```toml
+[ui.font]
+face = ["Consolas", "Yu Gothic UI"]
+cjk_face = ["BIZ UDGothic", "Meiryo UI"]
+size = 10
+
+[ui.input.font]                  # The input box has only face and size
+face = ["Consolas"]
+size = 12
+
+[ui.list.font]
+same_as_input = true             # Matches face and size of the list to the input box
+cjk_face = ["Yu Gothic UI"]      # A different font for Japanese characters only
+```
+
+
+#### Colors
+
+`[ui.colors]` specifies the overall colors. Per-area settings go in `[ui.input.colors]`, `[ui.list.colors]`, and `[ui.status.colors]`. Write a value as `"#RRGGBB"` (hexadecimal; case is ignored). `#RGB` and a form without `#` are errors.
+
+| Key                   | Description                                      | Where you can specify it             |
+|-----------------------|--------------------------------------------------|--------------------------------------|
+| `background`          | Background                                       | Overall, input box, list, status row |
+| `foreground`          | Text                                             | Overall, input box, list, status row |
+| `selected_background` | Background of the selected result                | Overall, list                        |
+| `selected_foreground` | Text of the selected result                      | Overall, list                        |
+| `dim`                 | Inconspicuous text such as paths                 | Overall, list, status row            |
+| `accent`              | Emphasis                                         | Overall, list, status row            |
+| `mark`                | Marks and errors                                 | Overall, list, status row            |
+| `border`              | Border                                           | Overall, input box                   |
+| `label`               | Label of the input box                           | Input box                            |
+| `caret`               | Caret of the input box                           | Input box                            |
+| `indicator`           | Color of the bar at the left of the selected row | List                                 |
+| `focus`               | Color of the line under the input box            | Input box                            |
+| `hover`               | Background of the row under the pointer          | List                                 |
+
+- You can specify the background of the input box separately from the background of the list
+- If you omit `caret`, the caret is drawn in the text color of the input box while a background material is in use. While no material is in use, it stays the Windows caret (the inverse of the background color)
+- Colors you do not specify for an area are inherited, item by item, from the overall setting and then from the colors of the style and theme (`theme`)
+- While high contrast is on, Furler ignores color settings and uses the OS colors (font and padding settings still apply)
+
+```toml
+[ui.colors]
+background = "#202020"
+foreground = "#E0E0E0"
+selected_background = "#264F78"
+
+[ui.input.colors]
+background = "#303030"
+```
+
+
+#### Matching Windows colors
+
+Instead of `"#RRGGBB"`, a color item can take the name of a Windows color. Names are case-insensitive.
+
+| Name                     | Color                                                                                                           |
+|--------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `windows_accent`         | The accent color of "Personalization > Colors" in the Settings app (for fills; dark for light, bright for dark) |
+| `windows_accent_base`    | The accent color itself (the same as the text selection background of Windows 11 input fields)                  |
+| `windows_highlight`      | The text selection background of Windows (`COLOR_HIGHLIGHT`)                                                    |
+| `windows_highlight_text` | The text on it (`COLOR_HIGHLIGHTTEXT`)                                                                          |
+
+- `windows_highlight` does not follow the accent color (we confirmed on Windows 11 that it stays the same color when you change the accent). To match the accent color, use `windows_accent`
+- Furler reads the accent color from the registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent\AccentPalette`). Because the value is undocumented, if Furler cannot read it, it shows a warning and uses the default color for that item
+- A color change in the Settings app is applied without a restart
+- While high contrast is on, Furler uses the OS colors, not the names or the ratio
+
+Filling the selected row with the accent color as it is would be too strong. `[ui.list] selected_background_strength` (0 to 100) specifies the percentage (%) of the selected-row background that is mixed into the list background. 100 means no mixing. If you do not specify it, the value is 20 when the background is a Windows color name and 100 otherwise.
+
+- If you omit `selected_foreground` and the background is `windows_accent`, `windows_accent_base`, or `windows_highlight`, the text keeps its default color. If the contrast against the background is below 4.5, Furler uses whichever of black and white is easier to read. `selected_foreground = "auto"` applies the same rule to a `"#RRGGBB"` background
+- `[ui.list] selection_indicator` (`"bar"` or `"none"`) selects the vertical bar at the left edge of the selected row (a look close to the Windows 11 list). If you do not specify it, `"modern"` draws the bar and `"classic"` does not. The color is `[ui.list.colors] indicator` (if omitted, the Windows accent color for `"modern"`, or the color of `accent` if you wrote it), and the width is `selection_indicator_width` (1 to 8; pixels at 96 DPI; default 3). The bar is drawn opaque and does not move the text
+
+```toml
+# A light fill with the accent color (the ratio is 20)
+[ui.list.colors]
+selected_background = "windows_accent"
+
+# A fill with the accent color itself (the text gets a readable color)
+[ui.list]
+selected_background_strength = 100
+
+# A look close to the Windows 11 list (the default of `"modern"`. An example that gives `"classic"` the same look. For dark, use "#FFFFFF" and 6)
+[ui.list]
+selected_background_strength = 4
+selection_indicator = "bar"
+[ui.list.colors]
+selected_background = "#000000"
+indicator = "windows_accent"
+```
+
+The three examples above are separate settings (do not write the same tables on top of each other).
+
+
+#### Padding and heights
+
+Write padding and gap values in pixels at 96 DPI. They scale with the DPI of the monitor. For a value out of range, Furler uses the inherited value (the default of the style) for that item only and shows a warning. The defaults below are the values of `"modern"`, and the values of `"classic"` are in parentheses.
+
+| Key                                       | Description                                                                              | Range and default            |
+|-------------------------------------------|------------------------------------------------------------------------------------------|------------------------------|
+| `[ui.input] border_width`                 | Thickness of the border of the input box                                                 | 0 to 8, `1` (`1`)            |
+| `[ui.input] padding_x`, `padding_y`       | Inner padding of the input box, horizontal and vertical                                  | 0 to 32, `8`, `8` (`6`, `6`) |
+| `[ui.input] label_gap`                    | Gap between the label (`Args: ...`, `Run:`, `External Launcher: ...`) and the typed text | 0 to 32, `8` (`8`)           |
+| `[ui.list] row_padding`                   | Top and bottom padding of a result row                                                   | 0 to 16, `4` (`3`)           |
+| `[ui.list] line_spacing`                  | Line spacing of the list (added to the text height)                                      | 0 to 32, `8` (`6`)           |
+| `[ui.list] row_height`                    | Height of one result                                                                     | 12 to 128, `"auto"`          |
+| `[ui.input] height`                       | Height of the input box (including the border)                                           | 16 to 128, `"auto"`          |
+| `[ui.status] row_padding`, `line_spacing` | Top and bottom padding and line spacing of the status row                                | `4`, `8` (`3`, `6`)          |
+
+- If you omit `[ui.input] border_width`, it inherits `[ui.window] border_width` (or, if neither is set, the default of the style). The ranges of `[ui.status]` are the same as those of `[ui.list]`
+
+The icon size (`[ui] icon_size`) and the heights of rows and the input box are also written in pixels at 96 DPI.
+
+- `icon_size = "auto"` uses the largest standard size (16, 20, 24, 32, 40, 48, 64) that is not above the text height of the list. It does not go below `icon_min_size`
+- `row_height = "auto"` uses the larger of the text height plus the line spacing and the icon size
+- `height = "auto"` is derived from the text height, the top and bottom padding, and the border
+- If the height you specify is too small to draw the text (and, for rows, the icon) without clipping, Furler rounds it up to the required height and shows a warning
+
+When Windows has an image of the same size as the size at which the icon is drawn (the size after display scaling), Furler draws that image as it is, whatever the method. When it does not (for example, 36 pixels for `icon_size = 24` at 150 % scaling), Furler reduces the icon with the method of `[ui] icon_scaling`.
+
+| Value             | Method                                                                         | Quality               |
+|-------------------|--------------------------------------------------------------------------------|-----------------------|
+| `"fast"`          | Reduces with a Windows drawing function. The fastest                           | Rough edges           |
+| `"smooth"`        | Reduces by area averaging. Reduces every time it draws                         | Smooth                |
+| `"smooth_cached"` | Same as `"smooth"`. Keeps the reduced icons and saves them to `icon_cache_dir` | Smooth                |
+| `"none"`          | Does not reduce. Draws an image not larger than the drawing size at the center | Sharp (drawn smaller) |
+
+`"smooth_cached"` keeps up to `icon_cache_entries` reduced icons in memory (up to 256 MiB of pixels in total) and saves them to `icons.bin` in `icon_cache_dir`. After the next launch, Furler uses the saved icons. It keeps identical icons (such as `.txt` files with the same association) as one. When a file that has an icon is updated, Furler reduces the icon again. If you delete `icons.bin`, Furler recreates it the next time it reduces icons.
+
+For kinds whose icon is decided only by the extension association (such as `.txt` and `.pdf`), Furler gets the icon once per extension, without reading the file. For things whose icon can differ from file to file (executables, shortcuts, folders), it gets the icon for each file. When a file association changes, Furler gets the icons again.
+
+`padding`, `border_width`, and `gap` of `[ui.window]` are as in the table above. This is an example that makes the padding minimal.
+
+```toml
+[ui.window]
+padding = 0
+gap = 0
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+row_padding = 0
+line_spacing = 0
+
+[ui.status]
+row_padding = 0
+line_spacing = 0
+```
+
+
+### Row and status formats
+
+The result rows and the status row use a format that is a list of elements, so you can rearrange their content and order. If you write no format, the default format is used.
+
+- `[[ui.row.line]]`: the format of the row of one result. Writing several makes one result span several lines
+- `[[ui.status.line]]`: the format of the status row. Writing several makes the status span several lines
+
+A line is written with `elements` (an array of elements). An element is a table whose `type` gives its kind.
+
+```toml
+[[ui.row.line]]
+elements = [
+  { type = "mark", suffix = " " },
+  { type = "icon" },
+  { type = "name", max_width = 60, ellipsis = "..." },
+  { type = "fill" },
+  { type = "dir", color = "dim", truncate = "start" },
+]
+
+[[ui.status.line]]
+elements = [
+  { type = "mode", suffix = " " },
+  { type = "index", prefix = "[", suffix = "]" },
+  { type = "fill" },
+  { type = "count" },
+]
+```
+
+
+#### Element types
+
+| Type        | Description                                                   | Usable in  |
+|-------------|---------------------------------------------------------------|------------|
+| `mark`      | Selection mark                                                | Result row |
+| `icon`      | Icon                                                          | Result row |
+| `name`      | File name                                                     | Result row |
+| `dir`       | Directory that holds the file                                 | Result row |
+| `kind`      | Kind mark (folder, link, and so on)                           | Result row |
+| `mode`      | Current search method                                         | Status row |
+| `index`     | Name of the index                                             | Status row |
+| `count`     | Number of matches                                             | Status row |
+| `state`     | State of the index work (being built, and so on)              | Status row |
+| `selection` | Number of selected items                                      | Status row |
+| `notice`    | Warning                                                       | Status row |
+| `filter`    | Kind filter (`Files`, `Folders`)                              | Status row |
+| `text`      | A fixed string (written in the `text` key)                    | Both       |
+| `space`     | Spaces (`width` is the number of columns; 1 to 200)           | Both       |
+| `fill`      | Spaces that fill the remaining columns (one per line at most) | Both       |
+
+
+#### Element keys
+
+`icon` and `fill` have no key besides `type`. `space` has only `width`. The other types have the following keys.
+
+| Key                                     | Description                                                          | Value                            | Default |
+|-----------------------------------------|----------------------------------------------------------------------|----------------------------------|---------|
+| `color`                                 | Color                                                                | `"dim"`, `"accent"`, `"#RRGGBB"` | none    |
+| `bold`, `italic`, `underline`, `strike` | Applies bold, italic, underline, or strikethrough                    | `true`                           | none    |
+| `styles`                                | Array of rules that decorate part of the text under conditions       | Array of rules                   | none    |
+| `prefix`, `suffix`                      | Strings shown before and after the value, only when there is a value | String                           | none    |
+| `max_width`                             | Maximum number of columns. Furler abbreviates the excess             | 1 to 100000                      | none    |
+| `ellipsis`                              | Abbreviation mark                                                    | String                           | `"…"`  |
+| `truncate`                              | Where to abbreviate                                                  | `"end"`, `"start"`, `"middle"`   | `"end"` |
+
+- `"dim"` for `color` is the inconspicuous color, and `"accent"` is the emphasis color
+- `bold`, `italic`, `underline`, and `strike` are the initial values before the rules (see "Text decoration")
+- `styles` can be written only for `mark`, `name`, `dir`, `kind`, and `text` of a result row (see "Text decoration")
+
+With the following keys, `kind` can change the string for each kind. Furler concatenates the strings of the kinds that apply in the order `dir`, `link`, `system`, `cloud` (`\@` for a junction). If none applies, it uses the `file` string. If the result is empty, it does not show the prefix and suffix either.
+
+| Key      | Kind                                       | Default |
+|----------|--------------------------------------------|---------|
+| `dir`    | Folder                                     | `"\\"`  |
+| `link`   | Symbolic link, junction                    | `"@"`   |
+| `system` | File with the system attribute             | `""`    |
+| `cloud`  | File whose content is not local (OneDrive) | `""`    |
+| `file`   | File to which none of the above applies    | `""`    |
+
+```toml
+[[ui.row.line]]
+elements = [
+  { type = "mark", suffix = " " },
+  { type = "icon" },
+  { type = "name" },
+  { type = "kind", prefix = " " },
+  { type = "fill" },
+  { type = "dir", color = "dim", truncate = "start" },
+]
+```
+
+`filter` is not shown while all kinds are shown.
+
+If a format has an error, Furler uses the default format for the whole format and shows a warning. Names and paths are shown with control characters and similar made visible (no setting turns this off). The extension is underlined by default to stand out, and it is kept even when the name is abbreviated (see "Text decoration" below).
+
+The default result row is one line: `mark` (followed by a space), `icon`, `name`, `fill`, and `dir` (inconspicuous color; abbreviated at the start). The default status row is one line: `mode`, `filter`, `index` (enclosed in `[ ]`), `fill`, `notice` (up to 36 columns), `selection`, `count`, and `state`. While `[ui.status] visible = false`, the status row is not shown.
+
+
+### Text decoration
+
+You can specify bold, italic, underline, strikethrough, and color for the text of result rows, under conditions. The element keys (`bold`, `italic`, `underline`, `strike`, `color`) apply to the whole element. Settings for part of the text, or for each kind of item, go in `styles` (an array of rules).
+
+```toml
+[[ui.row.line]]
+elements = [
+  { type = "mark", suffix = " " },
+  { type = "icon" },
+  { type = "name", styles = [
+    { match = "ext", underline = false, color = "#2060C0" },
+    { match = "regex", pattern = '^\d{8}_', color = "dim" },
+    { match = "hit", bold = true },
+    { match = "all", italic = true, strike = true, when = { cloud = true } },
+  ] },
+  { type = "fill" },
+  { type = "dir", color = "dim", truncate = "start" },
+]
+```
+
+The keys of a rule are as follows.
+
+| Key                                     | Description                                                     | Value                                               | Default |
+|-----------------------------------------|-----------------------------------------------------------------|-----------------------------------------------------|---------|
+| `match`                                 | The range the rule applies to                                   | `"all"`, `"ext"`, `"stem"`, `"hit"`, `"regex"`      | `"all"` |
+| `pattern`                               | Regular expression, required for `match = "regex"`              | Regular expression (up to 128 characters)           | none    |
+| `when`                                  | Condition on the items the rule applies to                      | `dir`, `link`, `system`, `cloud`, `pinned`, `index` | none    |
+| `bold`, `italic`, `underline`, `strike` | `true` applies it, and `false` cancels an earlier specification | `true`, `false`                                     | none    |
+| `color`                                 | Color                                                           | `"dim"`, `"accent"`, `"#RRGGBB"`, `"default"`       | none    |
+
+The values of `match` are as follows.
+
+| Value     | Range it applies to                          |
+|-----------|----------------------------------------------|
+| `"all"`   | The whole                                    |
+| `"ext"`   | The extension                                |
+| `"stem"`  | The name without the extension               |
+| `"hit"`   | The part that matches the search text        |
+| `"regex"` | The part that matches the regular expression |
+
+The conditions of `when` are as follows. The rule applies only to an item that satisfies all the conditions you write.
+
+| Condition | Description                                         |
+|-----------|-----------------------------------------------------|
+| `dir`     | `true` for a folder, `false` for a file             |
+| `link`    | Junction, symbolic link                             |
+| `system`  | System attribute                                    |
+| `cloud`   | The content is not local (OneDrive and so on)       |
+| `pinned`  | Pinned                                              |
+| `index`   | Name of the index being searched (case-insensitive) |
+
+- `pattern` is case-insensitive (you cannot write `(?-i)` to turn case sensitivity back on)
+- `"default"` for `color` cancels an earlier color specification
+
+For the name (`name`) and the parent directory (`dir`), all `match` values are available. However, `ext` and `stem` apply to the name only. The other elements (`mark`, `kind`, `text`) accept only `"all"`. One element can have up to 16 rules, and up to 4 of them can be regular-expression rules.
+
+Rules apply in the order written. When several rules apply to the same character, a later rule wins over earlier rules and the element settings, attribute by attribute. An attribute a rule does not specify is inherited. A rule error (an unknown key, an unusable `match`, an invalid regular expression, or too many rules) makes the whole result-row format the default and shows a warning.
+
+- A selected row ignores the colors of rules and elements and uses the selection text color. It reflects bold, italic, underline, and strikethrough
+- Rules do not apply to the marks that make control characters visible
+- The part that matches the search text (`hit`) is determined in the partial-match and regular-expression modes. Because Furler matches again only against the text of the element (the name, or the path of the parent directory), a regular expression that starts with `^` or `$` can differ from the result of matching the whole path. When the search target of the index is the name, the parent directory has no matched part. In the run mode and the argument input mode, there is no matched part
+- `hit` and `regex` do not apply to names and paths longer than 256 characters
+- During high contrast, Furler does not use fixed colors (`#RRGGBB`) and shows the OS colors. It still uses the decorations
+
+
+#### Emphasizing extensions
+
+By default, the extension is underlined. This display protects you from a disguised extension (`invoice.pdf.exe`), and the extension is kept even when the name is abbreviated. If the rules would make the extension look the same as the preceding characters (decoration and color), Furler reverses the underline of the extension relative to the preceding characters so that it stays distinguishable. When it does this on a row that is not selected, it warns once for each settings load.
+
+```toml
+[ui.row]
+defaults = "all"                # "none": use none of the default decorations (extension underline, colors of the selection mark and warnings)
+allow_plain_extension = false   # true: allows a display that does not distinguish the extension, without compensating
+```
+
+- Even with `defaults = "none"`, the compensation for the extension works. Only `allow_plain_extension = true` removes it
+- A display that does not distinguish the extension makes you miss a disguised extension. Set `true` only if you understand this risk
+
+
+#### Labels of the input box
+
+You can also decorate the labels `Args: <name>`, `Run:`, and `External Launcher: <name>` (`External Launcher:` uses the setting of `[ui.input.label.args]`). `[ui.input.label]` is the common setting, and `[ui.input.label.args]` and `[ui.input.label.run]` are the per-mode settings (layered over the common one, attribute by attribute). If there is no `color`, the color of `[ui.input.colors] label` is used.
+
+```toml
+[ui.input.label]
+italic = true
+[ui.input.label.args]
+bold = true
+[ui.input.label.run]
+underline = true
+color = "accent"
+```
+
+A type error or a color format error makes only that item unspecified, with a warning.
+
+
+### External applications
+
+`[[external]]` registers applications that Furler starts with the selected target. You call a registered application with a per-name key in `[keys.external]` (external applications have no default keys).
+
+There are four operations that open a target with an external application or with a file association. The definition of how to start goes in `[[external]]`, and the mapping to extensions goes in `[[args_ext]]` (see "Argument input targets").
+
+| Operation                   | Behavior                                                                                    | Settings used                     | Arguments                                   |
+|-----------------------------|---------------------------------------------------------------------------------------------|-----------------------------------|---------------------------------------------|
+| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                             | none                              | none                                        |
+| A key in `[keys.external]`  | Opens the selected targets (several are allowed) with that external application             | `[[external]]`, `[keys.external]` | Only the `args` format                      |
+| `Tab` (argument input mode) | Runs with the method for the extension (the first is the default), with the typed arguments | `[[args_ext]]`, `[[external]]`    | The typed text (`{args}`, `{1}`, and so on) |
+| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                                  | `[[args_ext]]`, `[[external]]`    | none (you can add them with `Tab`)          |
+
+The keys of `[[external]]` are as follows.
+
+| Key     | Description                 | Default                              | Notes                                                          |
+|---------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
+| `name`  | Name (required)             | none                                 | Becomes the key in `[keys.external]`                           |
+| `exe`   | Executable (required)       | none                                 | Expands `%NAME%`. A bare name is searched in `PATH`            |
+| `args`  | Array of argument strings   | none                                 | One argument per element. If omitted, starts without arguments |
+| `dir`   | Working directory           | Parent directory of the first target | none                                                           |
+| `kinds` | Kinds of targets it accepts | `"any"`                              | `"files"`, `"folders"`                                         |
+
+- `name` must be unique. A definition with no name or a duplicate name is disabled with a warning. `open` and `cmd` are reserved names that point to the built-in methods in `external_name`, so you cannot use them (Furler disables such a definition with a warning)
+- If `exe` does not exist, Furler shows a warning but keeps the definition valid and checks again when it runs
+- In `args`, you can embed the text typed in the argument input mode with `{args}`, `{1}`, and so on (see "Argument input targets"). `{paths}`, `{args}`, and `{N}` can be written only as a whole element (written as part of an element, they are not expanded, and Furler shows a warning)
+- For `kinds`, `"any"` accepts everything, `"files"` accepts only files, and `"folders"` accepts only folders. If even one target is of a kind that is not accepted, Furler does not start it and shows that. A junction counts as a folder, and a link to a file counts as a file. An invalid value becomes `"any"` with a warning
+
+You can write the following substitutions in the elements of `args`.
+
+| Substitution | Description                        | Notes                                                          |
+|--------------|------------------------------------|----------------------------------------------------------------|
+| `{path}`     | Full path of one selected target   | Can be combined with other characters, as in `"--file={path}"` |
+| `{paths}`    | Full paths of all selected targets | Write it as an element by itself: `"{paths}"`                  |
+
+When several targets are selected, `{path}` does not run and shows that it cannot accept several.
+
+When you run a `.bat` or `.cmd` and the path of the target contains a special character of `cmd.exe`, Furler does not run it and shows the reason.
+
+```toml
+[[external]]
+name = "Editor"
+exe = '%ProgramFiles%\Notepad++\notepad++.exe'
+args = ["{path}"]
+kinds = "files"
+
+[[external]]
+name = "Diff"
+exe = 'C:\Tools\diff.exe'
+args = ["{paths}"]
+dir = 'C:\Work'
+
+[keys.external]
+"C-A-e" = "Editor"
+"C-A-d" = "Diff"
+```
+
+
+### Argument input targets
+
+For each extension, you decide which targets can enter the argument input mode (`start_args_input`; default `Tab`) and how to run them with arguments. The settings go in `[[args_ext]]`. Even without settings, Furler works with the following defaults.
+
+```toml
+[[args_ext]]
+ext = ["exe", "com", "lnk"]
+use = "open"
+
+[[args_ext]]
+ext = ["bat", "cmd"]
+use = "cmd"
+```
+
+| Key             | Description                                                                                                               | Default | Notes                                   |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------------------|
+| `ext`           | Extension (required)                                                                                                      | none    | A string or an array of strings         |
+| `use`           | How to start (required)                                                                                                   | none    | `open`, `cmd`, `external` (table below) |
+| `external_name` | The names of the methods used when `use = "external"` (the `name` of an `[[external]]`, or the built-in `open` and `cmd`) | none    | A string or an array of strings         |
+| `args_input`    | Whether the extension can enter the argument input mode                                                                   | `true`  | none                                    |
+
+- Write `ext` without a dot (`"txt"`). Case is ignored. Furler matches it against the last extension of the file name. Folders and files with no extension are not targets
+- `use` can be omitted when `args_input = false`
+- `external_name` is case-insensitive. The first element of the array is the default method (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.external]`
+- For an extension with `args_input` set to `false`, pressing `Tab` does not enter the argument input mode and shows that it cannot take arguments
+
+The values of `use` are as follows.
+
+| Value      | Description                                                                                                                         |
+|------------|-------------------------------------------------------------------------------------------------------------------------------------|
+| `open`     | Runs through the file association, with arguments. For kinds that take arguments, such as `.exe`, `.com`, `.lnk`, `.vbs`, and `.py` |
+| `cmd`      | Same as `open`. For kinds that `cmd.exe` interprets (`.bat`, `.cmd`)                                                                |
+| `external` | Starts with the definition of an `[[external]]`. `external_name` is required, and it can also contain the built-in `open` and `cmd` |
+
+- `cmd` does not run, and shows the reason, when the path of the target or the typed arguments contain a special character of `cmd.exe` (`& | < > ^ % !`, also inside quotes)
+
+For kinds whose association command does not take arguments (such as `.ps1` and `.txt`, whose default association is an editor), `open` ignores the arguments. Furler cannot detect this. For such kinds, specify an application that takes arguments with `use = "external"`. The arguments of a `.lnk` are appended after the arguments of the shortcut itself. When the target of a `.lnk` is a `.bat`, a `.cmd`, or `cmd.exe`, `open` also rejects the special characters of `cmd.exe` (`& | < > ^ % !`) in the arguments. Furler rejects a `.lnk` whose target it cannot determine (including those not on a fixed drive) the same way. When the target of a shortcut is another interpreter such as PowerShell, Furler does not check it.
+
+`[[args_ext]]` entries in the settings file apply after the defaults, in the order written. For the same extension, a later definition replaces the whole definition of that extension. Extensions you do not change stay as they are (you can override or disable the defaults).
+
+```toml
+# Use the definitions of external applications as they are (they need not be assigned to keys).
+[[external]]
+name = "Notepad"
+exe = 'notepad.exe'
+args = ["{path}"]
+
+[[external]]
+name = "Vim"
+exe = 'vim.exe'
+args = ["{path}"]
+
+[[external]]
+name = "PowerShell"
+exe = 'powershell.exe'
+args = ["-File", "{path}"]
+
+# With one method, you can write a string. The default association of `.ps1` is an editor, so `open` does not run the arguments.
+[[args_ext]]
+ext = "ps1"
+use = "external"
+external_name = "PowerShell"
+
+# With several methods, write an array (the first is the default). You can change the combination for each extension.
+[[args_ext]]
+ext = ["txt", "log"]
+use = "external"
+external_name = ["Notepad", "Vim"]
+
+# Do not let the default `lnk` enter the argument input mode.
+[[args_ext]]
+ext = "lnk"
+args_input = false
+```
+
+
+#### Number and order of methods
+
+The list of methods for each extension is decided by `[[args_ext]]`. The first is the default method, and `Enter` in the argument input mode (`Tab`) runs the first method.
+
+- The built-in defaults are `open` for `exe`, `com`, and `lnk`, and `cmd` for `bat` and `cmd`. Each has one method
+- A definition for the same extension replaces the built-in default. If you write `external_name = ["Bz"]` for `ext = "exe"`, the only method for `exe` is `Bz`, and `open` is not kept
+- If you write `open` or `cmd` in `external_name`, you can mix the built-in methods into the same list as external applications (`open` runs through the file association with arguments, and `cmd` runs while rejecting special characters). The order is the order written, and the first is the default. You can also put `open` second and make an external application the default
+- `open` and `cmd` are reserved names that point to the built-in methods, so you cannot use them as the `name` of an `[[external]]` (Furler disables such a definition with a warning)
+- If you write the same method twice, Furler ignores the later one (without a warning)
+
+```toml
+# An example that assigns the built-in open and two external applications to exe (the first, open, is the default. C-Tab lets you choose from open, Bz, and Vim).
+# Enclose a path that contains backslashes in single quotes (the settings file cannot be read with double quotes).
+[[external]]
+name = "Bz"
+exe = 'D:\app\Bz\Bz64.exe'
+args = ["{path}"]
+
+[[external]]
+name = "Vim"
+exe = 'vim.exe'
+args = ["{path}"]
+
+[[args_ext]]
+ext = "exe"
+use = "external"
+external_name = ["open", "Bz", "Vim"]
+```
+
+
+#### External Launcher
+
+`C-Tab` (`start_external_launcher`) lets you choose from a list what opens the target (the External Launcher mode). You can enter it from the normal list and from the argument input mode (`Tab`). The target is the one target that can take arguments (the selected one, or the current row if nothing is selected).
+
+1. Press `C-Tab` on the row of the target. The result list is replaced by a list of methods (name and executable). The label becomes `External Launcher: memo.txt`, and the `mode` of the status row becomes `External Launcher`
+2. Choose a method with `↑` `↓` and so on, and confirm with `Enter` or another key (table below)
+
+| Mode you entered from | `Enter`                                                                   | `Esc`, `C-Tab`                                                 | `Tab`                                                                          |
+|-----------------------|---------------------------------------------------------------------------|----------------------------------------------------------------|--------------------------------------------------------------------------------|
+| Normal list           | Runs immediately with the chosen method, without arguments                | Runs nothing and returns to the normal list                    | Enters the argument input mode with the list still showing methods (see below) |
+| Argument input mode   | Confirms the method and returns to the argument input mode (does not run) | Returns to the argument input mode without changing the method | Confirms the method and returns to the argument input mode                     |
+
+- The External Launcher mode opens even for a target that has only one method. If the target is not exactly one target that can take arguments (multiple selection, a folder, an extension with `args_input = false`, or an extension with no definition in `[[args_ext]]`), Furler does not enter the mode and shows the reason near the input box (`No application is available to start this item with.`). It is not available in the run mode
+- When you return with `Esc` or `C-Tab`, the window does not close. When you entered from the normal list, the search text and the position in the list stay as they were
+- While in the External Launcher mode, mouse clicks change nothing
+- The normal `Enter` does not use `[[args_ext]]` and opens with the file association. It does not change the default application of each extension. To use an external application, use `C-Tab`, the argument input mode (`Tab`), or a key in `[keys.external]`
+
+
+#### Typing arguments with the list of methods still shown
+
+If you press `C-Tab` and then `Tab` from the normal list, Furler enters the argument input mode with the list still showing methods.
+
+- Choose the highlighted method with `↑` `↓`. The label becomes `Args[<method>]: <name>` and changes each time you move the highlight
+- Type arguments and press `Enter` to run with the highlighted method and the typed arguments
+- You cannot change the target (`Tab` does nothing)
+- Press `Esc` or `C-Tab` to return to the very first normal list (the search text and the position in the list stay as they were)
+
+
+#### How long the chosen method is kept
+
+- The method you choose in the argument input mode is kept only while you stay in that mode. It is kept even if you change the target by pressing `Tab` on another row (if the new extension has no method with the same name, the first method is used)
+- It returns to the first method when you leave the mode, close the window, or reload the settings
+- A method run immediately from `C-Tab` is not kept. Furler does not remember the last method you chose
+
+
+#### Embedding typed arguments
+
+With a `use = "external"` method, you can embed the text typed in the argument input mode into `args` of an `[[external]]`. The input is split at spaces, and a part enclosed in `"` becomes one argument (the `"` is removed; `\"` is a literal `"`). The following specifications can be used when the whole element consists only of the specification.
+
+- `{args}`: inserts the whole input as it is, at that position
+- `{1}` to `{9}`: inserts the Nth part of the input without adding quotes. If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
+- `{1:quote}` to `{9:quote}`: inserts the Nth part of the input as one argument, enclosed in `"` only when necessary
+
+An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[external]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
+
+- For launches that do not use the argument input mode (`Enter`, a key in `[keys.external]`, and immediate runs from `C-Tab`), there is no input, so elements such as `{args}` and `{1}` are omitted
+- `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element. If you combine them with other characters, as in `"--opt={1}"`, they are not expanded and are passed as written. So that you notice, Furler shows a warning with the name of the definition (the definition stays valid). Only `{path}` can be combined with other characters, as in `"--file={path}"`
+
+```toml
+[[external]]
+name = "Vim"
+exe = 'vim.exe'
+args = ["{1}", "{path}", "{2:quote}"]   # Input -R "a b" → vim -R <path> "a b"
+
+[[args_ext]]
+ext = "txt"
+use = "external"
+external_name = "Vim"
+```
+
+
+#### Configuration errors and warnings
+
+An error in `[[external]]` or `[[args_ext]]` disables only that definition or name, with a warning. The other settings stay valid. Warnings appear in the status row and in the log (`furler.log`). The log identifiers are as follows.
+
+| Identifier                       | Cause                                                                                                   | Handling                                |
+|----------------------------------|---------------------------------------------------------------------------------------------------------|-----------------------------------------|
+| `external.name_invalid`          | `name` is missing or duplicated                                                                         | Disables the definition                 |
+| `external.name_reserved`         | `name` is `open` or `cmd` (reserved names of the built-in methods)                                      | Disables the definition                 |
+| `external.exe_missing`           | `exe` is missing                                                                                        | Disables the definition                 |
+| `external.exe_not_found`         | `exe` does not exist                                                                                    | Stays valid. Checked again when it runs |
+| `external.placeholder_partial`   | `{paths}`, `{args}`, `{N}`, or `{N:quote}` is written as part of an element of `args`                   | Stays valid. Passed as written          |
+| `args_ext.entry_invalid`         | `ext` is missing, `use` is missing or unknown, or `use = "external"` has no or an empty `external_name` | Disables the definition                 |
+| `args_ext.ext_invalid`           | The extension is invalid (empty, contains a dot or an unusable character, or has 17 or more characters) | Ignores that extension                  |
+| `args_ext.external_unknown`      | The name in `external_name` is not in `[[external]]` (other than `open` and `cmd`)                      | Ignores that name                       |
+| `args_ext.external_unusable`     | The definition in `external_name` does not take one `{path}`, or has `kinds = "folders"`                | Ignores that name                       |
+| `args_ext.external_name_ignored` | `external_name` is present although `use` is not `external`                                             | Ignores `external_name`                 |
+
+Names in `external_name` are matched without regard to case and surrounding spaces. A definition whose names are all invalid does not let that extension enter the argument input mode (it does not fall back to the built-in default).
+
+
+## Diagnostic tools
+
+The `tools` folder of the zip (at the same level as `furler.exe`) contains tools that check the contents of the saved files and the state of Furler. Run each of them from Command Prompt or PowerShell. They do not modify files.
+
+| Tool                   | Description                                                                                                                                                                                              |
+|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `furler-report.exe`    | Prints the current state of Furler as text (OS, warnings from reading the settings, the state of the index and history, and a summary and the tail of the log). Attach this output to a bug report       |
+| `furler-inspect.exe`   | Shows the contents of the history (`history.bin`) and of index snapshots (`idx_*.snap`)                                                                                                                  |
+| `furler-hooktrace.exe` | A build of `furler.exe` that also records the progress of the hotkeys (`hook_keys`). Quit the normal `furler.exe` before you start it. It appends the progress to `%LOCALAPPDATA%\Furler\hook_trace.log` |
+
+
+### furler-report.exe
+
+```text
+furler-report.exe --out report.txt
+```
+
+- By default, it replaces the user name, the computer name, and paths under the user profile with `<user>`, `<computer>`, `%USERPROFILE%`, `%LOCALAPPDATA%`, and `%APPDATA%`. It does not output the paths of index items and the paths in the history
+- `--full`: includes the paths of index items and the paths in the history, up to the first 20 for each file. Furler still replaces names, but check the content before you send it
+- Names of 3 or more characters are replaced wherever they appear. Names of 2 characters are replaced only where they appear as a word. A 1-character user name or computer name is not replaced. In every case, check the output before you send it
+- `--no-log`: does not include the log (`furler.log`). The log can contain the names of setting keys and parts of file paths. Replacement applies to the log too
+- `--out <file>`: writes to a UTF-8 file. If not specified, it writes to standard output
+
+
+### furler-inspect.exe
+
+```text
+furler-inspect.exe
+furler-inspect.exe %LOCALAPPDATA%\Furler\history.bin
+furler-inspect.exe %LOCALAPPDATA%\Furler\idx_0123456789abcdef.snap --top-dirs --ext --limit 20
+```
+
+- No arguments: finds the snapshots and the history in `%LOCALAPPDATA%\Furler` and lists the kind, size, version, item count, and verification result
+- With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value. For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
+- Common: `--limit <N>` (number of rows in a list; default 50; 0 for unlimited) and `--out <file>` (writes to a UTF-8 file)
+- While Furler runs, the saved files may be rewritten. To check the contents, copy the file elsewhere and specify the copy
+- Control characters and zero-width characters are shown made visible, such as `‹U+200B›`
+
+
+## Registering at startup
+
+Furler has no feature to register itself for automatic startup. To start it when you log on to Windows, put a shortcut in the Startup folder.
+
+1. Press `Win+R`, type `shell:startup`, and press Enter
+2. In the Startup folder that opens, create a shortcut to `furler.exe` (drag `furler.exe` with the right mouse button and choose "Create shortcuts here")
+
+To remove the registration, delete this shortcut.
+
+
+## Warnings about the unsigned executable
+
+`furler.exe` has no code signature. At the first run, you may see the following warnings.
+
+- SmartScreen ("Windows protected your PC"): choose "More info", and then "Run anyway". Or open the properties of `furler.exe`, check "Unblock" on the "General" tab, and then run it
+- Smart App Control: blocks the execution of unsigned applications. When Smart App Control is "On", you cannot run `furler.exe`. To run it, turn Smart App Control "Off" under "Smart App Control settings" in "App & browser control" in "Windows Security". Turning it back on after turning it off is restricted depending on the Windows build
+
+
+## License
+
+Furler is licensed under the MIT license (`LICENSE`). The license notices of the libraries it depends on and of the runtime embedded in the executable are in `THIRD_PARTY_LICENSES.txt`.

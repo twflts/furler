@@ -1,0 +1,18 @@
+# verify_ui_icon_rows.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる。 既定のケースで実行したときの一覧）
+IC-A1
+IC-B1
+IC-C1
+IC-D1
+IC-E1
+IC-F1
+IC-G1
+IC-G2
+IC-F1-log
+IC-F2-log
+IC-B1-clarity
+IC-C1-quality
+IC-D1-cover
+IC-E1-center
+IC-F1-clip
+IC-G1-icon
+IC-E2-ime

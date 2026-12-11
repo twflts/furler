@@ -1,0 +1,815 @@
+//! `[hotkey]` と `[keys]` の読み取り（`keybindings-modes/1.1`、`1.4`、`2.4`、`2.5`、`2.8`、`2.9`、`2.12`、`2.16`〜`2.18`）。
+
+use super::action::Action;
+use super::chord::{KeyChord, Mods, parse_chord};
+use super::keymap::{DefaultSet, KeyMap, build_keymap};
+use super::wintap::{WIN_TAP_WINDOW_MS, WIN_TAP_WINDOW_RANGE_MS, WinTapMode};
+use crate::common::config_read::{ConfigDoc, Section};
+use crate::common::diag::{Diag, DiagBag, DiagKind, Severity, key_detail};
+use std::collections::HashMap;
+
+/// キー割り当ての診断。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeysDiag {
+    /// キーの表記が不正（`Win` を含む場合を含む）。
+    ChordInvalid,
+    /// 未知の機能名。
+    ActionUnknown,
+    /// 同じキーが、異なる値（機能、`none`）で重複している。
+    Duplicate,
+    /// `defaults` の値が不正。
+    DefaultsInvalid,
+    /// 実行（`execute`）に割り当てるキーがない。
+    NoExecute,
+    /// 文字だけのキー。
+    PrintableOnly,
+    /// 呼び出しキーの書式が不正。
+    HotkeyInvalid,
+    /// 呼び出しキーの登録に失敗。
+    HotkeyRegisterFailed,
+    /// フックで受け取る呼び出しキー（`hook_keys`）の書式が不正。
+    HotkeyHookInvalid,
+    /// 同じキーが `keys` と `hook_keys` の両方にある。
+    HotkeyHookDuplicate,
+    /// キーボード フックの設置に失敗。
+    HotkeyHookFailed,
+    /// `win_tap_guard` の値が不正。
+    WinTapInvalid,
+    /// 再読み込みで、現在の設定を維持した。
+    ReloadKept,
+}
+
+impl DiagKind for KeysDiag {
+    fn id(self) -> &'static str {
+        match self {
+            Self::ChordInvalid => "keys.chord_invalid",
+            Self::ActionUnknown => "keys.action_unknown",
+            Self::Duplicate => "keys.duplicate",
+            Self::DefaultsInvalid => "keys.defaults_invalid",
+            Self::NoExecute => "keys.no_execute",
+            Self::PrintableOnly => "keys.printable_only",
+            Self::HotkeyInvalid => "hotkey.invalid",
+            Self::HotkeyRegisterFailed => "hotkey.register_failed",
+            Self::HotkeyHookInvalid => "hotkey.hook_invalid",
+            Self::HotkeyHookDuplicate => "hotkey.hook_duplicate",
+            Self::HotkeyHookFailed => "hotkey.hook_failed",
+            Self::WinTapInvalid => "hotkey.win_tap_invalid",
+            Self::ReloadKept => "reload.kept",
+        }
+    }
+
+    fn severity(self) -> Severity {
+        Severity::Warn
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            Self::ChordInvalid => "Invalid key. This key setting is ignored.",
+            Self::ActionUnknown => "Unknown action name in the key settings. It is ignored.",
+            Self::Duplicate => {
+                "The same key is set to different actions. The setting is ignored and the default is kept."
+            }
+            Self::DefaultsInvalid => {
+                "Invalid defaults in the key settings. Use \"all\", \"basic\" or \"none\". \"all\" is used."
+            }
+            Self::NoExecute => "No key is assigned to the execute action.",
+            Self::PrintableOnly => {
+                "A key that only types a character cannot be assigned. This key setting is ignored."
+            }
+            Self::HotkeyInvalid => "Invalid hotkey. The default hotkey is used.",
+            Self::HotkeyRegisterFailed => {
+                "The hotkey could not be registered. Another application may be using it."
+            }
+            Self::HotkeyHookInvalid => "Invalid key in hook_keys. No key is received by the hook.",
+            Self::HotkeyHookDuplicate => {
+                "The same key is set in keys and hook_keys. The hook receives it."
+            }
+            Self::HotkeyHookFailed => {
+                "The keyboard hook could not be installed. The keys in hook_keys do not work."
+            }
+            Self::WinTapInvalid => {
+                "Invalid win_tap_guard. Use \"off\", \"swallow\" or \"mask\". \"off\" is used."
+            }
+            Self::ReloadKept => {
+                "The settings could not be reloaded. The current settings are kept."
+            }
+        }
+    }
+}
+
+/// 呼び出せるキーが 1 つもないときに、入力欄の近くの 1 行に示す案内（`keybindings-modes/1.5`）。
+/// 状態の行の警告は、1 文目だけを示すため、設定の変更の案内は、別の行に出す。
+pub const NO_CALL_KEY_HINT: &str =
+    "No call key is available. Change [hotkey] keys in the settings file.";
+
+/// 呼び出しキーの登録の失敗の警告。 キーの表記と OS のエラー番号を示す。
+#[must_use]
+pub fn hotkey_register_failed(chord: &KeyChord, os_error: u32) -> Diag {
+    Diag::new(
+        KeysDiag::HotkeyRegisterFailed,
+        key_detail(&format!("{chord} (error {os_error})")),
+    )
+}
+
+/// キーボード フックの設置の失敗の警告。 OS のエラー番号を示す。
+#[must_use]
+pub fn hotkey_hook_failed(os_error: u32) -> Diag {
+    Diag::new(
+        KeysDiag::HotkeyHookFailed,
+        key_detail(&format!("hook_keys (error {os_error})")),
+    )
+}
+
+/// 既定の呼び出しキー。
+#[must_use]
+pub fn default_hotkeys() -> Vec<KeyChord> {
+    parse_chord("W-C-i").map_or_else(|_| Vec::new(), |c| vec![c])
+}
+
+/// 呼び出しキーとして有効か。 `Ctrl`、`Alt`、`Win` のいずれかが要る（文字だけのキーを、全体の登録にしない）。
+fn valid_hotkey(c: &KeyChord) -> bool {
+    c.mods.contains(Mods::CTRL) || c.mods.contains(Mods::ALT) || c.mods.contains(Mods::WIN)
+}
+
+/// `[hotkey] keys` を読む。 書式が不正、修飾キーなし、空の配列のときは、全体を既定にして警告する。
+pub fn read_hotkeys(doc: &ConfigDoc, bag: &mut DiagBag) -> Vec<KeyChord> {
+    let sec = doc.section("hotkey", bag);
+    let Some(list) = sec.get_str_array("keys", bag) else {
+        return default_hotkeys();
+    };
+    let mut out: Vec<KeyChord> = Vec::new();
+    for s in &list {
+        match parse_chord(s) {
+            Ok(c) if valid_hotkey(&c) => {
+                if !out.contains(&c) {
+                    out.push(c);
+                }
+            }
+            _ => {
+                bag.push(Diag::new(
+                    KeysDiag::HotkeyInvalid,
+                    key_detail(&format!("hotkey.keys = {s}")),
+                ));
+                return default_hotkeys();
+            }
+        }
+    }
+    if out.is_empty() {
+        bag.push(Diag::new(
+            KeysDiag::HotkeyInvalid,
+            key_detail("hotkey.keys"),
+        ));
+        return default_hotkeys();
+    }
+    out
+}
+
+/// `[hotkey] hook_keys`（フックで受け取る呼び出しキー）を読む（`keybindings-modes/6.1`〜`6.3`）。
+/// 既定は空。 書式が不正、または修飾キーなしのキーがあるときは、全体を空にして警告する。
+/// `keys`（`RegisterHotKey` で登録するキー）と同じキーは、`keys` から除き、警告する（フックが受け取る）。
+pub fn read_hook_hotkeys(
+    doc: &ConfigDoc,
+    keys: &mut Vec<KeyChord>,
+    bag: &mut DiagBag,
+) -> Vec<KeyChord> {
+    let sec = doc.section("hotkey", bag);
+    let Some(list) = sec.get_str_array("hook_keys", bag) else {
+        return Vec::new();
+    };
+    let mut out: Vec<KeyChord> = Vec::new();
+    for s in &list {
+        match parse_chord(s) {
+            Ok(c) if valid_hotkey(&c) => {
+                if !out.contains(&c) {
+                    out.push(c);
+                }
+            }
+            _ => {
+                bag.push(Diag::new(
+                    KeysDiag::HotkeyHookInvalid,
+                    key_detail(&format!("hotkey.hook_keys = {s}")),
+                ));
+                return Vec::new();
+            }
+        }
+    }
+    for c in &out {
+        if keys.contains(c) {
+            keys.retain(|k| k != c);
+            bag.push(Diag::new(
+                KeysDiag::HotkeyHookDuplicate,
+                key_detail(&format!("{c}")),
+            ));
+        }
+    }
+    out
+}
+
+/// `[hotkey] win_tap_guard`（Win の単独押しの再送への対処）を読む（`keybindings-modes/6.13`）。
+/// 既定は `off`。 未知の値は、`off` にして警告する。
+pub fn read_win_tap_mode(doc: &ConfigDoc, bag: &mut DiagBag) -> WinTapMode {
+    let sec = doc.section("hotkey", bag);
+    let text = sec.get_str("win_tap_guard", "off", bag);
+    WinTapMode::parse(&text).unwrap_or_else(|| {
+        bag.push(Diag::new(
+            KeysDiag::WinTapInvalid,
+            key_detail(&format!("hotkey.win_tap_guard = {text}")),
+        ));
+        WinTapMode::Off
+    })
+}
+
+/// `[hotkey] win_tap_window_ms`（再送とみなす時間。 ミリ秒）を読む（`keybindings-modes/6.13`）。 既定は 200。
+/// 範囲外、小数、型の誤りは、既定にして警告する（共通の警告）。
+pub fn read_win_tap_window_ms(doc: &ConfigDoc, bag: &mut DiagBag) -> u32 {
+    let sec = doc.section("hotkey", bag);
+    let value = sec.get_int(
+        "win_tap_window_ms",
+        WIN_TAP_WINDOW_RANGE_MS,
+        i64::from(WIN_TAP_WINDOW_MS),
+        bag,
+    );
+    u32::try_from(value).unwrap_or(WIN_TAP_WINDOW_MS)
+}
+
+/// `[keys] defaults` を読む。 不正な値は、`all` にして警告する（型の誤りは、共通の警告）。
+fn read_defaults(sec: &Section<'_>, bag: &mut DiagBag) -> DefaultSet {
+    let Some(text) = sec.get_opt_str("defaults", bag) else {
+        return DefaultSet::All;
+    };
+    DefaultSet::parse(&text).unwrap_or_else(|| {
+        bag.push(Diag::new(
+            KeysDiag::DefaultsInvalid,
+            key_detail(&format!("keys.defaults = {text}")),
+        ));
+        DefaultSet::All
+    })
+}
+
+/// 表（`[keys]` か `[keys.external]`）の、キーの表記と値の組 1 つを読む。 不正なら、警告して `None`（その組だけを捨てる）。
+/// `resolve` は、値（機能名、外部アプリケーションの名前）から機能を求める。
+fn read_binding(
+    sec: &Section<'_>,
+    table: &str,
+    chord_text: &str,
+    resolve: &dyn Fn(&str) -> Option<Action>,
+    bag: &mut DiagBag,
+) -> Option<(KeyChord, Action)> {
+    let value = sec.get_opt_str(chord_text, bag)?;
+    let detail = format!("{table}.\"{chord_text}\" = {value}");
+    let chord = match parse_chord(chord_text) {
+        Ok(c) if !c.mods.contains(Mods::WIN) => c,
+        _ => {
+            bag.push(Diag::new(KeysDiag::ChordInvalid, key_detail(&detail)));
+            return None;
+        }
+    };
+    if chord.is_printable_only() {
+        bag.push(Diag::new(KeysDiag::PrintableOnly, key_detail(&detail)));
+        return None;
+    }
+    let Some(action) = resolve(&value) else {
+        bag.push(Diag::new(KeysDiag::ActionUnknown, key_detail(&detail)));
+        return None;
+    };
+    Some((chord, action))
+}
+
+/// 同じキーの組の重複を整理する。 値が同じなら 1 つにまとめ、異なれば、そのキーの組をすべて捨てて警告する
+/// （`keybindings-modes/2.9`）。 順序は、最初に現れた順。
+fn resolve_duplicates(raw: Vec<(KeyChord, Action)>, bag: &mut DiagBag) -> Vec<(KeyChord, Action)> {
+    // `None` は、値が異なる重複で、捨てたキー。
+    let mut seen: HashMap<KeyChord, Option<Action>> = HashMap::new();
+    let mut order: Vec<KeyChord> = Vec::new();
+    for (chord, action) in raw {
+        match seen.get(&chord) {
+            None => {
+                seen.insert(chord, Some(action));
+                order.push(chord);
+            }
+            Some(Some(first)) if *first == action => {}
+            Some(Some(first)) => {
+                bag.push(Diag::new(
+                    KeysDiag::Duplicate,
+                    key_detail(&format!("{chord} ({}, {})", first.name(), action.name())),
+                ));
+                seen.insert(chord, None);
+            }
+            Some(None) => {}
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|c| seen.remove(&c).flatten().map(|a| (c, a)))
+        .collect()
+}
+
+/// `[keys]` と `[keys.external]` を読み、既定の割り当て（`defaults`）に重ねた割り当てを返す（`keybindings-modes/2.4`、`2.5`、
+/// `2.8`、`2.9`、`2.16`〜`2.18`）。 不正な組は、その組だけを捨てる。 `externals` は、定義済みの外部アプリケーションの名前。
+pub fn read_keys(doc: &ConfigDoc, externals: &[String], bag: &mut DiagBag) -> KeyMap {
+    let sec = doc.section("keys", bag);
+    let set = read_defaults(&sec, bag);
+    let mut raw: Vec<(KeyChord, Action)> = Vec::new();
+    let by_name = |name: &str| {
+        if name == "none" {
+            Some(Action::None)
+        } else {
+            Action::from_name(name)
+        }
+    };
+    for chord_text in sec.key_names() {
+        // `defaults` は上で、`external` は下で読む。
+        if chord_text != "defaults" && chord_text != "external" {
+            raw.extend(read_binding(&sec, "keys", &chord_text, &by_name, bag));
+        }
+    }
+    if let Some(ext) = sec.subsection("external", bag) {
+        // 外部アプリケーションの名前は、定義の重複の判定（`actions/2.9`）と同じく、大文字小文字を区別せずに対応させる。
+        // 完全一致を優先する。
+        let by_app = |name: &str| {
+            externals
+                .iter()
+                .find(|n| *n == name)
+                .or_else(|| externals.iter().find(|n| n.eq_ignore_ascii_case(name)))
+                .map(|n| Action::External(n.clone()))
+        };
+        for chord_text in ext.key_names() {
+            raw.extend(read_binding(
+                &ext,
+                "keys.external",
+                &chord_text,
+                &by_app,
+                bag,
+            ));
+        }
+    }
+    let map = build_keymap(set, resolve_duplicates(raw, bag));
+    if map.chords_of(&Action::Execute).is_empty() {
+        bag.push(Diag::new(KeysDiag::NoExecute, key_detail("execute")));
+    }
+    map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::config_read::{ConfigLoad, parse};
+    use crate::keys::action::builtin_actions;
+    use crate::keys::keymap::default_keymap;
+
+    fn load(text: &str) -> (ConfigDoc, DiagBag) {
+        let mut bag = DiagBag::new();
+        let ConfigLoad::Loaded(doc) = parse(text.as_bytes(), &mut bag) else {
+            panic!("parse")
+        };
+        (doc, bag)
+    }
+
+    fn c(s: &str) -> KeyChord {
+        parse_chord(s).unwrap()
+    }
+
+    fn ids(bag: &DiagBag) -> Vec<&'static str> {
+        bag.all().iter().map(|d| d.id).collect()
+    }
+
+    fn keys_of(text: &str, ext: &[&str]) -> (KeyMap, DiagBag) {
+        let (doc, mut bag) = load(text);
+        let ext: Vec<String> = ext.iter().map(|s| (*s).to_string()).collect();
+        let m = read_keys(&doc, &ext, &mut bag);
+        doc.report_unknown(&mut bag);
+        (m, bag)
+    }
+
+    #[test]
+    fn keybindings_modes_6_1_hook_keys_default_to_empty_and_accept_several_keys() {
+        let (doc, mut bag) = load("");
+        let mut keys = vec![c("W-C-i")];
+        assert!(read_hook_hotkeys(&doc, &mut keys, &mut bag).is_empty());
+        assert_eq!(keys, vec![c("W-C-i")]);
+        assert!(bag.all().is_empty());
+        let (doc, mut bag) = load("[hotkey]\nhook_keys = [\"W-a\", \"C-A-space\", \"W-a\"]\n");
+        let mut keys = vec![c("W-C-i")];
+        assert_eq!(
+            read_hook_hotkeys(&doc, &mut keys, &mut bag),
+            vec![c("W-a"), c("C-A-Space")]
+        );
+        doc.report_unknown(&mut bag);
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+    }
+
+    #[test]
+    fn keybindings_modes_6_2_an_invalid_hook_key_empties_the_whole_setting_with_a_warning() {
+        for text in [
+            "[hotkey]\nhook_keys = [\"W-a\", \"Foo+Bar+\"]\n",
+            "[hotkey]\nhook_keys = [\"W-a\", \"A\"]\n",
+            "[hotkey]\nhook_keys = [\"W-a\", \"S-a\"]\n",
+        ] {
+            let (doc, mut bag) = load(text);
+            let mut keys = vec![c("W-C-i")];
+            assert!(
+                read_hook_hotkeys(&doc, &mut keys, &mut bag).is_empty(),
+                "{text}"
+            );
+            assert_eq!(ids(&bag), vec!["hotkey.hook_invalid"], "{text}");
+            assert_eq!(keys, vec![c("W-C-i")]);
+        }
+    }
+
+    #[test]
+    fn keybindings_modes_6_3_a_key_in_both_lists_moves_to_hook_keys_with_a_warning() {
+        let (doc, mut bag) = load("[hotkey]\nkeys = [\"W-a\", \"W-C-i\"]\nhook_keys = [\"W-a\"]\n");
+        let mut keys = read_hotkeys(&doc, &mut bag);
+        let hook = read_hook_hotkeys(&doc, &mut keys, &mut bag);
+        assert_eq!(hook, vec![c("W-a")]);
+        assert_eq!(keys, vec![c("W-C-i")]);
+        assert_eq!(ids(&bag), vec!["hotkey.hook_duplicate"]);
+        // `keys` が空になっても、既定に戻さない（フックが受け取る）
+        let (doc, mut bag) = load("[hotkey]\nkeys = [\"W-a\"]\nhook_keys = [\"W-a\"]\n");
+        let mut keys = read_hotkeys(&doc, &mut bag);
+        let hook = read_hook_hotkeys(&doc, &mut keys, &mut bag);
+        assert_eq!((keys, hook), (Vec::new(), vec![c("W-a")]));
+    }
+
+    #[test]
+    fn keybindings_modes_1_1_several_hotkeys_are_accepted_and_the_default_is_win_ctrl_i() {
+        let (doc, mut bag) = load("");
+        assert_eq!(read_hotkeys(&doc, &mut bag), vec![c("W-C-i")]);
+        assert!(bag.all().is_empty());
+        let (doc, mut bag) = load("[hotkey]\nkeys = [\"W-C-i\", \"C-A-space\", \"C-A-Space\"]\n");
+        assert_eq!(
+            read_hotkeys(&doc, &mut bag),
+            vec![c("W-C-i"), c("C-A-Space")]
+        );
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_1_4_invalid_hotkeys_fall_back_to_the_default_with_one_warning() {
+        for text in [
+            "[hotkey]\nkeys = [\"C-Foo\"]\n",
+            "[hotkey]\nkeys = [\"W-C-i\", \"bogus\"]\n",
+            "[hotkey]\nkeys = [\"S-a\"]\n",
+            "[hotkey]\nkeys = [\"A\"]\n",
+            "[hotkey]\nkeys = [\"S-F3\"]\n",
+            "[hotkey]\nkeys = []\n",
+        ] {
+            let (doc, mut bag) = load(text);
+            assert_eq!(read_hotkeys(&doc, &mut bag), default_hotkeys(), "{text}");
+            assert_eq!(ids(&bag), vec!["hotkey.invalid"], "{text}");
+        }
+        let (doc, mut bag) = load("[hotkey]\nkeys = \"W-k\"\n");
+        assert_eq!(read_hotkeys(&doc, &mut bag), default_hotkeys());
+        assert_eq!(bag.all().len(), 1);
+    }
+
+    #[test]
+    fn keybindings_modes_2_5_no_settings_use_all_the_defaults() {
+        let (m, bag) = keys_of("", &[]);
+        assert_eq!(m, default_keymap());
+        assert!(bag.all().is_empty());
+        let (m, bag) = keys_of("[keys]\n\"C-m\" = \"execute\"\n", &[]);
+        // 既定を残したまま、別のキーが足される。
+        assert_eq!(m.chords_of(&Action::Execute), vec![c("Enter"), c("C-m")]);
+        assert_eq!(m.lookup(&c("C-q")), Some(&Action::Quit));
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_2_5_defaults_selects_the_range_of_the_default_keys() {
+        let (m, bag) = keys_of("[keys]\ndefaults = \"all\"\n", &[]);
+        assert_eq!(m, default_keymap());
+        assert!(bag.all().is_empty());
+        let (m, bag) = keys_of("[keys]\ndefaults = \"basic\"\n", &[]);
+        assert_eq!(m, build_keymap(DefaultSet::Basic, Vec::new()));
+        assert_eq!(m.lookup(&c("Enter")), Some(&Action::Execute));
+        assert!(m.lookup(&c("C-n")).is_none() && m.lookup(&c("F5")).is_none());
+        assert!(bag.all().is_empty());
+        // `none` は、Enter も外す。 実行にキーがないため、警告する（要件 2.18）。
+        let (m, bag) = keys_of("[keys]\ndefaults = \"none\"\n", &[]);
+        assert_eq!(m, build_keymap(DefaultSet::None, Vec::new()));
+        assert_eq!(ids(&bag), vec!["keys.no_execute"]);
+        // 利用者の指定は、`defaults` が何でも、有効。
+        let (m, bag) = keys_of(
+            "[keys]\ndefaults = \"none\"\n\"Enter\" = \"execute\"\n\"C-q\" = \"quit\"\n",
+            &[],
+        );
+        assert_eq!(m.lookup(&c("Enter")), Some(&Action::Execute));
+        assert_eq!(m.lookup(&c("C-q")), Some(&Action::Quit));
+        assert_eq!(m.lookup(&c("Esc")), None);
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_2_5_an_invalid_defaults_value_uses_all_with_a_warning() {
+        for body in [
+            "defaults = \"minimal\"",
+            "defaults = \"\"",
+            "defaults = \"All\"",
+        ] {
+            let (m, bag) = keys_of(&format!("[keys]\n{body}\n"), &[]);
+            assert_eq!(m, default_keymap(), "{body}");
+            assert_eq!(ids(&bag), vec!["keys.defaults_invalid"], "{body}");
+        }
+        // 型の誤りは、共通の警告。
+        let (m, bag) = keys_of("[keys]\ndefaults = 1\n", &[]);
+        assert_eq!(m, default_keymap());
+        assert_eq!(ids(&bag), vec!["config.invalid_value"]);
+    }
+
+    #[test]
+    fn keybindings_modes_2_4_none_removes_the_default_and_blocks_the_chord() {
+        let (m, bag) = keys_of("[keys]\n\"C-a\" = \"none\"\n\"C-z\" = \"none\"\n", &[]);
+        assert_eq!(m.lookup(&c("C-a")), Some(&Action::None));
+        assert!(m.chords_of(&Action::CaretHome).is_empty());
+        assert_eq!(m.lookup(&c("C-z")), Some(&Action::None));
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_2_5_a_user_chord_overrides_the_default_of_that_chord_without_a_warning() {
+        let (m, bag) = keys_of("[keys]\n\"C-n\" = \"quit\"\n", &[]);
+        assert_eq!(m.lookup(&c("C-n")), Some(&Action::Quit));
+        assert_eq!(m.chords_of(&Action::MoveDown), vec![c("Down")]);
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_2_8_an_invalid_chord_ignores_only_that_setting() {
+        for chord in [
+            "C-Foo", "c-a", "Ctrl+A", "C-S-A-", "C-C-a", "vk:0", "", "C-aa", "M-x",
+        ] {
+            let (m, bag) = keys_of(
+                &format!("[keys]\n\"{chord}\" = \"execute\"\n\"C-w\" = \"quit\"\n"),
+                &[],
+            );
+            assert_eq!(ids(&bag), vec!["keys.chord_invalid"], "{chord:?}");
+            assert_eq!(m.lookup(&c("C-w")), Some(&Action::Quit), "{chord:?}");
+            assert_eq!(m.chords_of(&Action::Execute), vec![c("Enter")], "{chord:?}");
+        }
+    }
+
+    #[test]
+    fn keybindings_modes_2_8_the_old_array_format_is_reported_and_ignored() {
+        // 機能名をキーにした旧書式。 配列の値は共通の警告、文字列の値は、不正なキーの警告になる。
+        let (m, bag) = keys_of("[keys]\nexecute = [\"Enter\"]\nquit = \"C-w\"\n", &[]);
+        assert_eq!(m, default_keymap());
+        assert_eq!(
+            ids(&bag),
+            vec!["config.invalid_value", "keys.chord_invalid"]
+        );
+    }
+
+    #[test]
+    fn keybindings_modes_2_8_win_and_printable_only_chords_are_ignored() {
+        let (m, bag) = keys_of(
+            "[keys]\n\"W-q\" = \"quit\"\n\"a\" = \"copy_path\"\n\"S-Space\" = \"none\"\n\"C-m\" = \"execute\"\n",
+            &[],
+        );
+        assert_eq!(
+            ids(&bag),
+            // 表の中のキーは、文字コード順（`S-Space`、`W-q`、`a`）に読む。
+            vec![
+                "keys.printable_only",
+                "keys.chord_invalid",
+                "keys.printable_only"
+            ]
+        );
+        assert_eq!(m.lookup(&c("C-m")), Some(&Action::Execute));
+        assert_eq!(m.chords_of(&Action::Quit), vec![c("C-q")]);
+        assert!(m.lookup(&c("S-Space")).is_none());
+    }
+
+    #[test]
+    fn keybindings_modes_2_8_unknown_action_names_and_wrong_value_types_are_ignored() {
+        let (m, bag) = keys_of(
+            "[keys]\n\"C-m\" = \"executee\"\n\"C-k\" = \"index_10\"\n\"C-j\" = 1\n\"C-l\" = [\"quit\"]\n",
+            &[],
+        );
+        assert_eq!(m, default_keymap());
+        assert_eq!(
+            ids(&bag),
+            // 表の中のキーは、文字コード順（`C-j`、`C-k`、`C-l`、`C-m`）に読む。
+            vec![
+                "config.invalid_value",
+                "keys.action_unknown",
+                "config.invalid_value",
+                "keys.action_unknown",
+            ]
+        );
+        // `none` は、機能名でなく、値として読む（大文字小文字を区別する）。
+        let (_, bag) = keys_of("[keys]\n\"C-z\" = \"None\"\n", &[]);
+        assert_eq!(ids(&bag), vec!["keys.action_unknown"]);
+    }
+
+    #[test]
+    fn keybindings_modes_2_9_duplicates_with_the_same_value_become_one_without_a_warning() {
+        let (m, bag) = keys_of("[keys]\n\"C-z\" = \"none\"\n\"C-Z\" = \"none\"\n", &[]);
+        assert_eq!(m.lookup(&c("C-z")), Some(&Action::None));
+        assert!(bag.all().is_empty());
+    }
+
+    #[test]
+    fn keybindings_modes_2_9_duplicates_with_different_values_are_dropped_and_the_default_stays() {
+        let (m, bag) = keys_of(
+            "[keys]\n\"C-n\" = \"quit\"\n\"C-N\" = \"execute\"\n\"C-k\" = \"quit\"\n\"C-K\" = \"none\"\n\"C-m\" = \"execute\"\n",
+            &[],
+        );
+        assert_eq!(ids(&bag), vec!["keys.duplicate", "keys.duplicate"]);
+        // 既定のあるキーは、既定が残る。 既定のないキーは、割り当てなし。 重複のないキーは、有効のまま。
+        assert_eq!(m.lookup(&c("C-n")), Some(&Action::MoveDown));
+        assert!(m.lookup(&c("C-k")).is_none());
+        assert_eq!(m.lookup(&c("C-m")), Some(&Action::Execute));
+        let texts: Vec<String> = bag.all().iter().map(|d| d.render()).collect();
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.contains("C-n") && t.contains("quit") && t.contains("execute")),
+            "{texts:?}"
+        );
+        // 3 つ目が、最初と同じ値でも、捨てたキーは戻らない。
+        let (m, bag) = keys_of(
+            "[keys]\n\"C-k\" = \"quit\"\n\"C-K\" = \"execute\"\n\"C-A-k\" = \"quit\"\n",
+            &[],
+        );
+        assert!(m.lookup(&c("C-k")).is_none());
+        assert_eq!(m.lookup(&c("C-A-k")), Some(&Action::Quit));
+        assert_eq!(ids(&bag), vec!["keys.duplicate"]);
+    }
+
+    #[test]
+    fn keybindings_modes_2_12_every_action_can_be_assigned_a_key() {
+        let mut text = String::from("[keys]\ndefaults = \"none\"\n");
+        let mut expect = Vec::new();
+        for (i, (name, action)) in builtin_actions().into_iter().enumerate() {
+            let chord = if i >= 24 {
+                format!("C-S-A-F{}", i % 24 + 1)
+            } else {
+                format!("C-A-F{}", i % 24 + 1)
+            };
+            text.push_str(&format!("\"{chord}\" = \"{name}\"\n"));
+            expect.push((action, c(&chord)));
+        }
+        let (m, bag) = keys_of(&text, &[]);
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        for (a, ch) in expect {
+            assert_eq!(m.chords_of(&a), vec![ch], "{}", a.name());
+            assert_eq!(m.lookup(&ch), Some(&a));
+        }
+    }
+
+    /// 外部アプリケーションの名前は、大文字小文字を区別せずに対応する。 完全一致を優先する。
+    #[test]
+    fn keybindings_modes_2_16_external_application_names_match_ignoring_case() {
+        let (m, bag) = keys_of(
+            "[keys.external]\n\"C-A-e\" = \"editor\"\n\"C-A-t\" = \"tool\"\n\"C-A-y\" = \"TOOL\"\n",
+            &["Editor", "tool"],
+        );
+        assert_eq!(
+            m.lookup(&c("C-A-e")),
+            Some(&Action::External("Editor".into()))
+        );
+        assert_eq!(
+            m.chords_of(&Action::External("tool".into())),
+            vec![c("C-A-t"), c("C-A-y")]
+        );
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+    }
+
+    #[test]
+    fn keybindings_modes_2_16_unknown_external_names_and_non_strings_are_ignored() {
+        let (m, bag) = keys_of(
+            "[keys.external]\n\"C-A-e\" = \"Editor\"\n\"C-A-g\" = \"Ghost\"\n\"C-A-t\" = 5\n",
+            &["Editor", "Other"],
+        );
+        assert_eq!(
+            m.lookup(&c("C-A-e")),
+            Some(&Action::External("Editor".into()))
+        );
+        assert!(m.lookup(&c("C-A-g")).is_none());
+        assert!(m.chords_of(&Action::External("Other".into())).is_empty());
+        assert_eq!(
+            ids(&bag),
+            vec!["keys.action_unknown", "config.invalid_value"]
+        );
+        // `[keys.external]` では、`none` は、機能でなく、外部アプリケーションの名前として読む。
+        let (m, bag) = keys_of("[keys.external]\n\"C-A-z\" = \"none\"\n", &["Editor"]);
+        assert!(m.lookup(&c("C-A-z")).is_none());
+        assert_eq!(ids(&bag), vec!["keys.action_unknown"]);
+    }
+
+    #[test]
+    fn keybindings_modes_2_9_an_external_application_overrides_a_default_and_duplicates_are_checked_across_both_tables()
+     {
+        let (m, bag) = keys_of("[keys.external]\n\"C-n\" = \"Editor\"\n", &["Editor"]);
+        assert_eq!(
+            m.lookup(&c("C-n")),
+            Some(&Action::External("Editor".into()))
+        );
+        assert_eq!(m.chords_of(&Action::MoveDown), vec![c("Down")]);
+        assert!(bag.all().is_empty());
+        // `[keys]` と `[keys.external]` の同じキーで、値が異なる。
+        let (m, bag) = keys_of(
+            "[keys]\n\"C-A-e\" = \"quit\"\n[keys.external]\n\"C-A-E\" = \"Editor\"\n",
+            &["Editor"],
+        );
+        assert!(m.lookup(&c("C-A-e")).is_none());
+        assert_eq!(ids(&bag), vec!["keys.duplicate"]);
+    }
+
+    #[test]
+    fn keybindings_modes_2_18_a_warning_is_given_when_execute_has_no_key() {
+        let (m, bag) = keys_of("[keys]\n\"Enter\" = \"none\"\n", &[]);
+        assert!(m.chords_of(&Action::Execute).is_empty());
+        assert_eq!(ids(&bag), vec!["keys.no_execute"]);
+        // 別のキーを足せば、警告しない。
+        let (_, bag) = keys_of("[keys]\n\"Enter\" = \"none\"\n\"C-m\" = \"execute\"\n", &[]);
+        assert!(bag.all().is_empty());
+    }
+
+    /// `win_tap_window_ms`: 既定は 200。 範囲は 10〜2000。 範囲外、小数、型の誤りは、既定にして、1 件警告する（要件 6.13）。
+    #[test]
+    fn keybindings_modes_6_13_win_tap_window_ms_is_read_in_range() {
+        let (doc, mut bag) = load("");
+        assert_eq!(read_win_tap_window_ms(&doc, &mut bag), 200);
+        assert!(bag.all().is_empty());
+        for ok in [10, 200, 350, 2000] {
+            let (doc, mut bag) = load(&format!("[hotkey]\nwin_tap_window_ms = {ok}\n"));
+            assert_eq!(read_win_tap_window_ms(&doc, &mut bag), ok, "{ok}");
+            assert!(bag.all().is_empty(), "{ok}");
+        }
+        for bad in ["9", "0", "-5", "2001", "100.5", "\"300\"", "true"] {
+            let (doc, mut bag) = load(&format!("[hotkey]\nwin_tap_window_ms = {bad}\n"));
+            assert_eq!(read_win_tap_window_ms(&doc, &mut bag), 200, "{bad}");
+            assert_eq!(ids(&bag), vec!["config.invalid_value"], "{bad}");
+        }
+    }
+
+    #[test]
+    fn keybindings_modes_6_13_win_tap_guard_defaults_to_off_and_reads_three_values() {
+        let (doc, mut bag) = load("");
+        assert_eq!(read_win_tap_mode(&doc, &mut bag), WinTapMode::Off);
+        assert!(bag.all().is_empty());
+        for (text, expected) in [
+            ("off", WinTapMode::Off),
+            ("swallow", WinTapMode::Swallow),
+            ("Mask", WinTapMode::Mask),
+        ] {
+            let (doc, mut bag) = load(&format!("[hotkey]\nwin_tap_guard = \"{text}\"\n"));
+            assert_eq!(read_win_tap_mode(&doc, &mut bag), expected);
+            assert!(bag.all().is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn keybindings_modes_6_13_an_unknown_win_tap_guard_falls_back_to_off_with_a_warning() {
+        for body in [
+            "win_tap_guard = \"on\"",
+            "win_tap_guard = \"\"",
+            "win_tap_guard = 1",
+        ] {
+            let (doc, mut bag) = load(&format!("[hotkey]\n{body}\n"));
+            assert_eq!(read_win_tap_mode(&doc, &mut bag), WinTapMode::Off, "{body}");
+            assert!(!bag.all().is_empty(), "{body}");
+        }
+    }
+
+    #[test]
+    fn keybindings_modes_1_1_ctrl_alone_or_alt_alone_is_enough_for_a_hotkey() {
+        let (doc, mut bag) = load("[hotkey]\nkeys = [\"C-F12\", \"A-F11\"]\n");
+        assert_eq!(read_hotkeys(&doc, &mut bag), vec![c("C-F12"), c("A-F11")]);
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+    }
+
+    #[test]
+    fn keybindings_modes_1_5_hint_names_the_setting_and_is_ascii() {
+        assert!(NO_CALL_KEY_HINT.is_ascii());
+        assert!(NO_CALL_KEY_HINT.contains("[hotkey] keys"));
+        // 状態の行に出る警告の本文とは、別の文である。
+        assert_ne!(NO_CALL_KEY_HINT, KeysDiag::HotkeyRegisterFailed.message());
+    }
+
+    #[test]
+    fn nfr_1_5_keys_messages_are_english_ascii_and_differ_by_kind() {
+        let all = [
+            KeysDiag::ChordInvalid,
+            KeysDiag::ActionUnknown,
+            KeysDiag::Duplicate,
+            KeysDiag::DefaultsInvalid,
+            KeysDiag::NoExecute,
+            KeysDiag::PrintableOnly,
+            KeysDiag::HotkeyInvalid,
+            KeysDiag::HotkeyRegisterFailed,
+            KeysDiag::HotkeyHookInvalid,
+            KeysDiag::HotkeyHookDuplicate,
+            KeysDiag::HotkeyHookFailed,
+            KeysDiag::WinTapInvalid,
+            KeysDiag::ReloadKept,
+        ];
+        let mut messages: Vec<&str> = all.iter().map(|k| k.message()).collect();
+        assert!(messages.iter().all(|m| m.is_ascii() && !m.is_empty()));
+        messages.sort_unstable();
+        messages.dedup();
+        assert_eq!(messages.len(), all.len());
+    }
+}
