@@ -54,6 +54,26 @@ pub struct ScanQueue {
     last_started: HashMap<(usize, String), Instant>,
 }
 
+/// インデックス全体を作る要求の強さ（`Rebuild` > `FullBuild`）。 それ以外は `None`。 強い要求は、同じインデックスの、弱い要求
+/// （`FullBuild`、`DiffScan`、`Enumerate`）を含む（作り終えた直後の、差分走査と列挙は、不要。 全体レビュー WATCH-16）。
+fn full_rank(req: &ScanRequest) -> Option<(usize, u8)> {
+    match req {
+        ScanRequest::Rebuild { index } => Some((*index, 2)),
+        ScanRequest::FullBuild { index } => Some((*index, 1)),
+        ScanRequest::DiffScan { .. } | ScanRequest::Enumerate { .. } => None,
+    }
+}
+
+/// 要求の対象のインデックス。
+fn index_of(req: &ScanRequest) -> usize {
+    match req {
+        ScanRequest::DiffScan { index }
+        | ScanRequest::FullBuild { index }
+        | ScanRequest::Rebuild { index }
+        | ScanRequest::Enumerate { index, .. } => *index,
+    }
+}
+
 /// 範囲 `outer` の要求が、範囲 `inner` の要求を吸収できるか。
 /// 範囲が同じか祖先であり、かつ、`outer` が置き換えを伴うか、`inner` が追加のみであること
 /// （置き換えを要する要求を、追加のみの要求に吸収させない）。
@@ -97,6 +117,28 @@ impl ScanQueue {
     }
 
     fn insert(&mut self, req: ScanRequest, due: Instant, throttled: bool) {
+        // 同じインデックスの、同じか強い全体の作成が待機中なら、吸収される（`full_rank`）。
+        let strength = full_rank(&req).map_or(0, |(_, rank)| rank);
+        let target = index_of(&req);
+        if self
+            .pending
+            .iter()
+            .any(|p| full_rank(&p.req).is_some_and(|(i, rank)| i == target && rank > strength))
+        {
+            return;
+        }
+        // 全体の作成は、同じインデックスの、弱い待機中の要求を吸収する。 期限は、早い方を引き継ぐ。
+        let mut due = due;
+        if full_rank(&req).is_some() {
+            self.pending.retain(|p| {
+                let weaker = index_of(&p.req) == target
+                    && full_rank(&p.req).map_or(0, |(_, rank)| rank) < strength.max(1);
+                if weaker {
+                    due = due.min(p.due);
+                }
+                !weaker
+            });
+        }
         if let ScanRequest::Enumerate {
             index,
             scope,
@@ -151,6 +193,9 @@ impl ScanQueue {
 
     /// 期限に達した要求を 1 件取り出す。 溢れによる列挙は、開始時刻を記録する。
     pub fn pop_due(&mut self, now: Instant) -> Option<ScanRequest> {
+        // 間隔を過ぎた記録は、期限の計算に使わない。 溜めない。
+        self.last_started
+            .retain(|_, t| now.saturating_duration_since(*t) < OVERFLOW_RESCAN_INTERVAL);
         let pos = self.pending.iter().position(|p| p.due <= now)?;
         let p = self.pending.remove(pos);
         if p.throttled
@@ -207,10 +252,9 @@ mod tests {
         q.push(ScanRequest::DiffScan { index: 0 }, now);
         q.push(ScanRequest::DiffScan { index: 0 }, now);
         q.push(ScanRequest::DiffScan { index: 1 }, now);
-        q.push(ScanRequest::FullBuild { index: 0 }, now);
         q.push(en(0, "C:\\a"), now);
         q.push(en(0, "c:\\A\\"), now);
-        assert_eq!(q.len(), 4);
+        assert_eq!(q.len(), 3);
         assert_eq!(q.pop_due(now), Some(ScanRequest::DiffScan { index: 0 }));
     }
 
@@ -322,5 +366,69 @@ mod tests {
         let t1 = t0 + Duration::from_secs(1);
         q.push_overflow(0, "C:\\a", t1);
         assert_eq!(q.pop_due(t1), Some(en(0, "C:\\a")));
+    }
+
+    /// 全体の作成（`FullBuild`、`Rebuild`）の待機中は、同じインデックスの、弱い要求（`DiffScan`、`Enumerate`）を受け付けず、
+    /// 待機中の弱い要求は、全体の作成に吸収される。 別のインデックスの要求には、影響しない（全体レビュー WATCH-16）。
+    #[test]
+    fn watcher_scanner_1_6_a_full_build_absorbs_weaker_requests_of_the_same_index() {
+        let t0 = Instant::now();
+        let full = ScanRequest::FullBuild { index: 0 };
+        let rebuild = ScanRequest::Rebuild { index: 0 };
+        let diff = ScanRequest::DiffScan { index: 0 };
+        for strong in [full.clone(), rebuild.clone()] {
+            // 先に作成が待機中: あとから来る弱い要求は、受け付けない。
+            let mut q = ScanQueue::new();
+            q.push(strong.clone(), t0);
+            q.push(diff.clone(), t0);
+            q.push(en(0, "C:\\r"), t0);
+            q.push(en_merge(0, "C:\\r\\x"), t0);
+            assert_eq!(q.len(), 1, "{strong:?}");
+            // 別のインデックスは、影響しない。
+            q.push(ScanRequest::DiffScan { index: 1 }, t0);
+            assert_eq!(q.len(), 2);
+            // 弱い要求が先: あとから来た作成が、吸収する。
+            let mut q = ScanQueue::new();
+            q.push(diff.clone(), t0);
+            q.push(en(0, "C:\\r"), t0);
+            q.push(ScanRequest::DiffScan { index: 1 }, t0);
+            q.push(strong.clone(), t0);
+            assert_eq!(q.len(), 2, "{strong:?}");
+            assert_eq!(q.pop_due(t0), Some(ScanRequest::DiffScan { index: 1 }));
+            assert_eq!(q.pop_due(t0), Some(strong));
+        }
+        // `Rebuild` は、待機中の `FullBuild` を吸収し、`FullBuild` は、待機中の `Rebuild` に吸収される。
+        let mut q = ScanQueue::new();
+        q.push(full.clone(), t0);
+        q.push(rebuild.clone(), t0);
+        assert_eq!(q.len(), 1);
+        q.push(full, t0);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.pop_due(t0), Some(rebuild));
+    }
+
+    /// 吸収した要求の期限は、早い方を引き継ぐ。
+    #[test]
+    fn watcher_scanner_1_6_an_absorbing_build_keeps_the_earlier_due_time() {
+        let t0 = Instant::now();
+        let later = t0 + Duration::from_secs(5);
+        let mut q = ScanQueue::new();
+        q.push(ScanRequest::DiffScan { index: 0 }, t0);
+        q.push(ScanRequest::FullBuild { index: 0 }, later);
+        assert_eq!(q.next_due(), Some(t0));
+    }
+
+    /// 間隔を過ぎた、開始の記録は、取り出しのとき、捨てる（溜めない）。
+    #[test]
+    fn watcher_scanner_1_6_expired_start_records_are_dropped() {
+        let t0 = Instant::now();
+        let mut q = ScanQueue::new();
+        q.push_overflow(0, "C:\\r", t0);
+        assert!(q.pop_due(t0).is_some());
+        assert_eq!(q.last_started.len(), 1);
+        q.pop_due(t0 + OVERFLOW_RESCAN_INTERVAL - Duration::from_millis(1));
+        assert_eq!(q.last_started.len(), 1, "間隔の内は、残す");
+        q.pop_due(t0 + OVERFLOW_RESCAN_INTERVAL);
+        assert!(q.last_started.is_empty());
     }
 }
