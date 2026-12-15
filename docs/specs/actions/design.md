@@ -183,7 +183,7 @@ sequenceDiagram
 - 3.15（V1）: 予約名の `[[external]]` の警告。 確認: T-external（`NameReserved`）
 - 4.1（V2）: `plan_run` が、`ShellExecuteExW` に、対象と引数を渡す。 確認: 実機の操作
 - 4.2（V1）: `expand_env_lenient`。 確認: T-runmode
-- 4.3（V1）: 入力の全体が存在するとき、全体を対象にする。 確認: T-runmode
+- 4.3（V1）: 入力の全体が、存在する絶対パスのとき、全体を対象にする（相対の文字列は、存在を確かめない）。 確認: T-runmode
 - 4.4（V1）: 引用符で囲まれた先頭、または先頭の語。 確認: T-runmode
 - 4.5（V2）: 実行モードの作業ディレクトリが、プロファイル フォルダーである。 確認: 実機の操作
 - 4.6（V1）: 空の入力で、何も実行しない。 確認: T-runmode

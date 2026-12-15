@@ -159,20 +159,34 @@ pub fn has_partial_placeholder(args: &[String]) -> bool {
     })
 }
 
+/// ドライブ相対パス（`C:notepad.exe`）か。 ドライブの、カレント ディレクトリ基準で解決され、`actions/3.11` の、カレント
+/// ディレクトリを探さない規則をすり抜ける（全体レビュー ACT-05）。
+fn is_drive_relative(exe: &str) -> bool {
+    let b = exe.as_bytes();
+    b.len() >= 2
+        && b.first().is_some_and(u8::is_ascii_alphabetic)
+        && b.get(1) == Some(&b':')
+        && !matches!(b.get(2), Some(b'\\' | b'/'))
+}
+
 /// 実行ファイルの存在を確認する。 パス区切りのない名前（`PATH` から探すもの）は、確認できないため、存在するとみなす。
+/// ドライブ相対パスは、解決先がカレント ディレクトリに依存するため、存在しないものとして扱う。
 #[must_use]
 pub fn exe_exists(exe: &str, fs: &dyn Fs) -> bool {
-    if exe.contains(['\\', '/']) {
-        fs.exists(exe)
-    } else {
+    if is_drive_relative(exe) {
+        return false;
+    }
+    if is_bare_name(exe) {
         true
+    } else {
+        fs.exists(exe)
     }
 }
 
-/// 実行ファイルの指定が、名前だけ（パスの区切りがない）か。
+/// 実行ファイルの指定が、名前だけ（パスの区切りも、ドライブの指定もない）か。
 #[must_use]
 pub fn is_bare_name(exe: &str) -> bool {
-    !exe.contains(['\\', '/'])
+    !exe.contains(['\\', '/', ':'])
 }
 
 /// 既定の `PATHEXT`（環境変数が未定義のとき）。
@@ -234,7 +248,8 @@ pub fn resolve_bare_exe(
     }
     dirs.iter()
         .flat_map(|d| names.iter().map(move |n| format!("{d}\\{n}")))
-        .find(|candidate| fs.exists(candidate))
+        // 同名のフォルダー（`foo.com` など）は、実行ファイルではない（全体レビュー ACT-05）。
+        .find(|candidate| fs.exists(candidate) && !fs.is_dir(candidate))
 }
 
 /// `[[external]]` を読む。
@@ -307,8 +322,9 @@ pub fn read_externals(
         }
         let args = args.unwrap_or_default();
         // 名前だけの指定は、絶対パスにする（カレント ディレクトリでの探索と、スクリプトの判定の素通りを避ける）。
+        let exe = exe.trim().to_string();
         let exe = if is_bare_name(&exe) {
-            resolve_bare_exe(exe.trim(), lookup, fs).unwrap_or(exe)
+            resolve_bare_exe(&exe, lookup, fs).unwrap_or(exe)
         } else {
             exe
         };
@@ -538,6 +554,66 @@ mod tests {
             resolve_bare_exe("code", &lookup, &fs).as_deref(),
             Some("C:\\Tools\\code.cmd")
         );
+    }
+
+    /// 全体レビュー ACT-05: 同名のフォルダーは、実行ファイルとして解決しない。 ドライブ相対パスは、名前だけとしても、存在するものとしても扱わない。
+    #[test]
+    fn actions_3_11_a_folder_is_not_an_executable_and_a_drive_relative_path_is_not_found() {
+        let lookup = |k: &str| match k {
+            "PATH" => Some("C:\\Dirs;C:\\Tools".to_string()),
+            "PATHEXT" => Some(".com;.exe".to_string()),
+            _ => None,
+        };
+        // `C:\Dirs\foo.com` はフォルダー、`C:\Tools\foo.exe` は、ファイル。
+        let fs = SetFs(
+            ["C:\\Dirs\\foo.com", "C:\\Tools\\foo.exe"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        );
+        let fs = DirFs(fs, "C:\\Dirs\\foo.com");
+        assert_eq!(
+            resolve_bare_exe("foo", &lookup, &fs).as_deref(),
+            Some("C:\\Tools\\foo.exe")
+        );
+        assert!(is_bare_name("notepad.exe"));
+        assert!(!is_bare_name("C:notepad.exe"));
+        let all = SetFs(
+            ["C:notepad.exe", "z:x", "C:\\x.exe", "C:/x.exe"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        );
+        assert!(!exe_exists("C:notepad.exe", &all), "ドライブ相対パス");
+        assert!(!exe_exists("z:x", &all));
+        assert!(exe_exists("C:\\x.exe", &all));
+        assert!(exe_exists("C:/x.exe", &all));
+        let none = SetFs(HashSet::new());
+        assert!(exe_exists("notepad", &none), "名前だけは、存在するとみなす");
+        assert!(!exe_exists("C:\\gone.exe", &none));
+        // 先頭と末尾の空白は、取り除く。
+        let (apps, _) = read(
+            "[[external]]\nname = \"t\"\nexe = \"  C:\\\\Prog\\\\a.exe  \"\n",
+            &["C:\\Prog\\a.exe"],
+        );
+        assert_eq!(apps[0].exe, "C:\\Prog\\a.exe");
+    }
+
+    /// `dir` に挙げたパスだけをフォルダーとする、`SetFs` の包み。
+    struct DirFs(SetFs, &'static str);
+
+    impl Fs for DirFs {
+        fn exists(&self, p: &str) -> bool {
+            self.0.exists(p)
+        }
+
+        fn is_dir(&self, p: &str) -> bool {
+            p == self.1
+        }
+
+        fn exists_exact(&self, parent: &str, name: &[u16]) -> bool {
+            self.0.exists_exact(parent, name)
+        }
     }
 
     #[test]

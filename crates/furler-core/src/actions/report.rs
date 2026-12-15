@@ -113,11 +113,30 @@ pub struct LaunchReport {
 impl LaunchReport {
     /// 実行の前に、対象の存在を確認する。 存在しなければ、実行せずに、失敗と、索引からの削除として記録し、`false`。
     pub fn precheck(&mut self, step: &LaunchStep, fs: &dyn Fs) -> bool {
-        if step.opens_target() && !step_exists(step, fs) {
+        if step.opens_target() {
+            if step_exists(step, fs) {
+                return true;
+            }
             self.record_not_found(step);
             return false;
         }
-        true
+        // 外部アプリケーションなどに渡す対象（`file` は実行ファイル）。 1 件でも存在しなければ、起動せず、存在しなかった対象を、
+        // 索引からの削除として記録する（`actions/5.2`、`5.3`。 全体レビュー ACT-04）。
+        let missing: Vec<AbsPath> = step
+            .notify
+            .iter()
+            .filter(|p| !fs.exists(p.as_str()))
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return true;
+        }
+        self.failed.push(FailedItem {
+            path: missing.first().cloned(),
+            error: LaunchError::NotFound,
+        });
+        self.remove_from_index.extend(missing);
+        false
     }
 
     fn record_not_found(&mut self, step: &LaunchStep) {
@@ -387,6 +406,49 @@ mod tests {
             (0, 1, 0)
         );
         assert!(diags(&r).is_empty());
+    }
+
+    /// 全体レビュー ACT-04: 外部アプリケーションに渡す対象も、存在を確認する。 存在しない対象を渡して起動せず、索引から外す。
+    #[test]
+    fn actions_5_3_missing_targets_of_an_external_step_are_not_passed_and_are_removed() {
+        let step = |notify: &[&str]| LaunchStep {
+            file: "C:\\Prog\\ed.exe".to_string(),
+            params: Some("x".to_string()),
+            dir: "C:\\here".to_string(),
+            notify: notify.iter().map(|p| t(p).path).collect(),
+            exact: None,
+        };
+        let fs = SetFs(
+            ["C:\\here\\a.txt", "C:\\here\\b.txt"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        );
+        // 全部あれば、起動する。 対象を受け取らない起動（通知なし）も、起動する。
+        let mut r = LaunchReport::default();
+        assert!(r.precheck(&step(&["C:\\here\\a.txt", "C:\\here\\b.txt"]), &fs));
+        assert!(r.precheck(&step(&[]), &fs));
+        assert!(r.failed.is_empty() && r.remove_from_index.is_empty());
+        // 1 件でもなければ、起動しない。 存在しなかった対象だけを、索引から外す。
+        let mut r = LaunchReport::default();
+        assert!(!r.precheck(
+            &step(&["C:\\here\\a.txt", "C:\\gone\\x.txt", "C:\\gone\\y.txt"]),
+            &fs
+        ));
+        assert_eq!(
+            r.remove_from_index
+                .iter()
+                .map(AbsPath::as_str)
+                .collect::<Vec<_>>(),
+            vec!["C:\\gone\\x.txt", "C:\\gone\\y.txt"]
+        );
+        assert_eq!(r.failed.len(), 1);
+        assert_eq!(r.failed[0].error, LaunchError::NotFound);
+        assert_eq!(
+            r.failed[0].path.as_ref().map(AbsPath::as_str),
+            Some("C:\\gone\\x.txt")
+        );
+        assert!(r.succeeded.is_empty());
     }
 
     #[test]

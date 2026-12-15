@@ -14,9 +14,11 @@ pub struct RunInput {
 
 /// 実行モードの入力を解釈する。 空の入力は `None`。
 ///
-/// 前後の空白を除き、環境変数を展開する（未定義は、そのまま残す）。 全体が存在するパスなら、全体を対象にする。
+/// 前後の空白を除き、環境変数を展開する（未定義は、そのまま残す）。 全体が、存在する、絶対パス（ドライブ文字、または UNC）
+/// なら、全体を対象にする。 相対の文字列は、存在を確かめない（確認の基準は、Furler のカレント ディレクトリで、実行の作業
+/// ディレクトリ（プロファイル フォルダー）と異なるため。 全体レビュー ACT-08）。
 /// そうでなければ、先頭が `"` なら、対応する `"` までを対象（引用符を除く）、その後を引数にする。
-/// それ以外は、最初の空白までを対象、残りを引数にする。
+/// それ以外は、最初の空白までを対象、残りを引数にする。 対象が空（`"" x` など）になる入力は、`None`。
 #[must_use]
 pub fn parse_run_input(
     input: &str,
@@ -28,7 +30,7 @@ pub fn parse_run_input(
     if expanded.is_empty() {
         return None;
     }
-    if fs.exists(expanded) {
+    if is_absolute_path(expanded) && fs.exists(expanded) {
         return Some(RunInput {
             target: expanded.to_string(),
             params: String::new(),
@@ -37,8 +39,13 @@ pub fn parse_run_input(
     if let Some(rest) = expanded.strip_prefix('"')
         && let Some(end) = rest.find('"')
     {
+        let target = rest.get(..end)?.trim();
+        // 空の対象は、実行できない（`ShellExecuteExW` に空の `lpFile` を渡さない）。
+        if target.is_empty() {
+            return None;
+        }
         return Some(RunInput {
-            target: rest.get(..end)?.to_string(),
+            target: target.to_string(),
             params: rest.get(end + 1..)?.trim_start().to_string(),
         });
     }
@@ -52,6 +59,16 @@ pub fn parse_run_input(
             params: String::new(),
         }),
     }
+}
+
+/// 絶対パス（ドライブ文字と区切り、または UNC）か。
+fn is_absolute_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    (b.len() >= 3
+        && b.first().is_some_and(u8::is_ascii_alphabetic)
+        && b.get(1) == Some(&b':')
+        && matches!(b.get(2), Some(b'\\' | b'/')))
+        || s.starts_with("\\\\")
 }
 
 #[cfg(test)]
@@ -153,6 +170,33 @@ mod tests {
     fn actions_4_4_an_unclosed_quote_falls_back_to_the_first_word() {
         assert_eq!(p("\"C:\\a b.exe -x", &[]), ri("\"C:\\a", "b.exe -x"));
         assert_eq!(p("\"", &[]), ri("\"", ""));
-        assert_eq!(p("\"\" x", &[]), ri("", "x"));
+        // 空の対象になる入力は、実行しない（全体レビュー ACT-08）。
+        assert_eq!(p("\"\" x", &[]), None);
+    }
+
+    /// 全体レビュー ACT-08: 相対の文字列は、存在を確かめず（カレント ディレクトリ基準にしない）、空の引用符の対象は、実行しない。
+    #[test]
+    fn actions_4_3_only_absolute_paths_are_checked_for_existence_and_empty_targets_are_rejected() {
+        // カレント ディレクトリに `notepad a` がある状況（相対のため、存在の確認を行わない）。
+        assert_eq!(p("notepad a", &["notepad a"]), ri("notepad", "a"));
+        assert_eq!(p("sub\\x y", &["sub\\x y"]), ri("sub\\x", "y"));
+        // 絶対パスは、存在すれば、全体を対象にする。 UNC も同じ。
+        assert_eq!(
+            p("C:\\a b\\c d.txt", &["C:\\a b\\c d.txt"]),
+            ri("C:\\a b\\c d.txt", "")
+        );
+        assert_eq!(p("C:/a b", &["C:/a b"]), ri("C:/a b", ""));
+        assert_eq!(
+            p("\\\\srv\\sh\\a b", &["\\\\srv\\sh\\a b"]),
+            ri("\\\\srv\\sh\\a b", "")
+        );
+        // ドライブ相対（`C:x y`）は、絶対ではない。
+        assert_eq!(p("C:x y", &["C:x y"]), ri("C:x", "y"));
+        // 存在しない絶対パスは、従来どおり分割する。
+        assert_eq!(p("C:\\a b", &[]), ri("C:\\a", "b"));
+        // 空の引用符の対象は、実行しない。
+        assert_eq!(p("\"\" x", &[]), None);
+        assert_eq!(p("\"  \" x", &[]), None);
+        assert_eq!(p("\"a b\" x", &[]), ri("a b", "x"));
     }
 }

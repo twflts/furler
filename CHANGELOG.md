@@ -44,6 +44,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `furler-report.exe` and `furler-inspect.exe` now restrict the DLL search to System32 at start, like `furler.exe`, so a DLL placed next to them in the folder where the zip was extracted is not loaded.
 - External applications: `{args}` followed by other elements is refused when the typed text has an unclosed `"`, because it swallowed the next elements; for `.bat`, `.cmd`, `cmd.exe` and `.lnk` executables, a `"` in a `{N:quote}` value is refused (`cmd.exe` does not understand `\"`).
 - `cmd.exe` injection checks now also reject line breaks in typed arguments, treat executable names with trailing dots or spaces (`run.bat.`) as the script they resolve to, and treat a `.lnk` executable (including a shortcut that points to another shortcut) as possibly reaching `cmd.exe`.
+- Launching with an external application now checks that every target still exists before starting it. Missing targets are removed from the index and the application is not started (before, the application was started with a path that did not exist, and the launch counted as a success).
+- A folder named like an executable (`foo.com`) on `PATH` is no longer resolved as the executable of a bare `exe` name, a drive-relative `exe` (`C:notepad.exe`) is treated as not found, and spaces around `exe` are trimmed.
+- Run mode (`F4`) checks whether the whole input exists only for absolute paths, so a file in Furler's own current folder no longer changes how the input is split. An input whose quoted first part is empty (`"" x`) is refused.
 
 
 ## [0.1.0] - 2026-12-11
