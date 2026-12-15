@@ -92,6 +92,14 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// `rename_with_retry`。 ただし、元のファイルがないとき（世代が、まだない）は、再試行せずに、すぐに返す。
+fn rename_with_retry_unless_missing(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.exists() {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    }
+    rename_with_retry(from, to)
+}
+
 fn os_code(e: &io::Error) -> u32 {
     e.raw_os_error()
         .and_then(|c| u32::try_from(c).ok())
@@ -213,8 +221,19 @@ impl Storage {
         self.state
     }
 
-    /// ローカル用フォルダーの、保存の途中の一時ファイル（`*.tmp`）を削除する。 設定用フォルダーは、対象にしない。
+    /// ローカル用フォルダーの、保存の途中の一時ファイル（`*.tmp`）を削除する。 設定用フォルダーは、Furler が作る
+    /// `config.toml.tmp`（既定の設定の作成の途中で終了したときの残り）だけを削除し、ほかのファイルは、対象にしない
+    /// （全体レビュー CFG-10）。
     pub fn cleanup_stale_tmp(&mut self) {
+        if self.state != StorageState::ReadOnly {
+            let stale = self
+                .layout
+                .config_dir
+                .join(format!("{}.tmp", super::config_read::CONFIG_FILE));
+            if !self.layout.config_dir.as_os_str().is_empty() && stale.is_file() {
+                let _ = fs::remove_file(&stale);
+            }
+        }
         let Ok(rd) = fs::read_dir(&self.layout.local_dir) else {
             return;
         };
@@ -316,6 +335,10 @@ impl Storage {
             return Err(StoreError::ReadOnly);
         }
         let path = self.path(dir, name)?;
+        // 存在するなら、一時ファイルを作らずに終える（作って消す往復と、途中終了での残りを避ける。 全体レビュー CFG-10）。
+        if path.try_exists().unwrap_or(false) {
+            return Err(StoreError::Exists);
+        }
         // 一時ファイルに書いてから、置き換えずにリンクで名前を付ける。 途中で異常終了しても、途中まで書いたファイルが
         // 目的の名前で残らない（全体レビュー A18）。 リンクを作れない保存先では、直接作る。
         let tmp = self.path(dir, &format!("{name}.tmp"))?;
@@ -438,10 +461,14 @@ impl Storage {
         }
         let base = self.path(dir, name)?;
         note(fs::remove_file(gen_path(generations)?));
+        // 他のプロセスが、一時的にファイルを開いていても、退避が失敗しないよう、再試行する（全体レビュー CFG-10）。
         for g in (1..generations).rev() {
-            note(fs::rename(gen_path(g)?, gen_path(g + 1)?));
+            note(rename_with_retry_unless_missing(
+                &gen_path(g)?,
+                &gen_path(g + 1)?,
+            ));
         }
-        note(fs::rename(base, gen_path(1)?));
+        note(rename_with_retry_unless_missing(&base, &gen_path(1)?));
         first.map_or(Ok(()), Err)
     }
 }
@@ -599,6 +626,39 @@ mod tests {
         s.cleanup_stale_tmp();
         assert!(!t.layout().local_dir.join("snap.bin.tmp").exists());
         assert!(t.layout().local_dir.join("snap.bin").exists());
+    }
+
+    /// 設定用フォルダーの、既定の設定の作成の途中の残り（`config.toml.tmp`）は、削除する。 ほかのファイルは、残す
+    /// （全体レビュー CFG-10）。
+    #[test]
+    fn nfr_4_6_cleanup_removes_only_the_stale_config_tmp_in_the_config_dir() {
+        let t = Tmp::new();
+        let (mut s, _bag) = ready(&t);
+        let stale = t.layout().config_dir.join("config.toml.tmp");
+        fs::write(&stale, b"partial").unwrap();
+        let keep = t.layout().config_dir.join("user.tmp");
+        fs::write(&keep, b"user's file").unwrap();
+        s.cleanup_stale_tmp();
+        assert!(!stale.exists());
+        assert!(keep.exists());
+    }
+
+    /// 存在するファイルの新規作成は、一時ファイルを作らずに、`Exists` を返す（全体レビュー CFG-10）。
+    #[test]
+    fn nfr_5_10_create_new_over_an_existing_file_leaves_no_tmp() {
+        let t = Tmp::new();
+        let (mut s, mut bag) = ready(&t);
+        s.create_new(Dir::Config, "config.toml", b"first", &mut bag)
+            .unwrap();
+        assert_eq!(
+            s.create_new(Dir::Config, "config.toml", b"second", &mut bag),
+            Err(StoreError::Exists)
+        );
+        assert!(!t.layout().config_dir.join("config.toml.tmp").exists());
+        assert_eq!(
+            fs::read(t.layout().config_dir.join("config.toml")).unwrap(),
+            b"first"
+        );
     }
 
     #[test]

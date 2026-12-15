@@ -73,6 +73,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - With `follow_links = true`, a link that points to a folder above it (for example `sub\loop` pointing to `sub`) is detected as a cycle even when it is inside an ordinary subfolder. Before, the whole folder was indexed one extra time under the link.
 - At startup, warnings about missing fonts and other resources are written to `furler.log` even when the settings file also had warnings, and the settings warnings are no longer written twice.
 - A warning of a different kind is no longer lost when more than 1000 warnings of one kind (for example, many unknown settings) came first.
+- Log rotation retries a rename that fails because another program briefly holds the file. Creating the default settings file no longer leaves `config.toml.tmp` behind: an existing file is detected first, and a leftover from an interrupted creation is removed at the next start.
 
 
 ## [0.1.0] - 2026-12-11
