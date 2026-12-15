@@ -398,6 +398,74 @@ fn index_7_1_rebuild_stops_at_the_room_left_by_the_other_indexes() {
     assert_eq!(set.cap().count(), 10, "合計が上限を超えない");
 }
 
+/// 列挙の回数を数え、`stop_after` 回の後に、中断を求める木。
+struct CountingTree {
+    tree: MemTree,
+    lists: usize,
+    stop_after: usize,
+}
+
+impl Lister for CountingTree {
+    fn list(&mut self, dir: &str, out: &mut Vec<RawEntry>) -> Result<(), ListError> {
+        self.lists += 1;
+        self.tree.list(dir, out)
+    }
+
+    fn should_stop(&self) -> bool {
+        self.lists >= self.stop_after
+    }
+}
+
+fn many_dirs() -> MemTree {
+    let mut tree = MemTree::new();
+    for d in 0..20 {
+        for f in 0..3 {
+            tree.file(&format!("C:\\r\\d{d}\\f{f}"));
+        }
+    }
+    tree
+}
+
+/// 初回の作成は、中断が求められたら、そこで終え、差分走査も求めず、不完全な索引を保存の対象にしない（全体レビュー IDX-09）。
+#[test]
+fn index_2_5_populate_stops_when_asked_and_asks_for_neither_a_scan_nor_a_save() {
+    let set = IndexSet::new(&cfg(&["A"]));
+    let mut tree = CountingTree {
+        tree: many_dirs(),
+        lists: 0,
+        stop_after: 3,
+    };
+    let out = set.populate(0, &mut tree, &mut DiagBag::new());
+    assert!(!out.needs_diff_scan);
+    assert!(tree.lists <= 4, "中断の後、列挙を続けない: {}", tree.lists);
+    assert!(live(&set, 0) < 60);
+    assert!(
+        set.take_due(Instant::now() + SAVE_DELAY * 2).is_empty(),
+        "不完全な索引は、保存しない"
+    );
+}
+
+/// 件数の上限に達したら、以降のディレクトリを列挙しない（`populate`、`rebuild`）。
+#[test]
+fn index_7_1_populate_and_rebuild_stop_listing_when_the_cap_is_reached() {
+    for rebuild in [false, true] {
+        let set = IndexSet::with_cap(&cfg(&["A"]), Arc::new(CapCounter::new(5)));
+        let mut tree = CountingTree {
+            tree: many_dirs(),
+            lists: 0,
+            stop_after: usize::MAX,
+        };
+        let out = if rebuild {
+            set.rebuild(0, &mut tree, &mut DiagBag::new())
+        } else {
+            set.populate(0, &mut tree, &mut DiagBag::new())
+        };
+        assert!(out.cap_reached, "rebuild={rebuild}");
+        assert_eq!(live(&set, 0), 5);
+        assert!(tree.lists <= 3, "rebuild={rebuild}: {}", tree.lists);
+    }
+}
+
 /// 実測（`cargo test --release -p furler-core --lib measure_replace -- --ignored --nocapture`）。
 /// 50 万項目、5 万ディレクトリの索引で、置き換えの範囲の再列挙（`reconcile`）にかかる時間を測る（全体レビュー W4b）。
 #[test]

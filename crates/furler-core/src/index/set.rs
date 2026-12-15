@@ -13,6 +13,7 @@ use super::event::{ChangeEvent, Lister, Probe};
 use super::names::{Bitmap, NameStore};
 use crate::common::diag::{DiagBag, DiagKind};
 use crate::rules::definition::Definition;
+use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
@@ -484,10 +485,15 @@ impl IndexSet {
         };
         for def in &slot.defs {
             outcome.failed_dirs += walk_definition(lister, def, def.root(), &mut |d: ListedDir| {
-                if !outcome.cap_reached && !super::build::register_listing(&mut fresh, &d) {
+                if !super::build::register_listing(&mut fresh, &d) {
                     outcome.cap_reached = true;
+                    return ControlFlow::Break(());
                 }
+                ControlFlow::Continue(())
             });
+            if outcome.cap_reached {
+                break;
+            }
         }
         if lister.should_stop() {
             // 中断された走査の結果は不完全なため、差し替えない（古いデータを残す。 全体レビュー W7）。
@@ -518,9 +524,6 @@ impl IndexSet {
         for def in &slot.defs {
             outcome.failed_dirs += walk_definition(lister, def, def.root(), &mut |d: ListedDir| {
                 for chunk in d.entries.chunks(BUILD_CHUNK_ITEMS) {
-                    if outcome.cap_reached {
-                        return;
-                    }
                     let part = ListedDir {
                         path: d.path.clone(),
                         entries: chunk.to_vec(),
@@ -528,9 +531,20 @@ impl IndexSet {
                     let mut data = lock_write(&slot.data);
                     if !super::build::register_listing(&mut data, &part) {
                         outcome.cap_reached = true;
+                        return ControlFlow::Break(());
                     }
                 }
+                ControlFlow::Continue(())
             });
+            if outcome.cap_reached {
+                break;
+            }
+        }
+        // 中断された作成は、不完全である。 保存の印を付けず（不完全な索引を、スナップショットにしない）、差分走査も求めない
+        // （全体レビュー IDX-09）。 登録済みの項目は、検索に使える。
+        if lister.should_stop() {
+            outcome.needs_diff_scan = false;
+            return outcome;
         }
         {
             let mut data = lock_write(&slot.data);

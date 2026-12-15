@@ -9,6 +9,7 @@ use super::event::{Attrs, EntryKind, ListError, Lister, RawEntry};
 use super::flags::ItemFlags;
 use crate::common::limits::EXPANDED_PATH_MAX_UNITS;
 use crate::rules::definition::Definition;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// 列挙で、登録の対象になった項目。
@@ -72,12 +73,13 @@ fn join(dir: &str, name: &str) -> String {
 }
 
 /// 1 つの定義について、`scope` と重なる部分を辿る。 ディレクトリごとに、登録の対象を `sink` に渡す。
+/// `sink` が `Break` を返したら、走査を終える（件数の上限に達したとき、以降の列挙を行わない。 全体レビュー IDX-09）。
 /// 飛ばしたディレクトリの数を返す。
 pub fn walk_definition(
     lister: &mut dyn Lister,
     def: &Definition,
     scope: &str,
-    sink: &mut dyn FnMut(ListedDir),
+    sink: &mut dyn FnMut(ListedDir) -> ControlFlow<()>,
 ) -> u32 {
     // 共通の除外リストが、根または祖先に一致する定義は、何も登録しない。 根の列挙（I/O と、読めない警告）も行わない（`path-rules/10.5`）。
     if def.is_root_excluded() {
@@ -149,8 +151,8 @@ pub fn walk_definition(
                 });
             }
         }
-        if !entries.is_empty() {
-            sink(ListedDir { path: dir, entries });
+        if !entries.is_empty() && sink(ListedDir { path: dir, entries }).is_break() {
+            break;
         }
     }
     failed
@@ -164,7 +166,10 @@ pub fn enumerate_scope(lister: &mut dyn Lister, defs: &[Definition], scope: &str
     };
     let mut dirs = Vec::new();
     for def in defs {
-        listing.failed_dirs += walk_definition(lister, def, scope, &mut |d| dirs.push(d));
+        listing.failed_dirs += walk_definition(lister, def, scope, &mut |d| {
+            dirs.push(d);
+            ControlFlow::Continue(())
+        });
     }
     listing.dirs = dirs;
     listing
@@ -419,7 +424,10 @@ mod tests {
         let d = def("C:\\r", &[], &[], shallow);
         let mut seen = 0;
         assert_eq!(
-            walk_definition(&mut t, &d, "C:\\r\\sub", &mut |_| seen += 1),
+            walk_definition(&mut t, &d, "C:\\r\\sub", &mut |_| {
+                seen += 1;
+                ControlFlow::Continue(())
+            }),
             0
         );
         assert_eq!(seen, 0);
@@ -430,7 +438,10 @@ mod tests {
         };
         let deep = def("C:\\r", &[], &[], o);
         assert_eq!(
-            walk_definition(&mut t, &deep, "C:\\r\\sub", &mut |_| seen += 1),
+            walk_definition(&mut t, &deep, "C:\\r\\sub", &mut |_| {
+                seen += 1;
+                ControlFlow::Continue(())
+            }),
             1
         );
     }
@@ -472,13 +483,19 @@ mod tests {
         let plain = def("C:\\r", &[], &[], Options::default());
         let mut seen = 0;
         assert_eq!(
-            walk_definition(&mut t, &plain, "C:\\r", &mut |_| seen += 1),
+            walk_definition(&mut t, &plain, "C:\\r", &mut |_| {
+                seen += 1;
+                ControlFlow::Continue(())
+            }),
             1,
             "対照: 除外がなければ、根を列挙して、失敗が 1 件"
         );
         let excluded = plain.with_global_exclude(vec![w("C:\\r")]);
         assert!(excluded.is_root_excluded());
-        let failed = walk_definition(&mut t, &excluded, "C:\\r", &mut |_| seen += 1);
+        let failed = walk_definition(&mut t, &excluded, "C:\\r", &mut |_| {
+            seen += 1;
+            ControlFlow::Continue(())
+        });
         assert_eq!(failed, 0, "根を列挙しない");
         assert_eq!(seen, 0);
     }
