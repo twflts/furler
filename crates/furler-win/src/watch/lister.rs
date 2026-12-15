@@ -139,7 +139,14 @@ impl Lister for WinLister<'_> {
         };
         if handle == INVALID_HANDLE_VALUE {
             // SAFETY: 引数なし。 直前の呼び出しのエラーを、同じスレッドで読む。
-            return Err(classify(unsafe { GetLastError() }));
+            let code = unsafe { GetLastError() };
+            // 空のドライブのルート（`.` と `..` がない）は、一致する項目がないために `ERROR_FILE_NOT_FOUND` になる。 ディレクトリが
+            // 実在するなら、空のディレクトリとして扱う（`NotFound` にすると、差分走査が、削除済みの項目を残す。 全体レビュー
+            // WATCH-04）。
+            if code == ERROR_FILE_NOT_FOUND && super::probe::dir_exists(dir) {
+                return Ok(());
+            }
+            return Err(classify(code));
         }
         let mut result = Ok(());
         loop {
