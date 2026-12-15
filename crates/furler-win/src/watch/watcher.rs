@@ -10,7 +10,7 @@ use furler_core::common::diag::{Detail, Diag};
 use furler_core::index::event::ChangeEvent;
 use furler_core::index::event::EventPath;
 use furler_core::watch::health::{HealthAction, HealthInput, RootState, step};
-use furler_core::watch::notify::{NotifyDecoder, parse_notify_buffer};
+use furler_core::watch::notify::{NotifyDecoder, next_pending_since, parse_notify_buffer};
 use furler_core::watch::plan::WatchSpec;
 use furler_core::watch::{WatchDiag, WatchMessage};
 use std::sync::Arc;
@@ -70,6 +70,8 @@ struct Watch {
     io_pending: bool,
     /// 持ち越した旧い名前（名前の変更の前半）を、持ち越し始めた時刻。 一定の時間、後半が来ないときは、削除にする。
     pending_since: Option<Instant>,
+    /// `pending_since` を決めた時点の、デコーダーの持ち越しの世代。
+    pending_generation: u64,
 }
 
 /// 持ち越した旧い名前を、削除にするまでの時間（全体レビュー W20）。
@@ -103,6 +105,7 @@ impl Watch {
             buf: vec![0u32; BUFFER_BYTES / 4],
             io_pending: false,
             pending_since: None,
+            pending_generation: 0,
         })
     }
 
@@ -315,6 +318,8 @@ impl Runner<'_> {
                 if !flushed.is_empty() {
                     self.send(WatchMessage::Events(flushed));
                 }
+                // 持ち越しは、ここで送った。 時刻の記録も消す（残すと、次の持ち越しが、古い時刻で時間切れになる）。
+                w.pending_since = None;
                 self.drive(w, key, HealthInput::Overflow);
                 if let Err(c) = reissue {
                     self.drive(
@@ -374,11 +379,14 @@ impl Runner<'_> {
                     self.send(WatchMessage::Events(out));
                 }
                 // 持ち越しの開始の時刻を記録する（持ち越しがなくなれば、消す）。
-                if w.decoder.has_pending() {
-                    w.pending_since.get_or_insert_with(Instant::now);
-                } else {
-                    w.pending_since = None;
-                }
+                let generation = w.decoder.pending_generation();
+                w.pending_since = next_pending_since(
+                    w.decoder.has_pending(),
+                    generation != w.pending_generation,
+                    w.pending_since,
+                    Instant::now(),
+                );
+                w.pending_generation = generation;
             }
             // バッファの不整合: 残りを捨て、その監視に再走査を要求する。 異常終了しない。
             // 持ち越した旧い名前は、削除として先に送る（残すと、後の通知の対と誤って組む）。
@@ -398,7 +406,15 @@ impl Runner<'_> {
     }
 }
 
-fn thread_main(iocp_raw: usize, specs: Vec<WatchSpec>, ctx: WatchContext) {
+/// 監視の最初の読み取りの発行を、`WatchService::start` が待つ上限。
+const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn thread_main(
+    iocp_raw: usize,
+    specs: Vec<WatchSpec>,
+    ctx: WatchContext,
+    ready: std::sync::mpsc::SyncSender<()>,
+) {
     let iocp = iocp_raw as HANDLE;
     let runner = Runner { iocp, ctx: &ctx };
     let mut watches: Vec<Box<Watch>> = specs.into_iter().map(Watch::new).collect();
@@ -413,6 +429,9 @@ fn thread_main(iocp_raw: usize, specs: Vec<WatchSpec>, ctx: WatchContext) {
         };
         runner.drive(w, i, input);
     }
+    // すべての監視の最初の読み取りを発行した（開けなかった対象は、状態遷移に従う）。 `start` の呼び出し元は、これを待って、
+    // 走査を始める。 待たないと、走査が通り過ぎた後に変更が起き、監視にも走査にも拾われない（全体レビュー WATCH-01）。
+    let _ = ready.send(());
     let mut entries = [OVERLAPPED_ENTRY::default(); 16];
     loop {
         let timeout = next_timeout(&watches);
@@ -451,6 +470,11 @@ fn thread_main(iocp_raw: usize, specs: Vec<WatchSpec>, ctx: WatchContext) {
             } else if let Some(w) = watches.get_mut(e.lpCompletionKey) {
                 runner.on_completion(w, e.lpCompletionKey);
             }
+        }
+        // ほかの監視の通知が 1 秒未満の間隔で続くと、待機が時間切れにならない。 完了のたびに、期限を過ぎた持ち越しを送る
+        // （全体レビュー WATCH-05）。
+        for w in &mut watches {
+            runner.flush_stale_pending(w);
         }
         if stop {
             break;
@@ -549,9 +573,10 @@ impl WatchService {
             return Err(last_error());
         }
         let raw = iocp as usize;
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let thread = std::thread::Builder::new()
             .name("furler-watch".to_string())
-            .spawn(move || thread_main(raw, specs, ctx))
+            .spawn(move || thread_main(raw, specs, ctx, ready_tx))
             .map_err(|e| {
                 // スレッドを起動できなければ、完了ポートを閉じる（漏らさない）。
                 // SAFETY: 直前に作った有効な完了ポートで、どこにも渡していない。 ここで 1 回だけ閉じる。
@@ -560,6 +585,9 @@ impl WatchService {
                     .and_then(|c| u32::try_from(c).ok())
                     .unwrap_or(0)
             })?;
+        // 最初の読み取りの発行を待つ（`thread_main`）。 遅いネットワーク ドライブでも、起動を止め続けないよう、上限を設ける。
+        // 上限を過ぎたら、待たずに続ける（走査が先に進むが、従来と同じ状態）。
+        let _ = ready_rx.recv_timeout(OPEN_WAIT);
         Ok(Self {
             thread: Some(thread),
             iocp: raw,

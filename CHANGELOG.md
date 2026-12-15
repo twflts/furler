@@ -34,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The window thread now initializes COM (single-threaded apartment) as the Windows shell functions it calls require. This avoids possible failures of the system icon list or of opening the settings file on systems with shell extensions.
 - With `hook_keys`, Furler no longer loses the second call from a window whose keyboard hook re-sends the Win key and the call key (for example, Emacs started after Furler). Furler's own mask key was mistaken for part of the re-sent input and overwrote the detector state. It now carries a mark in `dwExtraInfo` and is ignored by the detector.
 - A drive root that has no entries (an empty USB drive, for example) is now listed as empty. Before, the listing failed with "not found", so the differential scan kept index items that had been deleted from that drive.
+- Real-time watching now waits until the first read of every watched folder is issued before the startup differential scan begins (up to 5 seconds). Before, a change made in a folder the scan had already passed could be missed until the next rebuild.
+- A rename carried over between notification batches is now sent as a removal after 1 second even while other watches keep receiving notifications, a newly carried rename no longer inherits the old start time, and an overflow clears the time.
+- The README now says that real-time watching does not cover the inside of a followed link (`follow_links`).
 
 
 ## [0.1.0] - 2026-12-11

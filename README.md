@@ -160,6 +160,8 @@ Write `paths` with long names (`Program Files`), not short 8.3 names (such as `P
 
 Note: Even when links are not followed, if `include_dirs` is `true`, Furler includes the junction or the symbolic link to a folder itself according to the other rules (hidden, system, patterns). It does not scan the contents.
 
+Note: When `follow_links` is `true`, Furler scans the contents of a link, but real-time watching does not report changes inside the link target (Windows does not send them through the parent folder). Such changes appear after the differential scan at the next start or after a rebuild.
+
 An element of `include` or `exclude` is a wildcard string (matches the whole name) or `{ type = "regex", pattern = '...' }` (regular expression; matches a part). To write a wildcard in table form, use `{ type = "wildcard", pattern = '...' }` or `{ pattern = '...' }` without `type`. Case is ignored.
 
 One definition can have up to 64 elements in `include` and `exclude` together, and one pattern can have up to 1,024 characters. Furler skips the whole definition, with a warning, if it exceeds a limit, has an element with an unknown `type`, or has an invalid regular expression.

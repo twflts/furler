@@ -91,6 +91,8 @@ pub fn parse_notify_buffer(buf: &[u8]) -> Result<Vec<RawNotify>, NotifyParseErro
 #[derive(Debug, Default)]
 pub struct NotifyDecoder {
     pending_old: Option<EventPath>,
+    /// 持ち越しを新しく作った回数（持ち越しの入れ替わりを、時刻の管理が見分けるため）。
+    pending_generation: u64,
 }
 
 /// 対象の相対名から、イベントのパスを作る。 最後の成分に孤立したサロゲートがあれば、元の UTF-16 を保持する。
@@ -226,7 +228,10 @@ impl NotifyDecoder {
                     }
                     Some(_) => ctx.removed(path),
                     // 塊の終わり: 次の塊の先頭で、対になる可能性があるため、持ち越す。
-                    None => self.pending_old = Some(path),
+                    None => {
+                        self.pending_old = Some(path);
+                        self.pending_generation += 1;
+                    }
                 },
             }
         }
@@ -246,6 +251,31 @@ impl NotifyDecoder {
     pub fn has_pending(&self) -> bool {
         self.pending_old.is_some()
     }
+
+    /// 持ち越しを新しく作った回数。 値が変わったら、別の `RenamedOld` が持ち越された。
+    #[must_use]
+    pub fn pending_generation(&self) -> u64 {
+        self.pending_generation
+    }
+}
+
+/// 持ち越しの開始時刻の更新（全体レビュー WATCH-05）。 持ち越しがなければ消す。 持ち越しが入れ替わったら、`now` に
+/// 更新する（古い時刻を引き継ぐと、新しい `RenamedOld` が、すぐに時間切れで、削除として送られ、対が分断される）。
+/// 入れ替わっていなければ、続ける（関係のない通知で、期限を延ばさない）。
+#[must_use]
+pub fn next_pending_since(
+    has_pending: bool,
+    replaced: bool,
+    current: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    if !has_pending {
+        return None;
+    }
+    if replaced {
+        return Some(now);
+    }
+    Some(current.unwrap_or(now))
 }
 
 #[cfg(test)]
@@ -294,6 +324,40 @@ mod tests {
             buf[starts[i]..starts[i] + 4].copy_from_slice(&next.to_le_bytes());
         }
         buf
+    }
+
+    #[test]
+    fn watcher_scanner_3_6_the_pending_start_time_follows_the_pending_rename() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let t1 = t0 + Duration::from_millis(990);
+        // 持ち越しがなければ、消す。
+        assert_eq!(next_pending_since(false, false, Some(t0), t1), None);
+        assert_eq!(next_pending_since(false, true, Some(t0), t1), None);
+        // 新しく持ち越した（記録がない）。
+        assert_eq!(next_pending_since(true, true, None, t0), Some(t0));
+        assert_eq!(next_pending_since(true, false, None, t0), Some(t0));
+        // 続いている持ち越しは、古い時刻のまま（関係のない通知で、延ばさない）。
+        assert_eq!(next_pending_since(true, false, Some(t0), t1), Some(t0));
+        // 別の `RenamedOld` に入れ替わった: 新しい時刻。
+        assert_eq!(next_pending_since(true, true, Some(t0), t1), Some(t1));
+    }
+
+    #[test]
+    fn watcher_scanner_3_6_the_pending_generation_counts_each_carried_rename() {
+        let mut dec = NotifyDecoder::default();
+        let mut t = MemTree::new();
+        assert_eq!(dec.pending_generation(), 0);
+        run(&mut dec, &mut t, &[n(NotifyAction::RenamedOld, "a.txt")]);
+        assert_eq!(dec.pending_generation(), 1);
+        // 対にならない別の `RenamedOld` が、次の塊で届き、持ち越しが入れ替わる。
+        run(&mut dec, &mut t, &[n(NotifyAction::RenamedOld, "b.txt")]);
+        assert!(dec.has_pending());
+        assert_eq!(dec.pending_generation(), 2);
+        // 関係のない通知では、増えない。
+        let mut out = Vec::new();
+        dec.flush_pending(&|_| false, &mut out);
+        assert_eq!(dec.pending_generation(), 2);
     }
 
     #[test]
