@@ -382,7 +382,10 @@ fn strip_verbatim_prefix(text: &str) -> Result<&str, RulesDiag> {
     let Some(rest) = text.strip_prefix("\\\\?\\") else {
         return Ok(text);
     };
-    if rest.get(..4).is_some_and(|h| h.eq_ignore_ascii_case("UNC\\")) {
+    if rest
+        .get(..4)
+        .is_some_and(|h| h.eq_ignore_ascii_case("UNC\\"))
+    {
         return Err(RulesDiag::PathsNetwork);
     }
     Ok(rest)
@@ -1230,7 +1233,11 @@ dir = 3
             let (d, bag) = read_paths_short(text);
             assert!(bag.all().is_empty(), "{text}: {:?}", ids(&bag));
             assert_eq!(d[0].root(), "C:\\Tools", "{text}");
-            assert_eq!(judge_file(&d[0], "C:\\Tools\\a.exe"), Judge::Include, "{text}");
+            assert_eq!(
+                judge_file(&d[0], "C:\\Tools\\a.exe"),
+                Judge::Include,
+                "{text}"
+            );
             assert_eq!(judge_file(&d[0], "C:\\Tools\\a.dll"), Judge::Skip, "{text}");
         }
     }
@@ -1241,17 +1248,24 @@ dir = 3
         let (d, bag) = read_paths_short("paths = ['C:\\PROGRA~1\\*.exe']\n");
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(d[0].root(), "C:\\Program Files");
-        assert_eq!(judge_file(&d[0], "C:\\Program Files\\a.exe"), Judge::Include);
+        assert_eq!(
+            judge_file(&d[0], "C:\\Program Files\\a.exe"),
+            Judge::Include
+        );
         // ファイルの指定: 親の短い名前を展開した根と、パターンをそろえる。
         let (d, bag) = read_paths_short("paths = ['C:\\PROGRA~1\\app.exe']\n");
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
-        assert_eq!(judge_file(&d[0], "C:\\Program Files\\app.exe"), Judge::Include);
+        assert_eq!(
+            judge_file(&d[0], "C:\\Program Files\\app.exe"),
+            Judge::Include
+        );
     }
 
     /// 全体レビュー IDX-02: `\\?\` 接頭辞の `?` を、ワイルドカードとして扱わない。
     #[test]
     fn path_rules_11_4_the_verbatim_prefix_is_not_a_wildcard() {
-        let (d, bag) = read_paths_short("paths = ['\\\\?\\C:\\Tools', '\\\\?\\C:\\Tools\\*.exe']\n");
+        let (d, bag) =
+            read_paths_short("paths = ['\\\\?\\C:\\Tools', '\\\\?\\C:\\Tools\\*.exe']\n");
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(d.len(), 2);
         assert_eq!(d[0].root(), "C:\\Tools");

@@ -371,6 +371,21 @@ fn ellipsis_with_neighbor_decor(
     ell
 }
 
+/// `truncate`（`keep_ext` が真、`from` が `End`）が、拡張子を残し始める、最小の列の幅 `max_cols`。 拡張子（`Style::Ext`）が
+/// なければ `None`。 これより小さい幅では、先頭から削るだけで、拡張子を残さない。 この境を、画素の幅は、またぐと、
+/// 増減が逆になる（「W…」より、「….iii」のほうが狭いことがある）。
+#[must_use]
+pub fn min_ext_keep_cols(r: &Rendered, ellipsis: &str) -> Option<usize> {
+    let atoms = to_atoms(r);
+    let first = atoms.iter().position(|a| a.style == Style::Ext)?;
+    let end = atoms
+        .iter()
+        .rposition(|a| a.style == Style::Ext)
+        .map_or(first, |i| i + 1);
+    let ext_w = width_of(atoms.get(first..end).unwrap_or(&[]));
+    Some(ext_w + ellipsis_atom(ellipsis).width)
+}
+
 /// 列の幅 `max_cols` に収まるように省略する。 結合文字と、ZWJ で連なる絵文字は、途中で切らない。
 ///
 /// `keep_ext` が真で、`from` が `End` のとき、拡張子を省略せず、拡張子の前の部分から削る。

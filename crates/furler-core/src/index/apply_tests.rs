@@ -843,7 +843,13 @@ fn index_4_9_an_enumeration_without_an_epoch_change_does_not_ask_for_a_rescan() 
     let listing = enumerate_scope(&mut h.tree, &h.defs, "C:\\r\\d");
     let mut out = ApplyOutcome::default();
     reconcile_scope(
-        &mut h.data, &h.cap, "C:\\r\\d", true, listed_at, &listing, &mut out,
+        &mut h.data,
+        &h.cap,
+        "C:\\r\\d",
+        true,
+        listed_at,
+        &listing,
+        &mut out,
     );
     assert!(!out.rescan_needed);
 }

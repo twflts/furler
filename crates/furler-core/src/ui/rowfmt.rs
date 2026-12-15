@@ -8,7 +8,7 @@ use super::decor::{
     ensure_extension_distinct,
 };
 use super::listmodel::CountSummary;
-use super::safe_text::{Rendered, Seg, Style, TruncateFrom, truncate};
+use super::safe_text::{Rendered, Seg, Style, TruncateFrom, min_ext_keep_cols, truncate};
 use super::settings::UiDiag;
 use super::status::{StatusInfo, StatusKind, status_value};
 pub use super::textstyle::ColorSpec;
@@ -860,6 +860,24 @@ fn px_of(r: &Rendered, m: &dyn Measure) -> i32 {
         .fold(0i32, i32::saturating_add)
 }
 
+/// `lo..=hi` で、`fits` が真になる最大の桁数。 範囲の中で、`fits` は、桁数が小さいほど真になりやすい（単調）とする。
+/// `lo` でも収まらなければ `None`。
+fn largest_fit(lo: usize, hi: usize, fits: &dyn Fn(usize) -> bool) -> Option<usize> {
+    if lo > hi || !fits(lo) {
+        return None;
+    }
+    let (mut lo, mut hi) = (lo, hi);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(lo)
+}
+
 /// 幅（画素）に収まるように省略する。 収まる最大の桁数を、二分探索で求める。 1 桁も収まらなければ空。
 fn fit_px(
     r: &Rendered,
@@ -875,15 +893,19 @@ fn fit_px(
     if px <= 0 {
         return Rendered::default();
     }
-    let (mut lo, mut hi) = (0usize, r.cols());
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if px_of(&truncate(r, mid, from, ellipsis, keep_ext), m) <= px {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
+    let fits = |cols: usize| px_of(&truncate(r, cols, from, ellipsis, keep_ext), m) <= px;
+    let cols = r.cols();
+    // 画素の幅は、桁数に対して、拡張子を残せない小さい桁数と、残せる桁数の境で、増減が逆になる（二分探索が、収まる大きい
+    // 桁数を捨てる）。 境の上（拡張子を残す）を先に探し、収まらなければ、境の下を探す（`ui/4.5`、`ui/8.7`）。
+    let keep_min = (keep_ext && from == TruncateFrom::End)
+        .then(|| min_ext_keep_cols(r, ellipsis))
+        .flatten()
+        .filter(|&k| k <= cols);
+    let best = keep_min
+        .and_then(|k| largest_fit(k, cols, &fits))
+        .or_else(|| largest_fit(0, keep_min.map_or(cols, |k| k - 1), &fits))
+        .unwrap_or(0);
+    let lo = best;
     let t = truncate(r, lo, from, ellipsis, keep_ext);
     if px_of(&t, m) <= px {
         t
@@ -2207,6 +2229,50 @@ mod tests {
             segs_of(name_piece(&p))[0],
             ("a".to_string(), deco(&[Attrs::BOLD]))
         );
+    }
+
+    /// 文字の幅が、文字ごとに違う（`W` は 10 画素、ほかは 3 画素。 省略の記号も 3 画素）。
+    struct Proportional;
+
+    impl Measure for Proportional {
+        fn width(&self, s: &str, _attrs: Attrs) -> i32 {
+            s.chars().map(|c| if c == 'W' { 10 } else { 3 }).sum()
+        }
+    }
+
+    fn name_with_ext(base: &str, ext: &str) -> Rendered {
+        let seg = |text: &str, style| Seg {
+            text: text.to_string(),
+            style,
+            decor: Decor::default(),
+        };
+        Rendered {
+            segs: vec![seg(base, Style::Plain), seg(ext, Style::Ext)],
+        }
+    }
+
+    fn text_of(r: &Rendered) -> String {
+        r.segs.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    /// 全体レビュー UIR-01: 文字の幅が違うフォントで、拡張子を残して収まる幅があるなら、拡張子を落とさない（`ui/4.5`、`ui/8.7`）。
+    /// 桁数に対する画素の幅は、拡張子を残せない小さい桁数と、残せる桁数の境で、増減が逆になるため、区間ごとに探す。
+    #[test]
+    fn ui_8_7_fit_px_keeps_the_extension_when_a_narrower_fit_exists_with_it() {
+        let r = name_with_ext("WWWWWWWW", ".iii");
+        // 24 画素: 「WW…」（23。 拡張子なし）より、「….iii」（15。 拡張子つき）を選ぶ。
+        let fitted = fit_px(&r, 24, TruncateFrom::End, "…", true, &Proportional);
+        assert_eq!(text_of(&fitted), "….iii");
+        // 25 画素: 「W….iii」（25）。 広いほうを選ぶ。
+        let fitted = fit_px(&r, 25, TruncateFrom::End, "…", true, &Proportional);
+        assert_eq!(text_of(&fitted), "W….iii");
+        // 拡張子つきでは収まらない幅（14 画素）は、拡張子を落として、収まる最大。
+        let fitted = fit_px(&r, 14, TruncateFrom::End, "…", true, &Proportional);
+        assert!(px_of(&fitted, &Proportional) <= 14);
+        assert_eq!(text_of(&fitted), "W…");
+        // keep_ext が偽なら、拡張子を残さない（従来どおり）。
+        let fitted = fit_px(&r, 25, TruncateFrom::End, "…", false, &Proportional);
+        assert_eq!(text_of(&fitted), "WW…");
     }
 
     /// 太字の文字を、2 倍の幅で測る（装飾した幅で配置と省略をすることの確認）。

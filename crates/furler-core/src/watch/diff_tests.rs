@@ -248,7 +248,10 @@ fn watcher_scanner_3_2_a_file_replaced_by_a_directory_gets_the_directory_flag() 
     let set = set_with(vec![def(&[], &[], dirs_included())], false);
     diff_and_apply(&set, &before, &after);
     assert!(flags_at(&set, "C:\\r\\foo").is_some_and(|f| f.is_dir()));
-    assert!(flags_at(&set, "C:\\r\\foo\\in.txt").is_some(), "配下も取り込む");
+    assert!(
+        flags_at(&set, "C:\\r\\foo\\in.txt").is_some(),
+        "配下も取り込む"
+    );
 }
 
 /// 全体レビュー WATCH-02 (b): 空のディレクトリが、ファイルに置き換わったとき、項目の印が、ファイルになる。
@@ -271,7 +274,10 @@ fn watcher_scanner_3_2_a_directory_replaced_by_an_unfollowed_junction_drops_its_
     after.add("C:\\r\\sub", EntryKind::Dir, reparse());
     let set = set_with(vec![def(&[], &[], dirs_included())], false);
     diff_and_apply(&set, &before, &after);
-    assert!(flags_at(&set, "C:\\r\\sub\\a.txt").is_none(), "旧配下が残らない");
+    assert!(
+        flags_at(&set, "C:\\r\\sub\\a.txt").is_none(),
+        "旧配下が残らない"
+    );
     assert!(flags_at(&set, "C:\\r\\sub").is_some_and(|f| f.is_dir() && f.attrs(false).reparse));
 }
 

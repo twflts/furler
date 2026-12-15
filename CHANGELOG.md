@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The differential scan at startup now notices an item whose kind or attributes changed while Furler was not running (a file replaced by a folder or the reverse, a folder replaced by a junction, a cloud attribute change). Before, the old kind stayed, and the files of a replaced folder stayed in the index.
 - A wildcard entry in `paths` whose fixed part contains `.`, `..`, a doubled `\`, or an 8.3 short name (for example, `%TEMP%` on some systems) now matches the files under it. Before, such an entry was accepted without a warning and matched nothing. The `\\?\` prefix is also accepted in `paths`.
 - Pressing `Tab` on an item that cannot take arguments (a folder, several selected items, an extension without a method, or `args_input = false`) now shows "This item cannot take arguments.". Before, nothing happened.
+- A long file name is shortened so that its extension stays visible whenever that fits. Before, with a proportional font, the extension could be dropped even though a shorter form with the extension fit the width.
 
 
 ## [0.1.0] - 2026-12-11
