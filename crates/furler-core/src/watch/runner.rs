@@ -120,8 +120,11 @@ fn run_recorded(
                 report.cancelled = true;
                 return report;
             }
-            if let Some(listed_at) = listed_at {
-                set.reconcile(*index, scope, *replace, listed_at, &listing, bag);
+            if let Some(listed_at) = listed_at
+                && set.reconcile(*index, scope, *replace, listed_at, &listing, bag)
+            {
+                // 列挙の最中に圧縮が起き、削除を行わなかった。 同じ範囲を、列挙し直す（`index/4.9`）。
+                report.followups.push(req.clone());
             }
         }
         ScanRequest::DiffScan { index } => {
@@ -437,7 +440,7 @@ mod tests {
         };
         let mut probe = tree(&["C:\\r\\d\\keep.txt", "C:\\r\\d\\late.txt"]);
         s.apply(&[ev], &mut probe, &mut bag);
-        s.reconcile(0, "C:\\r\\d", true, listed_at, &listing, &mut bag);
+        let _ = s.reconcile(0, "C:\\r\\d", true, listed_at, &listing, &mut bag);
         let g = s.read(0).unwrap();
         assert!(
             g.view().find("C:\\r\\d\\late.txt").is_some(),

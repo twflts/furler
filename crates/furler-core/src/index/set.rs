@@ -551,6 +551,8 @@ impl IndexSet {
 
     /// `scope` 配下に、列挙の結果を取り込む。 `replace` が真なら、結果にない項目を削除する
     /// （`listed_at` より後に追加された項目を除く。 詳細は `reconcile_scope`）。
+    /// 列挙の最中に圧縮が起き、削除を行わなかったとき、真を返す（呼び出し側は、同じ範囲を列挙し直す）。
+    #[must_use]
     pub fn reconcile(
         &self,
         index: usize,
@@ -559,9 +561,9 @@ impl IndexSet {
         listed_at: Version,
         listing: &ScopeListing,
         bag: &mut DiagBag,
-    ) {
+    ) -> bool {
         let Some(slot) = self.slots.get(index) else {
-            return;
+            return false;
         };
         let mut out = ApplyOutcome::default();
         let (added, removed) = {
@@ -576,6 +578,7 @@ impl IndexSet {
         if added + removed > 0 {
             Self::mark_dirty(slot);
         }
+        out.rescan_needed
     }
 
     /// 差分走査の開始。 ディレクトリ別の一覧を、一時的に作る。

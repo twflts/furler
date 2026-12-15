@@ -377,7 +377,7 @@ pub fn apply_batch(data: &mut IndexData, cap: &CapCounter, defs: &[Definition], 
 - `Renamed`（ファイル）: 旧い項目を削除し、新しい名前を `Added` と同じ規則で登録する
 - `Renamed`（ディレクトリ）: 節の名前と親を更新する（配下の項目は番号で節を参照するため、更新は節 1 つで済む。 `dir_gen` を増やし、検索の対象が `Path` のインデックスは、配下の `dir_paths` を更新する）。 移動先が移動元の祖先のとき（移動元の節も削除される）は、新しく作って列挙を要求する。 移動元と移動先を覆う定義の集合が異なる（定義をまたぐ移動）ときも、再列挙を要求する。 更新後のパスを判定して `SkipSubtree` なら、配下を削除する。 判定が、パスに依存する定義（`Definition::path_sensitive()` が真。 フルパスを対象にするパターン、またはフォルダーを除外できるパターンを持つ定義）がある場合は、`enumerate`（`replace` は真）に新しいパスを要求し、配下を再判定する（要件 4.9 を満たすため）
 - `Modified`: 何もしない
-- `Rescan { scope }`: `enumerate`（`replace` は真）に scope を要求する。 列挙は `watcher-scanner` の走査スレッドが `enumerate_scope` で行い、結果を `IndexSet::reconcile` に渡す。 `reconcile` は、結果にあって未登録のものを追加する。 `replace` が真のときは、scope 配下の既存の項目のうち、結果にないものを削除する。 ただし、呼び出し側が列挙の前に控えた版（`IndexSet::version_of`）と同じ `epoch` で、項目の番号が版の `len` 以上の項目（列挙の開始より後に追加された項目）は削除しない。 列挙の後に、監視のイベントが追加した項目を、列挙の結果にないことを理由に消さないためである。 項目の番号は、`epoch` が同じ間、増え続ける。 `epoch` が変わった場合（圧縮、差し替え）は、この保護をしない
+- `Rescan { scope }`: `enumerate`（`replace` は真）に scope を要求する。 列挙は `watcher-scanner` の走査スレッドが `enumerate_scope` で行い、結果を `IndexSet::reconcile` に渡す。 `reconcile` は、結果にあって未登録のものを追加する。 `replace` が真のときは、scope 配下の既存の項目のうち、結果にないものを削除する。 ただし、呼び出し側が列挙の前に控えた版（`IndexSet::version_of`）と同じ `epoch` で、項目の番号が版の `len` 以上の項目（列挙の開始より後に追加された項目）は削除しない。 列挙の後に、監視のイベントが追加した項目を、列挙の結果にないことを理由に消さないためである。 項目の番号は、`epoch` が同じ間、増え続ける。 `epoch` が変わった場合（圧縮、差し替え）は、項目の番号で保護できないため、削除を行わず、追加だけを行い、再列挙が要ることを返す（`IndexSet::reconcile` が真を返し、走査スレッドが、同じ scope を列挙し直す。 全体レビュー IDX-05）。
 - 件数の上限（100 万件）を超える追加は、登録せず、`index.limit_reached` を 1 回だけ発行する。 上限に達しても、削除と変更の適用は続ける
 
 

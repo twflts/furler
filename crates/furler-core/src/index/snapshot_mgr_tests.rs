@@ -322,7 +322,7 @@ fn index_6_3_restored_data_is_followed_by_events_and_a_diff_scan_request_can_rec
     assert_eq!(out.enumerate.len(), 1);
     let listing = super::build::enumerate_scope(&mut tree, fresh.definitions(0), "C:\\r");
     let listed_at = fresh.version_of(0).unwrap();
-    fresh.reconcile(0, "C:\\r", true, listed_at, &listing, &mut bag);
+    let _ = fresh.reconcile(0, "C:\\r", true, listed_at, &listing, &mut bag);
     let g = fresh.read(0).unwrap();
     let v = g.view();
     assert_eq!(v.live_items(), 2);

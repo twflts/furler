@@ -41,6 +41,8 @@ pub struct ApplyOutcome {
     pub needs_diff_scan: bool,
     /// 利用者に示す警告。
     pub warnings: Vec<Diag>,
+    /// 列挙の最中に圧縮（`epoch` の変化）が起き、削除を行わなかったとき真。 呼び出し側は、同じ範囲を列挙し直す。
+    pub rescan_needed: bool,
 }
 
 /// 絶対パスの形（`C:\…`）か。
@@ -371,9 +373,9 @@ fn rename_entry(
 
 /// `scope` 配下を、列挙の結果で取り込む。 返す値は、(追加した件数、削除した件数)。
 ///
-/// `replace` が真のとき、範囲の配下のディレクトリにある、結果にない項目を削除する。 ただし、`listed_at` と
-/// 同じ版（`epoch`）で、列挙の開始より後に追加された項目（項目の番号が `listed_at.len` 以上）は、削除しない。
-/// 監視のイベントが、列挙の後に追加した項目であり、列挙の結果にないためである。
+/// `replace` が真のとき、範囲の配下のディレクトリにある、結果にない項目を削除する。 ただし、列挙の開始より後に追加された
+/// 項目（項目の番号が `listed_at.len` 以上）は、削除しない。 監視のイベントが、列挙の後に追加した項目であり、列挙の結果に
+/// ないためである。 列挙の最中に `epoch` が変わったときは、削除を行わず、`out.rescan_needed` を真にする。
 /// `replace` が偽のときは、追加だけを行う。
 pub fn reconcile_scope(
     data: &mut IndexData,
@@ -407,8 +409,13 @@ pub fn reconcile_scope(
     if !replace {
         return (added, removed);
     }
-    // 項目の番号が増え続けるのは、圧縮と差し替え（`epoch` の変化）がない間だけである。
-    let protected_from = (data.version().epoch == listed_at.epoch).then_some(listed_at.len);
+    // 項目の番号が増え続けるのは、圧縮と差し替え（`epoch` の変化）がない間だけである。 変わった後は、番号で、列挙の後の
+    // 追加を見分けられない。 削除すると、監視が追加した項目を消すため、削除を行わず、再列挙を求める（`index/4.9`）。
+    if data.version().epoch != listed_at.epoch {
+        out.rescan_needed = true;
+        return (added, removed);
+    }
+    let protected_from = listed_at.len;
     let marks: Option<Vec<bool>> = data.find_dir(scope).map(|root| {
         (0..data.dir_slots() as u32)
             .map(|d| data.is_dir_alive(d) && data.is_under(d, root))
@@ -417,7 +424,7 @@ pub fn reconcile_scope(
     if let Some(marks) = marks {
         let stale: Vec<u32> = data
             .alive_items()
-            .filter(|&id| protected_from.is_none_or(|from| u64::from(id) < from))
+            .filter(|&id| u64::from(id) < protected_from)
             .filter(|&id| {
                 data.item_dir(id).is_some_and(|d| {
                     marks.get(d as usize).copied().unwrap_or(false)

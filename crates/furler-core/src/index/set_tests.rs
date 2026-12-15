@@ -255,6 +255,39 @@ fn index_6_2_save_deadline_is_five_minutes_from_the_first_change_and_never_exten
     assert!(set.take_dirty().is_empty());
 }
 
+/// 全体レビュー IDX-05: 列挙の最中に圧縮が起きたとき、`reconcile` は削除を行わず、再列挙が要ることを返す。
+#[test]
+fn index_4_9_reconcile_reports_a_rescan_when_compaction_happened_during_enumeration() {
+    let set = IndexSet::new(&cfg(&["A"]));
+    let mut tree = MemTree::new();
+    for i in 0..20_000 {
+        tree.file(&format!("C:\\r\\f{i}"));
+    }
+    let mut bag = DiagBag::new();
+    set.populate(0, &mut tree, &mut bag);
+    let listed_at = set.version_of(0).unwrap();
+    let listing = ScopeListing {
+        scope: "C:\\r".to_string(),
+        dirs: Vec::new(),
+        failed_dirs: 0,
+    };
+    // 列挙の後に、大量の削除で圧縮が起きる（項目の番号が、別の項目を指す）。
+    let events: Vec<ChangeEvent> = (0..15_000)
+        .map(|i| removed(&format!("C:\\r\\f{i}")))
+        .collect();
+    set.apply(&events, &mut tree, &mut bag);
+    assert!(set.version_of(0).unwrap().epoch > listed_at.epoch);
+    let live_before = live(&set, 0);
+    assert!(
+        set.reconcile(0, "C:\\r", true, listed_at, &listing, &mut bag),
+        "再列挙を求める"
+    );
+    assert_eq!(live(&set, 0), live_before, "削除を行わない");
+    // 版が変わっていなければ、求めない。
+    let now = set.version_of(0).unwrap();
+    assert!(!set.reconcile(0, "C:\\r", false, now, &listing, &mut bag));
+}
+
 #[test]
 fn index_4_10_many_removals_compact_the_arrays_and_advance_the_epoch() {
     let set = IndexSet::new(&cfg(&["A"]));
@@ -394,7 +427,7 @@ fn measure_replace_reconcile_on_500k_items() {
         };
         let start = Instant::now();
         // 排他ロックの占有時間は、この呼び出しの時間に近い。
-        set.reconcile(0, scope, true, listed_at, &listing, &mut bag);
+        let _ = set.reconcile(0, scope, true, listed_at, &listing, &mut bag);
         eprintln!("reconcile(replace) scope={scope}: {:?}", start.elapsed());
         // 次の範囲の測定のため、項目を戻す。
         let mut d = IndexData::new(Arc::new(CapCounter::new(u64::MAX)), false);
@@ -744,7 +777,7 @@ fn index_6_2_reconcile_marks_the_index_dirty_only_when_items_change() {
         (true, &["a"][..], true),
     ] {
         let at = set.version_of(0).unwrap();
-        set.reconcile(0, "C:\\r", replace, at, &listing(names), &mut bag);
+        let _ = set.reconcile(0, "C:\\r", replace, at, &listing(names), &mut bag);
         assert_eq!(set.take_dirty() == vec![0], dirty, "{replace} {names:?}");
     }
     assert_eq!(live(&set, 0), 1);

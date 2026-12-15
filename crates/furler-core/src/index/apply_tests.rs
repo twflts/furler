@@ -793,6 +793,61 @@ fn index_4_7_reconcile_returns_the_numbers_of_added_and_removed_items() {
     h.assert_consistent("reconcile");
 }
 
+/// 全体レビュー IDX-05: 列挙の最中に圧縮（`epoch` の変化）が起きたら、列挙の後に追加された項目を削除しない。
+/// 項目の番号で、列挙の後の追加を見分けられないため、削除を行わず、再列挙を求める（`index/4.9`）。
+#[test]
+fn index_4_9_an_epoch_change_during_enumeration_keeps_items_added_after_it() {
+    let mut t = MemTree::new();
+    t.file("C:\\r\\d\\a.txt");
+    let mut h = Harness::new(
+        vec![def(MatchTarget::Name, &[], &[], Options::default())],
+        false,
+        t,
+    );
+    // 列挙を開始する（版を控え、列挙し、結果を持つ）。 その後に、監視が新しいファイルを追加し、圧縮が起きる。
+    let listed_at = h.data.version();
+    let listing = enumerate_scope(&mut h.tree, &h.defs, "C:\\r\\d");
+    h.tree.file("C:\\r\\d\\new.txt");
+    h.apply(&[ev_added("C:\\r\\d\\new.txt", EntryKind::File, NONE)]);
+    let epoch = h.data.version().epoch;
+    h.data.bump_epoch(epoch);
+    let mut out = ApplyOutcome::default();
+    reconcile_scope(
+        &mut h.data,
+        &h.cap,
+        "C:\\r\\d",
+        true,
+        listed_at,
+        &listing,
+        &mut out,
+    );
+    assert!(
+        path_set(&h.data).contains("C:\\r\\d\\new.txt"),
+        "列挙の後に追加された項目を、削除しない"
+    );
+    assert!(out.rescan_needed, "版が変わったため、再列挙を求める");
+    h.assert_consistent("reconcile after epoch change");
+}
+
+/// 版が変わらない通常の列挙は、再列挙を求めない。
+#[test]
+fn index_4_9_an_enumeration_without_an_epoch_change_does_not_ask_for_a_rescan() {
+    let mut t = MemTree::new();
+    t.file("C:\\r\\d\\a.txt");
+    let mut h = Harness::new(
+        vec![def(MatchTarget::Name, &[], &[], Options::default())],
+        false,
+        t,
+    );
+    let listed_at = h.data.version();
+    let listing = enumerate_scope(&mut h.tree, &h.defs, "C:\\r\\d");
+    let mut out = ApplyOutcome::default();
+    reconcile_scope(
+        &mut h.data, &h.cap, "C:\\r\\d", true, listed_at, &listing, &mut out,
+    );
+    assert!(!out.rescan_needed);
+}
+
 // ---- 項目の種類と属性（`index/9.1`、`9.2`、`9.4`） ----
 
 /// 確認の処理を呼んだ回数を数える（呼ばないことの検査）。

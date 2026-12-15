@@ -87,7 +87,7 @@ fn diff_and_apply(set: &IndexSet, before: &MemTree, after: &MemTree) -> Run {
     for req in out.enumerate {
         let listed_at = set.version_of(0).unwrap();
         let listing = enumerate_scope(&mut after.clone(), set.definitions(0), &req.path.text);
-        set.reconcile(
+        let _ = set.reconcile(
             0,
             &req.path.text,
             req.replace,
