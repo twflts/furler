@@ -64,6 +64,7 @@ exclude_re = [
     'ui/rowfmt\.rs:\d+:\d+: replace && with \|\| in fit_px',                # keep_ext が偽のとき、画素の幅は単調で、区間を分けても、結果が同じ
     'ui/rowfmt\.rs:\d+:\d+: replace - with [+/] in fit_px',                   # 境以上は、収まらないと分かっている（上の探索が失敗した後）ため、探索の上限を境の上へ広げても、収まる値は増えない
     'report\.rs:\d+:\d+: replace > with >= in mask_log_paths',                # `[`（印の先頭）と `]` は、同じ位置にならない
+    'ui/iconscale\.rs:\d+:38: replace \|\| with && in downscale_area',          # 出力の幅か高さの一方が 0 でも、重みの表が空になり、結果は同じ（入口の検査は、確保の省略）
     # ---- B. 結果は同じで、性能、ロックの単位、確保の回数だけが変わる ----
     'index/snapshot\.rs:319:\d+: replace \* with (\+|/)',                      # PREALLOC_MAX（確保の容量だけ）
     'index/set\.rs:\d+:\d+: replace \|\| with && in IndexSet::compact_if_needed',  # 競合の時機だけ

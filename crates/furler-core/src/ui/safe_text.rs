@@ -143,7 +143,12 @@ fn mark_text(c: char) -> String {
 
 /// ZWJ は前後が絵文字のとき、ZWNJ は前後が ZWNJ を使う文字のとき、正当な用法として可視化しない。
 fn joiner_is_legitimate(chars: &[char], index: usize) -> bool {
-    let before = index.checked_sub(1).and_then(|j| chars.get(j)).copied();
+    // 絵文字の表示形式の指定（VS16。 `U+FE0F`）は、ZWJ の直前にあっても、基底の絵文字として見る（`❤️‍🔥`、`🏳️‍🌈`）。
+    let mut before_at = index.checked_sub(1);
+    if before_at.and_then(|j| chars.get(j)) == Some(&'\u{FE0F}') {
+        before_at = before_at.and_then(|j| j.checked_sub(1));
+    }
+    let before = before_at.and_then(|j| chars.get(j)).copied();
     let after = chars.get(index + 1).copied();
     match (chars.get(index).copied(), before, after) {
         (Some('\u{200D}'), Some(b), Some(a)) => is_emoji(b) && is_emoji(a),
@@ -304,6 +309,10 @@ fn to_atoms(r: &Rendered) -> Vec<Atom> {
 fn atoms_to_rendered(atoms: Vec<Atom>) -> Rendered {
     let mut segs: Vec<Seg> = Vec::new();
     for a in atoms {
+        // 空の文字列（`ellipsis = ""` の省略記号など）は、区間にしない（空の区間が、値があることを示してしまう）。
+        if a.text.is_empty() {
+            continue;
+        }
         match segs.last_mut() {
             Some(last)
                 if last.style == a.style && last.decor == a.decor && a.style != Style::Mark =>
@@ -512,6 +521,24 @@ mod tests {
     }
 
     /// `min_ext_keep_cols`: 拡張子の幅と省略の記号の幅の和。 拡張子の前後の記号は、含めない。 拡張子がなければ `None`。
+    /// 全体レビュー UIR-10: 表示形式の指定（`U+FE0F`）つきの絵文字の ZWJ 連結は、正当な用法として可視化しない。
+    #[test]
+    fn ui_4_2_a_zwj_after_a_variation_selector_is_legitimate_between_emoji() {
+        let visible = |s: &str| render_dir(s).text();
+        for s in ["❤\u{FE0F}\u{200D}🔥", "🏳\u{FE0F}\u{200D}🌈", "👨\u{200D}👩"] {
+            assert!(!visible(s).contains('‹'), "{s:?}: {}", visible(s));
+        }
+        // 絵文字でない文字の後の VS16 付きの ZWJ は、可視化する。 VS16 が 2 つ続く場合も、1 つだけを読み飛ばす。
+        for s in [
+            "a\u{FE0F}\u{200D}🔥",
+            "❤\u{FE0F}\u{FE0F}\u{200D}🔥",
+            "\u{FE0F}\u{200D}🔥",
+            "❤\u{FE0F}\u{200D}a",
+        ] {
+            assert!(visible(s).contains("‹U+200D›"), "{s:?}: {}", visible(s));
+        }
+    }
+
     #[test]
     fn ui_8_7_the_extension_keeping_threshold_is_the_extension_plus_the_ellipsis_width() {
         let r = Rendered {

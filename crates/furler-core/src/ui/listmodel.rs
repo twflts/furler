@@ -83,7 +83,8 @@ impl ListModel {
     /// 同じ `seq` の結果（インデックスの変更による再実行）は、現在の候補が残っていれば、その位置を保つ。
     /// 新しい `seq` の結果は、現在の位置を先頭にする。
     pub fn set_results(&mut self, rs: &ResultSet) -> bool {
-        if self.has_result && rs.seq < self.seq {
+        // 結果を捨てた（`clear`）後も、`seq` は保つため、古い結果は、いつでも捨てる（全体レビュー UIR-11）。
+        if rs.seq < self.seq {
             return false;
         }
         let keep = (self.has_result && rs.seq == self.seq)
@@ -149,6 +150,10 @@ impl ListModel {
 
     /// 表示中の行の位置（0 から）をクリックして、現在の候補にする。 候補の添字を返す。 候補のない行は `None`。
     pub fn click(&mut self, row: usize) -> Option<usize> {
+        // 表示している行の外（表示の行数以上）は、候補があっても選ばない。
+        if row >= self.rows {
+            return None;
+        }
         let index = self.top.checked_add(row).filter(|i| *i < self.ids.len())?;
         self.current = index;
         Some(index)
@@ -443,5 +448,22 @@ mod tests {
         assert_eq!(m.visible(), 9..10);
         m.set_rows(30);
         assert_eq!(m.visible(), 0..30);
+    }
+
+    /// 全体レビュー UIR-11: 結果を捨てた後も、古い `seq` の結果は採用しない。 表示している行の外は、クリックしても選ばない。
+    #[test]
+    fn ui_16_4_clear_keeps_the_stale_guard_and_click_stays_within_the_visible_rows() {
+        let rs = |seq, n: u32| self::rs(seq, n, u64::from(n));
+        let mut m = ListModel::new(3);
+        assert!(m.set_results(&rs(5, 10)));
+        m.clear();
+        assert!(!m.set_results(&rs(3, 10)), "クリアの後の古い結果");
+        assert!(m.ids().is_empty());
+        assert!(m.set_results(&rs(5, 10)), "同じ seq は採用する");
+        assert!(m.set_results(&rs(6, 10)));
+        // 表示の行数 3 の外は、候補（10 件）があっても、選ばない。
+        assert_eq!(m.click(2), Some(2));
+        assert_eq!(m.click(3), None);
+        assert_eq!(m.click(9), None);
     }
 }

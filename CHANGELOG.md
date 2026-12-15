@@ -49,6 +49,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Run mode (`F4`) checks whether the whole input exists only for absolute paths, so a file in Furler's own current folder no longer changes how the input is split. An input whose quoted first part is empty (`"" x`) is refused.
 - The retry with the `\\?\` prefix after a "not found" launch error now also happens when only the working folder is longer than 259 characters (before, only the file path length counted).
 - The warning `ui.backdrop_hidden` (a backdrop is set but every part is opaque) now ignores the status area when `[ui.status] visible = false`. The input box painting is no longer taken over for `backdrop = "layered"` in the core's edit plan (no visible change today).
+- Emoji joined by a zero-width joiner after a variation selector (`❤️‍🔥`, `🏳️‍🌈`) are no longer marked as a hidden character in file names.
+- `prefix`, `suffix` and `ellipsis` in the row and status formats now show bidirectional and other invisible characters visibly, like file names, and an empty `ellipsis` no longer leaves a lone `prefix` and `suffix` such as `()`.
+- Internal guards: a list that was cleared still drops results older than the last sequence number and ignores clicks below the visible rows, a draw size of 0 or less is not planned, an icon cache loaded with duplicate keys keeps one entry per key.
 
 
 ## [0.1.0] - 2026-12-11

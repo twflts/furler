@@ -8,7 +8,7 @@ use super::decor::{
     ensure_extension_distinct,
 };
 use super::listmodel::CountSummary;
-use super::safe_text::{Rendered, Seg, Style, TruncateFrom, min_ext_keep_cols, truncate};
+use super::safe_text::{self, Rendered, Seg, Style, TruncateFrom, min_ext_keep_cols, truncate};
 use super::settings::UiDiag;
 use super::status::{StatusInfo, StatusKind, status_value};
 pub use super::textstyle::ColorSpec;
@@ -535,14 +535,21 @@ fn parse_elem(sec: &Section<'_>, ctx: Context) -> Option<Elem> {
         }
         e.styles = parse_styles(sec, kind, &mut scratch)?;
     }
-    e.prefix = sec.get_opt_str("prefix", &mut scratch).unwrap_or_default();
-    e.suffix = sec.get_opt_str("suffix", &mut scratch).unwrap_or_default();
+    // 前置と後置と省略の記号は、ファイル名と同じく、書字方向の制御などを可視化する（全体レビュー UIR-06。 `ui/4.2`）。
+    e.prefix = sec
+        .get_opt_str("prefix", &mut scratch)
+        .map(|s| safe_text::render_dir(&s).text())
+        .unwrap_or_default();
+    e.suffix = sec
+        .get_opt_str("suffix", &mut scratch)
+        .map(|s| safe_text::render_dir(&s).text())
+        .unwrap_or_default();
     if sec.contains("max_width") {
         let v = sec.get_int("max_width", 1..=100_000, 0, &mut scratch);
         e.max_width = Some(usize::try_from(v).ok().filter(|v| *v >= 1)?);
     }
     if sec.contains("ellipsis") {
-        e.ellipsis = sec.get_opt_str("ellipsis", &mut scratch)?;
+        e.ellipsis = safe_text::render_dir(&sec.get_opt_str("ellipsis", &mut scratch)?).text();
     }
     if sec.contains("truncate") {
         e.truncate = parse_truncate(&sec.get_opt_str("truncate", &mut scratch)?)?;
@@ -1407,6 +1414,40 @@ mod tests {
         assert_eq!(
             unselected[0].width, p[0].width,
             "選択の有無で、位置が変わらない"
+        );
+    }
+
+    /// 全体レビュー UIR-06: 前置、後置、省略の記号の書字方向の制御は、可視化する。 空の省略記号で、内容が残らないとき、前置と後置も出さない。
+    #[test]
+    fn ui_4_2_affixes_are_made_visible_and_an_empty_ellipsis_leaves_no_affixes() {
+        let (f, _) = row(&one_line(
+            "{ type = \"dir\", prefix = \"\\u202E(\", suffix = \")\\u200F\", ellipsis = \"\\u202E\" }",
+        ));
+        let e = &f.lines[0].elements[0];
+        assert_eq!(e.prefix, "‹U+202E›(");
+        assert_eq!(e.suffix, ")‹U+200F›");
+        assert_eq!(e.ellipsis, "‹U+202E›");
+        // 省略の記号が空で、幅 1 に全角の文字列が収まらないとき、前置と後置だけが残らない。
+        let line = LineFormat {
+            elements: {
+                let mut d = Elem::new(ElemKind::Dir);
+                d.prefix = "(".into();
+                d.suffix = ")".into();
+                d.ellipsis = String::new();
+                d.max_width = Some(1);
+                vec![d]
+            },
+        };
+        assert_eq!(
+            pieces_text(&layout_line(
+                &line,
+                &data("a", "全角", false),
+                400,
+                16,
+                &Cols8,
+                &env()
+            )),
+            ""
         );
     }
 

@@ -300,6 +300,9 @@ impl IconStore {
         let room = self.entries.capacity().saturating_sub(self.entries.len());
         let mut budget = self.max_pixel_bytes.saturating_sub(self.pixel_bytes);
         let mut accepted = Vec::new();
+        // 入力の中の同じ保存の鍵（大文字と小文字だけが違うパスなど）は、新しい順の先頭だけを使う
+        // （重複を入れると、後の項目が孤立し、追い出しで、残った項目の鍵が消える。 全体レビュー UIR-09）。
+        let mut seen = std::collections::HashSet::new();
         for e in entries {
             if accepted.len() >= room {
                 break;
@@ -309,7 +312,7 @@ impl IconStore {
                 break;
             }
             let key = SavedKey::of(&e.location, e.source_size, e.target);
-            if self.by_saved.contains_key(&key) {
+            if self.by_saved.contains_key(&key) || !seen.insert(key) {
                 continue;
             }
             budget -= bytes;
@@ -628,6 +631,37 @@ mod tests {
         let c = crc32(&bytes[32..]);
         bytes[24..28].copy_from_slice(&c.to_le_bytes());
         fix_header_crc(bytes);
+    }
+
+    /// 全体レビュー UIR-09: 同じ保存の鍵の項目が、入力に重なっても、1 件だけを入れる。 追い出しで、残った項目の鍵が消えない。
+    #[test]
+    fn ui_12_6_load_skips_duplicate_saved_keys_inside_the_input() {
+        let now = Instant::now();
+        let entry = |path: &str, fill: u32| LoadedEntry {
+            location: loc(path, 0),
+            source_size: 4,
+            target: 2,
+            pixels: px(2, fill),
+        };
+        let mut s = store(8);
+        // 大文字と小文字だけが違うパスは、同じ鍵。 新しい順の先頭（fill 1）を使う。
+        s.load(
+            vec![
+                entry(r"C:\A.exe", 1),
+                entry(r"C:\a.EXE", 2),
+                entry(r"C:\b.exe", 3),
+            ],
+            now,
+        );
+        assert_eq!(s.len(), 2, "重複を除く");
+        // 上限 2 の表で、重複を含めて読み、続けて 1 件を入れて追い出しても、残る項目の鍵は消えない。
+        let mut s = store(2);
+        s.load(vec![entry(r"C:\A.exe", 1), entry(r"C:\a.exe", 2)], now);
+        assert_eq!(s.len(), 1);
+        assert!(
+            s.bind(key(9, 2), &loc(r"C:\a.exe", 0), 4, now),
+            "残った項目を、保存の鍵で引ける"
+        );
     }
 
     #[test]

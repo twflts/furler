@@ -66,6 +66,10 @@ pub fn plan_icon_draw(
     lists: &[ImageListSize],
     scaling: IconScaling,
 ) -> Option<IconPlan> {
+    // 大きさが 0 以下の指定は、描けない（アイコンを取得しない）。
+    if target <= 0 {
+        return None;
+    }
     let allow_jumbo = target > JUMBO_ONLY_ABOVE || lists.iter().all(|l| l.jumbo);
     let usable = || {
         lists
@@ -121,8 +125,7 @@ fn axis_weights(src: usize, dst: usize) -> Vec<Vec<(usize, u64)>> {
 /// である。 大きさが 0 の場合と、画素の数が大きさと一致しない場合は、空を返す（呼び出し側は、縮小なしの描き方にする）。
 #[must_use]
 pub fn downscale_area(src: &[u32], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u32> {
-    // 縮小後の大きさが 0 の場合は、重みの表が空になり、空を返す。
-    if sw == 0 || sh == 0 || src.len() != sw * sh {
+    if sw == 0 || sh == 0 || dw == 0 || dh == 0 || sw.checked_mul(sh) != Some(src.len()) {
         return Vec::new();
     }
     let wx = axis_weights(sw, dw);
@@ -402,5 +405,29 @@ mod tests {
         let mut with_alpha = vec![0x0011_2233, 0x0144_5566];
         apply_mask_alpha(&mut with_alpha, &[true, true]);
         assert_eq!(with_alpha, vec![0x0011_2233, 0x0144_5566]);
+    }
+
+    /// 全体レビュー UIR-13: 大きさが 0 以下の描画の指定と、出力の幅か高さが 0 の縮小は、何もしない。
+    #[test]
+    fn ui_12_13_non_positive_targets_and_empty_outputs_are_rejected() {
+        let lists = [ImageListSize {
+            size: 16,
+            jumbo: false,
+        }];
+        for target in [0, -1, i32::MIN] {
+            assert_eq!(
+                plan_icon_draw(target, &lists, IconScaling::Fast),
+                None,
+                "{target}"
+            );
+        }
+        assert!(plan_icon_draw(16, &lists, IconScaling::Fast).is_some());
+        let src = vec![0u32; 16];
+        assert!(downscale_area(&src, 4, 4, 0, 2).is_empty());
+        assert!(downscale_area(&src, 4, 4, 2, 0).is_empty());
+        assert!(downscale_area(&src, 4, 4, 2, 2).len() == 4);
+        // 画素の数が合わない、乗算があふれる大きさは、空。
+        assert!(downscale_area(&src, 4, 3, 2, 2).is_empty());
+        assert!(downscale_area(&src, usize::MAX, 2, 2, 2).is_empty());
     }
 }
