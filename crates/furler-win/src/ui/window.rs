@@ -1222,8 +1222,13 @@ pub fn run(startup: Startup) -> i32 {
             )),
         ));
     }
-    diags.extend(startup.diags.iter().cloned());
-    diags.extend(bag.take());
+    // 画面に出す診断: 資源の診断、起動の診断（ログに記録済み）、読み取りの診断の順。 ログに追記するのは、記録済みの起動の診断を
+    // 除いた、資源と読み取りの診断だけにする（添字で飛ばすと、位置がずれて、欠落と二重記録が起きる。 全体レビュー WIN-05）。
+    let read_diags = bag.take();
+    let mut shown = diags.clone();
+    shown.extend(startup.diags.iter().cloned());
+    shown.extend(read_diags.iter().cloned());
+    diags.extend(read_diags);
     let log_writer = Arc::clone(&log);
     install(app);
     // 位置の保存が有効なら、保存した位置を読み込む（要件 10.6）。 無効の間は、読まない。
@@ -1231,12 +1236,10 @@ pub fn run(startup: Startup) -> i32 {
     // プロセスの開始から、検索できる状態まで（`nfr/3.4`。 保存したスナップショットの復元の後）。
     trace::start_at_origin(Kind::StartToSearchable).end();
     // 画面には、識別子ごとの最初の 1 件だけを出す（ログには、全件を残す。 全体レビュー UIR-04）。
-    for d in first_per_id(diags.clone()) {
+    for d in first_per_id(shown) {
         with_app(|a| a.notice.push(d));
     }
-    // 起動時の診断のうち、読み取りの診断は、ログに未記録のため追記する（起動の診断は、記録済み）。
-    let new_diags: Vec<Diag> = diags.iter().skip(startup.diags.len()).cloned().collect();
-    log_writer.append_all(std::time::SystemTime::now(), &new_diags);
+    log_writer.append_all(std::time::SystemTime::now(), &diags);
     refresh_look();
     // SAFETY: 保守のタイマー（60 秒ごと）。 スナップショットの保存期限と、背景の診断の取り込みに使う。
     unsafe { SetTimer(hwnd, TIMER_MAINT, MAINT_INTERVAL_MS, None) };

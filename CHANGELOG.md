@@ -71,6 +71,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Stopping Furler or reloading the settings while an index is first being built no longer saves the unfinished index as a snapshot, and building an index stops listing folders once the item limit is reached.
 - The total item limit (1,000,000) can no longer be exceeded when an index is rebuilt, restored, or carried over while another index is being updated: the limit is checked and the count is updated in one atomic step.
 - With `follow_links = true`, a link that points to a folder above it (for example `sub\loop` pointing to `sub`) is detected as a cycle even when it is inside an ordinary subfolder. Before, the whole folder was indexed one extra time under the link.
+- At startup, warnings about missing fonts and other resources are written to `furler.log` even when the settings file also had warnings, and the settings warnings are no longer written twice.
 
 
 ## [0.1.0] - 2026-12-11
