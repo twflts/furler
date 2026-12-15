@@ -54,6 +54,8 @@ pub struct HistoryStore {
     enabled: AtomicBool,
     generation: AtomicU64,
     save_requested: AtomicBool,
+    /// 履歴ファイルの読み込みを済ませたか（無効の間は、起動時に読まない。 有効にしたとき、1 回だけ読む）。
+    loaded: AtomicBool,
     /// 真の間は、履歴ファイルを上書きしない（読めなかった既存のファイルを、残すため。 `clear` で解く）。
     save_held: AtomicBool,
     clock: Box<dyn Clock>,
@@ -79,6 +81,7 @@ impl HistoryStore {
             generation: AtomicU64::new(1),
             save_requested: AtomicBool::new(false),
             save_held: AtomicBool::new(false),
+            loaded: AtomicBool::new(false),
             clock,
         }
     }
@@ -123,7 +126,14 @@ impl HistoryStore {
             evict_oldest(&mut t);
         }
         drop(t);
+        self.loaded.store(true, Ordering::Release);
         self.generation.fetch_add(1, Ordering::Release);
+    }
+
+    /// 履歴ファイルを読み込み済みか（`load` を呼んだか）。
+    #[must_use]
+    pub fn is_loaded(&self) -> bool {
+        self.loaded.load(Ordering::Acquire)
     }
 
     /// 全件を削除し、保存を要求する。 有効と無効のどちらでも実行する。 保存の保留（`hold_saves`）も解く。

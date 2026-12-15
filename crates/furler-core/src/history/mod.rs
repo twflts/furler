@@ -20,6 +20,14 @@ pub fn restore_into(store: &HistoryStore, storage: &Storage, bag: &mut DiagBag) 
     }
 }
 
+/// 有効で、まだ読み込んでいないときだけ、履歴ファイルを読む（起動時と、設定の再読み込みで無効から有効になったとき。
+/// 無効の間は、読まない。 設計 `history-ranking` の `loaded`。 全体レビュー SRCH-10）。
+pub fn restore_if_needed(store: &HistoryStore, storage: &Storage, bag: &mut DiagBag) {
+    if store.is_enabled() && !store.is_loaded() {
+        restore_into(store, storage, bag);
+    }
+}
+
 /// 保存の要求があれば保存する。 保存したとき真。 保存に失敗したときは、次の機会に再度保存するため要求を立て直す。
 /// 保存先が書き込み不可（`ReadOnly`）のときと、保存を保留している間（`HistoryStore::hold_saves`）は、符号化も書き込みも
 /// せず、要求を消費して偽を返す（立て直すと、毎回、空振りの保存が続く。 全体レビュー SRCH-07、SRCH-08）。
@@ -141,6 +149,33 @@ mod tests {
         assert!(!a.saves_held());
         assert!(save_if_requested(&a, &mut st, &mut bag));
         assert_ne!(std::fs::read(&file).unwrap(), original);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// 無効の間は、履歴ファイルを読まず（破損していても、警告しない）、有効になったとき、1 回だけ読む（SRCH-10）。
+    #[test]
+    fn history_ranking_1_3_a_disabled_history_is_not_read_until_it_is_enabled() {
+        let (st, root) = storage("lazy");
+        std::fs::write(root.join("l").join(codec::HISTORY_FILE), b"garbage").unwrap();
+        let mut bag = DiagBag::new();
+        let h = HistoryStore::new(false, Box::new(SystemClock));
+        restore_if_needed(&h, &st, &mut bag);
+        assert!(!h.is_loaded() && bag.all().is_empty());
+        h.set_enabled(true);
+        restore_if_needed(&h, &st, &mut bag);
+        assert!(h.is_loaded());
+        assert_eq!(
+            bag.all().iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["history.corrupt"]
+        );
+        // 読み込み済みなら、再び読まない。
+        restore_if_needed(&h, &st, &mut bag);
+        assert_eq!(bag.all().len(), 1);
+        // 有効で始めたときは、読む。
+        let mut bag = DiagBag::new();
+        let on = HistoryStore::new(true, Box::new(SystemClock));
+        restore_if_needed(&on, &st, &mut bag);
+        assert!(on.is_loaded());
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -1094,7 +1094,7 @@ pub fn run(startup: Startup) -> i32 {
     ));
     {
         let st = super::services::lock_storage(&storage);
-        history::restore_into(&history, &st, &mut bag);
+        history::restore_if_needed(&history, &st, &mut bag);
     }
     // SAFETY: 引数は文字列と、ウィンドウ。
     let (dpi, msg_taskbar, msg_show) = unsafe {

@@ -814,6 +814,11 @@ pub fn reload() {
                 return;
             };
             history.set_enabled(new.history.enabled);
+            // 無効で始めて、有効にしたとき、履歴ファイルを読む（読み込み済みなら、何もしない。 全体レビュー SRCH-10）。
+            {
+                let st = lock_storage(&old.storage);
+                furler_core::history::restore_if_needed(&history, &st, &mut bag);
+            }
             let services = old.restart(&new, &plan.keep, hwnd, &mut bag);
             let (hotkey_results, hook_result, restore) = with_app(|a| {
                 // 通常のモード以外（実行、引数入力）だった場合、入力欄は検索語でない。 モードを初期にするため、
