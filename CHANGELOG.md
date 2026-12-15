@@ -80,6 +80,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `[hotkey]` can use `hook_keys` alone: `keys = []` with at least one valid `hook_keys` key is accepted without a warning and no longer brings back the default `Ctrl+Win+I`. Writing `hotkey = "..."` (not a table) now reports one warning instead of four.
 - External Launcher (`Ctrl+Tab`) and the argument input mode: returning with `Esc` shows the list of the search text you left, going to the argument input mode keeps the target and the search text of the External Launcher, a settings reload (`F5`) in the External Launcher keeps the search text, and `Tab` on another row in the argument input mode switches the target even when a row is still checked.
 - While the confirmation dialog for clearing the history is open, pressing the Furler hotkey no longer hides the window behind the dialog or resets the dialog state. When Windows cannot return the monitor or window rectangle (right after a display change or a remote desktop disconnect), Furler no longer shrinks the window to 1 pixel or saves its position as (0, 0).
+- Quitting Furler while the icon cache (`icons.bin`) is being saved in the background now waits for the save to finish, and a leftover `icons.bin.tmp` from an interrupted save is removed at the next start.
 
 
 ## [0.1.0] - 2026-12-11

@@ -43,22 +43,39 @@ pub struct IconDisk {
     /// 書き込みに失敗した後は、保存をやめる（`ui/12.8` の設計の「異常系」）。
     stopped: bool,
     hwnd: isize,
+    /// 直近の、背景の書き込みのスレッド（終了のとき、書き終わるまで待つ。 全体レビュー WIN-12）。
+    writer: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl IconDisk {
     /// 保存先 `dir` を扱う。 フォルダーは、最初の保存のときに作る。
     #[must_use]
     pub fn new(dir: PathBuf, hwnd: HWND) -> Self {
-        let storage = Storage::new(StorageLayout {
+        let mut storage = Storage::new(StorageLayout {
             config_dir: dir.clone(),
             local_dir: dir.clone(),
         });
+        // 書き込みの途中で終了して残った、一時ファイル（`icons.bin.tmp`）を消す（全体レビュー WIN-12）。
+        storage.cleanup_stale_tmp();
         Self {
             dir,
             storage: Arc::new(Mutex::new(storage)),
             results: Arc::new(Mutex::new(Results::default())),
             stopped: false,
             hwnd: hwnd as isize,
+            writer: Mutex::new(None),
+        }
+    }
+
+    /// 背景の書き込みが続いていれば、終わるまで待つ（終了のとき。 途中で終了すると、一時ファイルが残る）。
+    pub fn wait_for_writer(&self) {
+        let handle = self
+            .writer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(h) = handle {
+            let _ = h.join();
         }
     }
 
@@ -149,12 +166,24 @@ impl IconDisk {
             }
         };
         if background {
-            let _ = std::thread::Builder::new()
+            // 前の書き込みが続いていれば、終わるまで待ってから、次を始める（同じ一時ファイルを、同時に書かない）。
+            self.wait_for_writer();
+            if let Ok(h) = std::thread::Builder::new()
                 .name("furler-icon-save".to_string())
-                .spawn(write);
+                .spawn(write)
+            {
+                *self.writer.lock().unwrap_or_else(PoisonError::into_inner) = Some(h);
+            }
         } else {
+            self.wait_for_writer();
             write();
         }
+    }
+}
+
+impl Drop for IconDisk {
+    fn drop(&mut self) {
+        self.wait_for_writer();
     }
 }
 
