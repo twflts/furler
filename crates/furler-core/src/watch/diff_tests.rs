@@ -580,6 +580,43 @@ fn watcher_scanner_3_2_a_non_recursive_definition_lists_only_its_root() {
     assert_eq!(paths(&set), BTreeSet::from(["C:\\r\\a.txt".to_string()]));
 }
 
+/// 祖先を指すリンクは、通常のサブディレクトリの下にあっても、循環として辿らない（全体レビュー WATCH-10）。
+#[test]
+fn watcher_scanner_4_3_a_link_to_an_ancestor_in_a_plain_subdirectory_is_a_cycle() {
+    let mut t = tree(&["C:\\r\\sub\\f.txt", "C:\\r\\sub\\loop\\f.txt"]);
+    t.set_attrs(
+        "C:\\r\\sub\\loop",
+        Attrs {
+            reparse: true,
+            ..Attrs::default()
+        },
+    );
+    let o = Options {
+        follow_links: true,
+        ..Options::default()
+    };
+    let set = set_with(vec![def(&[], &[], o)], false);
+    let mut bag = DiagBag::new();
+    set.populate(0, &mut MemTree::new(), &mut bag);
+    set.begin_diff_scan(0);
+    let mut events: Vec<ChangeEvent> = Vec::new();
+    // `loop` は、`sub` と同じ実体である。
+    let mut lister = crate::index::memtree::IdentityTree::new(
+        t.clone(),
+        vec![("C:\\r", 1), ("C:\\r\\sub", 2), ("C:\\r\\sub\\loop", 2)],
+    );
+    let stats = diff_walk(
+        &mut lister,
+        &set,
+        0,
+        &mut t.clone(),
+        &mut events,
+        &AtomicBool::new(false),
+    );
+    assert_eq!(stats.cycles, 1);
+    assert_eq!(events.len(), 1, "{events:?}");
+}
+
 /// 循環の確認は、リンクだけに行う。 通常のフォルダーは、実体の識別子が既出でも辿る（リンクの先として先に訪れた実体など）。
 #[test]
 fn watcher_scanner_4_3_only_links_are_checked_for_cycles() {

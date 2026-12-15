@@ -281,3 +281,47 @@ mod tests {
         );
     }
 }
+
+/// ディレクトリの実体の識別子を、パスごとに指定できる `Lister`（リンクの循環の試験用）。 同じ番号のパスは、同じ実体である。
+/// 番号の指定がないパスは、どの実体とも一致しない。 `first_visit` は、番号が既出なら偽。
+#[derive(Clone, Debug)]
+pub struct IdentityTree {
+    /// 木。
+    pub tree: MemTree,
+    /// パス → 実体の番号。
+    pub ids: Vec<(&'static str, u32)>,
+    seen: Vec<u32>,
+}
+
+impl IdentityTree {
+    /// 木と、パスごとの実体の番号から作る。
+    #[must_use]
+    pub fn new(tree: MemTree, ids: Vec<(&'static str, u32)>) -> Self {
+        Self {
+            tree,
+            ids,
+            seen: Vec::new(),
+        }
+    }
+}
+
+impl Lister for IdentityTree {
+    fn list(&mut self, dir: &str, out: &mut Vec<RawEntry>) -> Result<(), ListError> {
+        self.tree.list(dir, out)
+    }
+
+    fn begin_walk(&mut self) {
+        self.seen.clear();
+    }
+
+    fn first_visit(&mut self, dir: &str) -> bool {
+        let Some(&(_, id)) = self.ids.iter().find(|(p, _)| p.eq_ignore_ascii_case(dir)) else {
+            return true;
+        };
+        if self.seen.contains(&id) {
+            return false;
+        }
+        self.seen.push(id);
+        true
+    }
+}

@@ -9,6 +9,7 @@ use super::event::{Attrs, EntryKind, ListError, Lister, RawEntry};
 use super::flags::ItemFlags;
 use crate::common::limits::EXPANDED_PATH_MAX_UNITS;
 use crate::rules::definition::Definition;
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -72,6 +73,27 @@ fn join(dir: &str, name: &str) -> String {
     }
 }
 
+/// `start` から `path` の親までの、ディレクトリの実体を、`lister` に記録する（記録済みは、飛ばす）。
+/// 戻り値は使わない（祖先は、訪れたことにするだけ。 循環の判定は、リンクのパスだけで行う）。
+pub(crate) fn record_ancestors(
+    lister: &mut dyn Lister,
+    start: &str,
+    path: &str,
+    recorded: &mut HashSet<String>,
+) {
+    let mut cur = path;
+    while let Some((parent, _)) = cur.rsplit_once('\\') {
+        if !is_same_or_ancestor(start, parent) {
+            break;
+        }
+        if !recorded.insert(parent.to_ascii_lowercase()) {
+            break;
+        }
+        let _ = lister.first_visit(parent);
+        cur = parent;
+    }
+}
+
 /// 1 つの定義について、`scope` と重なる部分を辿る。 ディレクトリごとに、登録の対象を `sink` に渡す。
 /// `sink` が `Break` を返したら、走査を終える（件数の上限に達したとき、以降の列挙を行わない。 全体レビュー IDX-09）。
 /// 飛ばしたディレクトリの数を返す。
@@ -114,6 +136,8 @@ pub fn walk_definition(
     }
     let mut failed = 0u32;
     let mut stack = vec![start.to_string()];
+    // 開始位置は、上で記録する（`first_visit(start)`）。 祖先の記録の対象にしない。
+    let mut recorded: HashSet<String> = HashSet::from([start.to_ascii_lowercase()]);
     let mut raw: Vec<RawEntry> = Vec::new();
     while let Some(dir) = stack.pop() {
         if lister.should_stop() {
@@ -137,8 +161,13 @@ pub fn walk_definition(
             }
             let judged = def.judge(&path, e.kind, e.attrs);
             if e.kind == EntryKind::Dir && recurse && judged.descends() {
-                // リンクを辿る定義: 同じ実体を再び訪れる循環は、辿らない。
-                if !(e.attrs.reparse && follow && !lister.first_visit(&path)) {
+                // リンクを辿る定義: 同じ実体を再び訪れる循環は、辿らない。 リンクへ着いたときだけ、ここまでの祖先の実体を
+                // 記録する（通常のディレクトリごとには調べない。 祖先を指すリンクを、循環と判定するため。 全体レビュー WATCH-10）。
+                let is_cycle = e.attrs.reparse && follow && {
+                    record_ancestors(lister, start, &path, &mut recorded);
+                    !lister.first_visit(&path)
+                };
+                if !is_cycle {
                     stack.push(path.clone());
                 }
             }
@@ -208,7 +237,7 @@ pub fn build_index(listing: &ScopeListing, path_target: bool, cap: Arc<CapCounte
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::memtree::MemTree;
+    use crate::index::memtree::{IdentityTree, MemTree};
     use crate::rules::definition::{MatchTarget, Options};
     use crate::rules::pattern::{Pattern, PatternKind, PatternLimits};
 
@@ -601,5 +630,32 @@ mod tests {
             assert_eq!(paths(&data), vec!["C:\\r\\plain\\p.txt"], "{follow}");
             assert_eq!(lister.asked, asked, "{follow}");
         }
+    }
+
+    #[test]
+    fn path_rules_4_5_a_link_to_an_ancestor_in_a_plain_subdirectory_is_a_cycle() {
+        let mut t = MemTree::new();
+        t.file("C:\\r\\sub\\f.txt");
+        // `loop` は、`sub` を指す。 一覧は、`sub` と同じ内容（実体が同じ）。
+        t.file("C:\\r\\sub\\loop\\f.txt");
+        t.set_attrs(
+            "C:\\r\\sub\\loop",
+            Attrs {
+                reparse: true,
+                ..Attrs::default()
+            },
+        );
+        // `loop` は、`sub` と同じ実体である。
+        let mut lister = IdentityTree::new(
+            t,
+            vec![("C:\\r", 1), ("C:\\r\\sub", 2), ("C:\\r\\sub\\loop", 2)],
+        );
+        let o = Options {
+            follow_links: true,
+            ..Options::default()
+        };
+        let listing = enumerate_scope(&mut lister, &[def("C:\\r", &[], &[], o)], "C:\\r");
+        let data = build_index(&listing, false, Arc::new(CapCounter::standard()));
+        assert_eq!(paths(&data), vec!["C:\\r\\sub\\f.txt"]);
     }
 }

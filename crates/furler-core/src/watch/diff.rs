@@ -4,6 +4,7 @@
 //! 出したイベントを、索引に適用すると、索引は、新しく作った場合と同じ内容になる。
 
 use crate::common::limits::EXPANDED_PATH_MAX_UNITS;
+use crate::index::build::record_ancestors;
 use crate::index::event::{ChangeEvent, EntryKind, EventPath, ListError, Lister, Probe, RawEntry};
 use crate::index::flags::ItemFlags;
 use crate::index::set::IndexSet;
@@ -81,6 +82,8 @@ pub fn diff_walk(
         if follow {
             lister.first_visit(def.root());
         }
+        // 開始位置（根）は、上で記録した。 リンクへ着いたときに、そこまでの祖先を記録する（全体レビュー WATCH-10）。
+        let mut recorded: HashSet<String> = HashSet::from([def.root().to_ascii_lowercase()]);
         while let Some(dir) = stack.pop() {
             sink.ready(&mut *probe);
             if cancel.load(Ordering::Relaxed) {
@@ -198,6 +201,7 @@ pub fn diff_walk(
                             continue;
                         }
                         if e.attrs.reparse && follow {
+                            record_ancestors(lister, def.root(), &path, &mut recorded);
                             let fresh = lister.first_visit(&path);
                             if !fresh {
                                 stats.cycles += 1;
