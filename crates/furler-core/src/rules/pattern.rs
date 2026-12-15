@@ -53,10 +53,14 @@ impl PatternLimits {
     }
 }
 
+/// 検索のパターンの文字数の上限（`PatternLimits::default().max_chars`）。 設定 `max_query_chars` の上限も、これに揃える
+/// （これを超える語は、パターンとして受け付けないため。 全体レビュー SRCH-03）。
+pub const SEARCH_PATTERN_MAX_CHARS: usize = 1_024;
+
 impl Default for PatternLimits {
     fn default() -> Self {
         Self {
-            max_chars: 1_024,
+            max_chars: SEARCH_PATTERN_MAX_CHARS,
             regex_size: 256 * 1024,
             regex_nest: 50,
         }

@@ -1097,7 +1097,11 @@ mod tests {
         let before = d.version().dir_gen;
         d.set_item_flags(a, folder);
         assert_eq!(d.item_flags(a), folder);
-        assert_eq!(d.version().dir_gen, before + 1, "印が変わったら、版を進める");
+        assert_eq!(
+            d.version().dir_gen,
+            before + 1,
+            "印が変わったら、版を進める"
+        );
         d.set_item_flags(a, folder);
         assert_eq!(d.version().dir_gen, before + 1, "同じ印では、進めない");
         d.set_item_flags(99, sys);

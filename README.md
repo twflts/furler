@@ -354,7 +354,7 @@ Furler splits the search text into words at half-width spaces and finds the item
 | Key                   | Description                                                           | Default                              | Notes                                     |
 |-----------------------|-----------------------------------------------------------------------|--------------------------------------|-------------------------------------------|
 | `modes`               | Array of search methods. The first is the default                     | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
-| `max_query_chars`     | Maximum number of characters in the search text                       | `1024`                               | 1 to 1000000                              |
+| `max_query_chars`     | Maximum number of characters in the search text                       | `1024`                               | 1 to 1024                                 |
 | `regex_and`           | In regular expressions, treats a half-width space as an AND separator | `false`                              | Write a space inside a term as `\x20`     |
 | `regex_and_max_terms` | Maximum number of terms for `regex_and`                               | `8`                                  | 1 to 1000                                 |
 | `regex_and_bracket`   | With `regex_and`, does not treat a space inside `[ ]` as a separator  | `false`                              | none                                      |

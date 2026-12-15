@@ -6,7 +6,7 @@
 
 use super::mode::Mode;
 use super::query::{Query, QueryError};
-use crate::rules::pattern::{Pattern, PatternKind, PatternLimits};
+use crate::rules::pattern::{Pattern, PatternError, PatternKind, PatternLimits};
 use memchr::memmem::Finder;
 use std::ops::Range;
 
@@ -64,7 +64,10 @@ impl Matcher {
                     .terms
                     .iter()
                     .map(|t| {
-                        Pattern::compile(kind, t, &limits).map_err(|_| QueryError::InvalidPattern)
+                        Pattern::compile(kind, t, &limits).map_err(|e| match e {
+                            PatternError::TooLong => QueryError::TooLong,
+                            _ => QueryError::InvalidPattern,
+                        })
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(Self {
@@ -187,6 +190,23 @@ mod tests {
 
     fn m(raw: &str, mode: Mode) -> Matcher {
         build(raw, mode, &SearchConfig::default()).unwrap()
+    }
+
+    /// パターンの文字数の超過は、構文の誤りでなく、長すぎる語として報告する（全体レビュー SRCH-03）。
+    #[test]
+    fn search_1_7_a_term_over_the_pattern_limit_is_too_long_not_invalid() {
+        let cfg = SearchConfig {
+            max_query_chars: 5_000,
+            ..SearchConfig::default()
+        };
+        let long = "a".repeat(1_100);
+        for mode in [Mode::Wildcard, Mode::Regex] {
+            assert!(matches!(build(&long, mode, &cfg), Err(QueryError::TooLong)));
+        }
+        assert!(matches!(
+            build("(", Mode::Regex, &cfg),
+            Err(QueryError::InvalidPattern)
+        ));
     }
 
     #[test]

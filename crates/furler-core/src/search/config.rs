@@ -3,6 +3,7 @@
 use super::mode::Mode;
 use crate::common::config_read::ConfigDoc;
 use crate::common::diag::{CommonDiag, Detail, Diag, DiagBag, DiagKind, SafeText, Severity};
+use crate::rules::pattern::SEARCH_PATTERN_MAX_CHARS;
 
 /// `search` の診断。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +117,7 @@ pub fn read_search(doc: &ConfigDoc, bag: &mut DiagBag) -> SearchConfig {
     };
     let max_query_chars = sec.get_int(
         "max_query_chars",
-        1..=1_000_000,
+        1..=i64::try_from(SEARCH_PATTERN_MAX_CHARS).unwrap_or(1_024),
         d.max_query_chars as i64,
         bag,
     );
@@ -193,6 +194,17 @@ mod tests {
         assert!(bag.all().is_empty());
         assert!(!c.regex_and && !c.regex_and_bracket);
         assert_eq!((c.max_query_chars, c.regex_and_max_terms), (1024, 8));
+    }
+
+    /// `max_query_chars` の上限は、パターンの上限（1,024）である。 超える値は、既定にして警告する（全体レビュー SRCH-03）。
+    #[test]
+    fn search_1_7_max_query_chars_is_limited_to_the_pattern_limit() {
+        let (c, bag) = read("[search]\nmax_query_chars = 1024\n");
+        assert_eq!(c.max_query_chars, 1024);
+        assert!(bag.all().is_empty());
+        let (c, bag) = read("[search]\nmax_query_chars = 1025\n");
+        assert_eq!(c.max_query_chars, 1024);
+        assert_eq!(ids(&bag), vec!["config.invalid_value"]);
     }
 
     #[test]

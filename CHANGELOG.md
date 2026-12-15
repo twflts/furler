@@ -61,6 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Cancelling an IME conversion no longer moves the selection back to the first row, and confirming a conversion with `ime_live = true` no longer searches a second time: the search is refreshed at the end of a conversion only when the text changed.
 - The history file is no longer lost in edge cases. A history file that is temporarily unreadable (for example, locked by another program at startup) is reported as `history.unreadable` and is not overwritten until you clear the history. An empty path, a path with a NUL character, or an entry with a count of 0 is never written (one such entry made the whole file unreadable at the next start). With a full history and a clock set back, a new entry no longer evicts itself, and a read-only data folder no longer repeats an empty save.
 - Narrowing a kind-filtered search (for example, folders only) no longer misses an item whose type changed in place (a file replaced by a folder of the same name), because the index version now advances when the type or attributes of an item change.
+- `max_query_chars` accepts 1 to 1024 (it accepted up to 1000000, but a term over 1024 characters was rejected as an invalid pattern). A term over the limit now reports that the search text is too long. With `regex_and_bracket = true`, a nested character class and a POSIX class such as `[[:digit:] a]` stay one term, and a repeated term is searched once.
 
 
 ## [0.1.0] - 2026-12-11
