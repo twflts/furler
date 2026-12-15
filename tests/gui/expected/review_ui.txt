@@ -1,0 +1,5 @@
+# verify_review_ui.ps1 が残す項目の ID
+RV-WIN01-alive
+RV-WIN01-input
+RV-WIN02-cpu
+RV-WIN04-open

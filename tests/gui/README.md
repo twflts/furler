@@ -126,6 +126,12 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - IC-F2-log: 閉じて、もう一度表示しても、`ui.height_raised` が増えない。 判定: `checks.csv`
 - 手作業: IC-B1-clarity、C1-quality、D1-cover、E1-center、F1-clip、G1-icon、E2-ime
 
+全体レビューの修正（`verify_review_ui.ps1`。 WIN-01、WIN-02。 手順書は `docs/verification/review_20261212_runbook.md`）:
+
+- RV-WIN01-alive、RV-WIN01-input: Mica とカーソル色の設定（`config_review_a.toml`）で、表示、入力、F5 の再読み込みを繰り返しても、プロセスが終了せず、入力した文字が残る。 判定: `checks.csv`
+- RV-WIN02-cpu: 実体のない候補を表示したまま 5 秒待つ間の CPU 時間が 1.5 秒未満。 判定: `checks.csv`
+- 手作業: RV-WIN04-open
+
 設定の再読み込み（`verify_ui_reload.ps1`。 BUG-07、OPT-01）:
 
 - RL-R2-icons、R3-icons、R4-icons: アイコンの有無の切り替え。 b にすると、R1 と違う。 a にすると、R1 と同じ。 b に戻すと、R2 と同じ。 判定: `diff_list`、`same_list`

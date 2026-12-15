@@ -745,6 +745,7 @@ class FolderTests(unittest.TestCase):
             "ui_icon_cache": "verify_ui_icon_cache.ps1",
             "dll_search": "verify_dll_search.ps1",
             "tools": "verify_tools.ps1",
+            "review_ui": "verify_review_ui.ps1",
         }
         listed = {p.stem for p in (ROOT / "tests/gui/expected").glob("*.txt")}
         self.assertEqual(listed, set(scripts))
@@ -765,7 +766,8 @@ class FolderTests(unittest.TestCase):
                       "actions": "AX-", "actions_manual": "AM-", "keys": "KY-",
                       "window": "WN-", "ui_icon_cache": "IS-",
                       "dll_search": "DL-", "ui_wincolor": "WC-",
-                      "ui_transparency": "TR-", "tools": "TL-"}[area]
+                      "ui_transparency": "TR-", "tools": "TL-",
+                      "review_ui": "RV-"}[area]
             written = set(re.findall(rf"'({prefix}[A-Za-z0-9-]+)'", script))
             self.assertLessEqual(written - set(ids), set(), area)
 
