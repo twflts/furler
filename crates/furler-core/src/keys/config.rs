@@ -131,9 +131,43 @@ fn valid_hotkey(c: &KeyChord) -> bool {
     c.mods.contains(Mods::CTRL) || c.mods.contains(Mods::ALT) || c.mods.contains(Mods::WIN)
 }
 
+/// `[hotkey]` の設定の全体。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HotkeySettings {
+    /// `keys`（`RegisterHotKey` で登録するキー）。
+    pub hotkeys: Vec<KeyChord>,
+    /// `hook_keys`（フックで受け取るキー）。
+    pub hook_hotkeys: Vec<KeyChord>,
+    /// `win_tap_guard`。
+    pub win_tap_mode: WinTapMode,
+    /// `win_tap_window_ms`。
+    pub win_tap_window_ms: u32,
+}
+
+/// `[hotkey]` の設定を、1 回の表の取得で読む（表でない型の誤りの警告が、関数ごとに重複しない。 全体レビュー CFG-06）。
+/// 有効な `hook_keys` が 1 件以上あるときは、`keys = []` を、警告なしで受け付ける（既定の `W-C-i` を使わず、フックだけで
+/// 呼び出す設定にできる。 全体レビュー KEY-09）。
+pub fn read_hotkey_settings(doc: &ConfigDoc, bag: &mut DiagBag) -> HotkeySettings {
+    let sec = doc.section("hotkey", bag);
+    let hook_hotkeys = parse_hook_keys(&sec, bag);
+    let mut hotkeys = read_hotkeys_in(&sec, !hook_hotkeys.is_empty(), bag);
+    remove_hook_duplicates(&mut hotkeys, &hook_hotkeys, bag);
+    HotkeySettings {
+        hotkeys,
+        hook_hotkeys,
+        win_tap_mode: read_win_tap_mode_in(&sec, bag),
+        win_tap_window_ms: read_win_tap_window_ms_in(&sec, bag),
+    }
+}
+
 /// `[hotkey] keys` を読む。 書式が不正、修飾キーなし、空の配列のときは、全体を既定にして警告する。
 pub fn read_hotkeys(doc: &ConfigDoc, bag: &mut DiagBag) -> Vec<KeyChord> {
     let sec = doc.section("hotkey", bag);
+    read_hotkeys_in(&sec, false, bag)
+}
+
+/// `allow_empty` が真のとき、空の配列を、警告せずに受け付ける（`hook_keys` がある。 `keys` は、空になる）。
+fn read_hotkeys_in(sec: &Section<'_>, allow_empty: bool, bag: &mut DiagBag) -> Vec<KeyChord> {
     let Some(list) = sec.get_str_array("keys", bag) else {
         return default_hotkeys();
     };
@@ -155,6 +189,9 @@ pub fn read_hotkeys(doc: &ConfigDoc, bag: &mut DiagBag) -> Vec<KeyChord> {
         }
     }
     if out.is_empty() {
+        if allow_empty {
+            return out;
+        }
         bag.push(Diag::new(
             KeysDiag::HotkeyInvalid,
             key_detail("hotkey.keys"),
@@ -173,6 +210,12 @@ pub fn read_hook_hotkeys(
     bag: &mut DiagBag,
 ) -> Vec<KeyChord> {
     let sec = doc.section("hotkey", bag);
+    let out = parse_hook_keys(&sec, bag);
+    remove_hook_duplicates(keys, &out, bag);
+    out
+}
+
+fn parse_hook_keys(sec: &Section<'_>, bag: &mut DiagBag) -> Vec<KeyChord> {
     let Some(list) = sec.get_str_array("hook_keys", bag) else {
         return Vec::new();
     };
@@ -193,7 +236,11 @@ pub fn read_hook_hotkeys(
             }
         }
     }
-    for c in &out {
+    out
+}
+
+fn remove_hook_duplicates(keys: &mut Vec<KeyChord>, hook: &[KeyChord], bag: &mut DiagBag) {
+    for c in hook {
         if keys.contains(c) {
             keys.retain(|k| k != c);
             bag.push(Diag::new(
@@ -202,13 +249,16 @@ pub fn read_hook_hotkeys(
             ));
         }
     }
-    out
 }
 
 /// `[hotkey] win_tap_guard`（Win の単独押しの再送への対処）を読む（`keybindings-modes/6.13`）。
 /// 既定は `off`。 未知の値は、`off` にして警告する。
 pub fn read_win_tap_mode(doc: &ConfigDoc, bag: &mut DiagBag) -> WinTapMode {
     let sec = doc.section("hotkey", bag);
+    read_win_tap_mode_in(&sec, bag)
+}
+
+fn read_win_tap_mode_in(sec: &Section<'_>, bag: &mut DiagBag) -> WinTapMode {
     let text = sec.get_str("win_tap_guard", "off", bag);
     WinTapMode::parse(&text).unwrap_or_else(|| {
         bag.push(Diag::new(
@@ -223,6 +273,10 @@ pub fn read_win_tap_mode(doc: &ConfigDoc, bag: &mut DiagBag) -> WinTapMode {
 /// 範囲外、小数、型の誤りは、既定にして警告する（共通の警告）。
 pub fn read_win_tap_window_ms(doc: &ConfigDoc, bag: &mut DiagBag) -> u32 {
     let sec = doc.section("hotkey", bag);
+    read_win_tap_window_ms_in(&sec, bag)
+}
+
+fn read_win_tap_window_ms_in(sec: &Section<'_>, bag: &mut DiagBag) -> u32 {
     let value = sec.get_int(
         "win_tap_window_ms",
         WIN_TAP_WINDOW_RANGE_MS,
@@ -811,5 +865,48 @@ mod tests {
         messages.sort_unstable();
         messages.dedup();
         assert_eq!(messages.len(), all.len());
+    }
+
+    /// `hook_keys` だけで呼び出す構成（`keys = []`）を、警告なしで受け付ける（全体レビュー KEY-09）。
+    #[test]
+    fn keybindings_modes_6_1_hook_keys_alone_is_accepted_with_empty_keys() {
+        let (doc, mut bag) = load("[hotkey]\nkeys = []\nhook_keys = [\"W-a\"]\n");
+        let h = read_hotkey_settings(&doc, &mut bag);
+        assert!(h.hotkeys.is_empty());
+        assert_eq!(h.hook_hotkeys, vec![c("W-a")]);
+        assert!(ids(&bag).is_empty(), "{:?}", ids(&bag));
+        // `hook_keys` が無効なら、`keys = []` は、これまでどおり、警告して既定にする。
+        let (doc, mut bag) = load("[hotkey]\nkeys = []\nhook_keys = [\"a\"]\n");
+        let h = read_hotkey_settings(&doc, &mut bag);
+        assert_eq!(h.hotkeys, default_hotkeys());
+        assert!(h.hook_hotkeys.is_empty());
+        assert_eq!(ids(&bag).len(), 2, "{:?}", ids(&bag));
+        // `hook_keys` がなければ、`keys = []` は、警告して既定。
+        let (doc, mut bag) = load("[hotkey]\nkeys = []\n");
+        assert_eq!(
+            read_hotkey_settings(&doc, &mut bag).hotkeys,
+            default_hotkeys()
+        );
+        assert_eq!(ids(&bag).len(), 1);
+    }
+
+    /// `[hotkey]` が表でないとき、同じ警告を 1 件だけ出す（4 つの読み取りで重複しない。 全体レビュー CFG-06）。
+    #[test]
+    fn keybindings_modes_6_1_a_non_table_hotkey_warns_once() {
+        let (doc, mut bag) = load("hotkey = \"W-C-i\"\n");
+        let h = read_hotkey_settings(&doc, &mut bag);
+        assert_eq!(h.hotkeys, default_hotkeys());
+        assert_eq!(h.win_tap_mode, WinTapMode::Off);
+        assert_eq!(ids(&bag).len(), 1, "{:?}", ids(&bag));
+    }
+
+    /// `keys` と `hook_keys` に同じキーがあるとき、`keys` から除き、警告する（まとめて読んでも、同じ）。
+    #[test]
+    fn keybindings_modes_6_1_a_key_in_both_lists_moves_to_the_hook() {
+        let (doc, mut bag) = load("[hotkey]\nkeys = [\"W-a\", \"C-F12\"]\nhook_keys = [\"W-a\"]\n");
+        let h = read_hotkey_settings(&doc, &mut bag);
+        assert_eq!(h.hotkeys, vec![c("C-F12")]);
+        assert_eq!(h.hook_hotkeys, vec![c("W-a")]);
+        assert_eq!(ids(&bag), vec!["hotkey.hook_duplicate"]);
     }
 }

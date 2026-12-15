@@ -77,6 +77,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Hook hotkeys (`hook_keys`) no longer fire from a modifier whose release was missed: a pressed hotkey does not revive an expired modifier record, and a hotkey that matches the real modifier state wins over one that needs a stale modifier, whatever the order in the list.
 - With `win_tap_guard` on, a missed release of the real Win key after a hotkey no longer makes a later, lone Win key press be swallowed (the Start menu is opened normally).
 - Key bindings: the character of an assigned `Ctrl+Space` or `Ctrl+Backspace` is no longer typed into the search box after the action runs, and a numeric keypad key (`vk:0x60` to `vk:0x6F`) without Ctrl, Alt or Win is rejected as an assignment, like other character keys.
+- `[hotkey]` can use `hook_keys` alone: `keys = []` with at least one valid `hook_keys` key is accepted without a warning and no longer brings back the default `Ctrl+Win+I`. Writing `hotkey = "..."` (not a table) now reports one warning instead of four.
 
 
 ## [0.1.0] - 2026-12-11

@@ -184,7 +184,7 @@ index_exclude = [
 
 `[hotkey] keys` lists the keys that show the window (default `Win+Ctrl+I`, written `"W-C-i"`). Keys are written the same way as key bindings (see "Key bindings"). A key needs at least one of `Ctrl`, `Alt`, and `Win` (`C-`, `A-`, `W-`).
 
-A key that Windows or another application already uses, and so cannot be registered in `keys` (the warning shows `error 1409`), such as `Win+A` (`"W-a"`), goes in `hook_keys`. Furler receives `hook_keys` with a keyboard hook, and does not use a hook when the list is empty. The hook does not work while a window with administrator rights is in front.
+A key that Windows or another application already uses, and so cannot be registered in `keys` (the warning shows `error 1409`), such as `Win+A` (`"W-a"`), goes in `hook_keys`. Furler receives `hook_keys` with a keyboard hook, and does not use a hook when the list is empty. The hook does not work while a window with administrator rights is in front. To call Furler only with `hook_keys` (without the default `Ctrl+Win+I`), write `keys = []` together with at least one valid `hook_keys` key; Furler accepts this without a warning.
 
 ```toml
 [hotkey]

@@ -13,9 +13,7 @@ use crate::common::diag::DiagBag;
 use crate::history::config::{HistoryConfig, read_history};
 use crate::index::config::{IndexConfigSet, read_indexes};
 use crate::keys::chord::KeyChord;
-use crate::keys::config::{
-    read_hook_hotkeys, read_hotkeys, read_keys, read_win_tap_mode, read_win_tap_window_ms,
-};
+use crate::keys::config::{HotkeySettings, read_hotkey_settings, read_keys};
 use crate::keys::keymap::KeyMap;
 use crate::keys::wintap::WinTapMode;
 use crate::rules::root::RootProbe;
@@ -77,10 +75,12 @@ pub fn read_all(doc: &ConfigDoc, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSet
     let args_policy = read_args_policy(doc, &externals, bag);
     let names: Vec<String> = externals.iter().map(|e| e.name.clone()).collect();
     let keys = read_keys(doc, &names, bag);
-    let mut hotkeys = read_hotkeys(doc, bag);
-    let hook_hotkeys = read_hook_hotkeys(doc, &mut hotkeys, bag);
-    let win_tap_mode = read_win_tap_mode(doc, bag);
-    let win_tap_window_ms = read_win_tap_window_ms(doc, bag);
+    let HotkeySettings {
+        hotkeys,
+        hook_hotkeys,
+        win_tap_mode,
+        win_tap_window_ms,
+    } = read_hotkey_settings(doc, bag);
     let ui = read_ui(doc, env.lookup, bag);
     let row_format = read_row_format(doc, bag);
     let status_format = read_status_format(doc, bag);
