@@ -125,6 +125,20 @@ fn surface_rounded(hdc: HDC, r: RECT, c: Rgb, percent: u8, radius: i32) {
     }
 }
 
+/// `area` の内側だけに描く（`f` の間、切り取りの領域を `area` に狭める）。
+fn clipped<R>(hdc: HDC, area: Rect, f: impl FnOnce() -> R) -> R {
+    // SAFETY: 保存と復元を対にする。 `hdc` は、描画中のデバイス コンテキスト。
+    let saved = unsafe {
+        let s = SaveDC(hdc);
+        IntersectClipRect(hdc, area.left, area.top, area.right, area.bottom);
+        s
+    };
+    let r = f();
+    // SAFETY: 直前の `SaveDC` の戻り値。
+    unsafe { RestoreDC(hdc, saved) };
+    r
+}
+
 fn win_rect(r: Rect) -> RECT {
     RECT {
         left: r.left,
@@ -678,7 +692,10 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
             high_contrast(),
         );
         text_on(win_rect(l.label), input_percent, || {
-            draw_runs(mem, l.label.left, baseline, &text, face, decor.attrs, color)
+            // 長いラベルは、ラベルの領域で切り取る（入力欄や、ウィンドウの外へ、はみ出さない）。
+            clipped(mem, l.label, || {
+                draw_runs(mem, l.label.left, baseline, &text, face, decor.attrs, color)
+            })
         });
     }
     if let (Some(err), Some(tf)) = (
@@ -686,15 +703,18 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
         typeface_of(app, Area::List),
     ) {
         text_on(win_rect(l.err), list_percent, || {
-            draw_runs(
-                mem,
-                l.err.left + app.metrics.pad / 2,
-                l.err.top + tf.ascent(),
-                &err,
-                tf,
-                Attrs::default(),
-                app.palette.mark,
-            )
+            // 長い文は、領域で切り取る（ウィンドウの外へ、はみ出さない）。
+            clipped(mem, l.err, || {
+                draw_runs(
+                    mem,
+                    l.err.left + app.metrics.pad / 2,
+                    l.err.top + tf.ascent(),
+                    &err,
+                    tf,
+                    Attrs::default(),
+                    app.palette.mark,
+                )
+            })
         });
     }
     paint_rows(app, mem, &l);

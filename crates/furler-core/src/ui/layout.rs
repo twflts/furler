@@ -459,7 +459,7 @@ impl Layout {
     }
 }
 
-/// 配置を求める（`ui/9.8`）。 `label_w` は、ラベルの幅（ないときは 0）、`rows` は一覧の行数、
+/// 配置を求める（`ui/9.8`）。 `label_w` は、ラベルの幅（ないときは 0。 内幅の半分を超える分は、切り詰める）、`rows` は一覧の行数、
 /// `message_line` は、入力欄の下の 1 行を出すか。
 #[must_use]
 pub fn compute_layout(
@@ -470,6 +470,9 @@ pub fn compute_layout(
     message_line: bool,
 ) -> Layout {
     let inner = width.saturating_sub(m.pad.saturating_mul(2)).max(1);
+    // ラベルの幅は、内幅の半分までにする。 超えると、入力欄がウィンドウの外へ押し出され、幅 1 画素になる（全体レビュー
+    // UIR-03）。 描画は、ラベルの領域で切り取る。
+    let label_w = label_w.min(inner / 2);
     let mut y = m.pad;
     let input_box = rect(m.pad, y, inner, m.input_box_h);
     let label_left = input_box.left.saturating_add(m.input_inset_x);
@@ -623,6 +626,37 @@ mod tests {
         assert!(l.is_drag_area(l.width - 1, l.height - 1));
         assert!(l.is_drag_area(l.width / 2, l.input_box.bottom));
         assert!(l.is_drag_area(l.width / 2, l.list.bottom));
+    }
+
+    /// 全体レビュー UIR-03: ラベルが長くても、入力欄は、ウィンドウの内側に残る（ラベルの幅は、内幅の半分まで）。
+    #[test]
+    fn ui_9_16_a_long_label_cannot_push_the_edit_out_of_the_window() {
+        let m = metrics(
+            &Spacing::default(),
+            &TextHeights {
+                input: 30,
+                list: 30,
+                status: 30,
+            },
+            96,
+            1,
+            1,
+            16,
+        );
+        for label_w in [0, 100, 300, 700, 5_000] {
+            let l = compute_layout(&m, 640, label_w, 10, true);
+            assert!(
+                l.edit.left < l.input_box.right && l.edit.right <= l.input_box.right,
+                "label_w={label_w}: edit={:?} box={:?}",
+                l.edit,
+                l.input_box
+            );
+            assert!(l.edit.width() >= 100, "label_w={label_w}: 入力欄の幅が狭い");
+            assert!(l.label.right <= l.input_box.right, "label_w={label_w}");
+        }
+        // 収まるラベルは、そのまま（従来と同じ）。
+        let l = compute_layout(&m, 640, 100, 10, true);
+        assert_eq!(l.label.width(), 100);
     }
 
     #[test]

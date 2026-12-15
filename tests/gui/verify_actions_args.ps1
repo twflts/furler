@@ -22,6 +22,7 @@
     A_txt、A_md                 変わらない（入らない）           AR-A-txt、AR-A-md
     B_exe、B_lnk                変わらない（args_input = false）  AR-B-exe、AR-B-lnk
     B_txt、B_md、B_bat          変わる（入る）                  AR-B-txt、AR-B-md、AR-B-bat
+  名前が長い対象（A_long）の Tab の後も、入力欄は、ウィンドウの内側に残る（AR-LONG-LABEL）
   入れない対象（A_txt、A_md、B_exe、B_lnk）では、Tab の後に、引数を渡せない理由の行が出て、ウィンドウが高くなる（AR-REASON-A-txt、AR-REASON-A-md、AR-REASON-B-exe、AR-REASON-B-lnk。 actions 6.4、6.14）
   引数つきの実行（echoargs が書いた引数）:
     AR-RUN-1  入力 -R "a b"  → -R、<パス>、a b（{1} は引用符なし、{2:quote} は 1 つの引数）
@@ -100,6 +101,17 @@ function Save-TabShots([string]$Prefix, [string]$Query) {
   Save-Shot "${Prefix}1" 'furler'
 }
 
+# 入力欄（EDIT）の左右の端と、ウィンドウの左右の端（長いラベルが、入力欄を、ウィンドウの外へ押し出さないことの確認用）。
+function Get-EditSpan {
+  $hwnd = Get-FurlerWindow
+  $edit = [FurlerUi]::FindChild($hwnd, 'EDIT')
+  if ($edit -eq [IntPtr]::Zero) { throw '入力欄（EDIT）が見つからない' }
+  $re = New-Object FurlerUi+RECT
+  [void][FurlerUi]::GetWindowRect($edit, [ref]$re)
+  $rw = Get-FurlerRect
+  return @($re.Left, $re.Right, $rw.Left, $rw.Right)
+}
+
 # Tab で入れない対象で、理由の行が出て、ウィンドウが高くなったことの判定を残す。
 function Add-ReasonCheck([string]$Id, [string]$Req, [string]$What, [string]$Shot) {
   $h = $script:TabHeights[$Shot]
@@ -137,6 +149,9 @@ try {
   Set-Case 'config_args_a.toml'
   Start-Furler -StartupMs $ScanMs
   foreach ($t in 'exe', 'bat', 'cmd', 'lnk', 'txt', 'md') { Save-TabShots "A_$t" "furler_arg_$t" }
+  # 名前が長い対象で、Tab の後（引数入力のモード）の入力欄の位置を測る（ラベルが長い）。
+  Save-TabShots 'A_long' 'furler_arg_long'
+  $longSpan = Get-EditSpan
 
   Write-Info '[B] 既定の上書き'
   Set-Case 'config_args_b.toml'
@@ -455,6 +470,9 @@ try {
   Add-StayCheck 'AR-A-md' "$req/6.4" '既定: .md は、Tab で引数入力のモードに入らない' 'A_md'
   Add-StayCheck 'AR-B-exe' "$req/6.14" 'args_input = false: .exe は、Tab で引数入力のモードに入らない' 'B_exe'
   Add-StayCheck 'AR-B-lnk' "$req/6.14" 'args_input = false: .lnk は、Tab で引数入力のモードに入らない' 'B_lnk'
+  # 入力欄は、ウィンドウの内側にあり、入力できる幅（100 画素以上）が残る（全体レビュー UIR-03）。
+  $inside = ($longSpan[0] -ge $longSpan[2]) -and ($longSpan[1] -le $longSpan[3]) -and (($longSpan[1] - $longSpan[0]) -ge 100)
+  Test-Check 'AR-LONG-LABEL' "$req/6.1" '名前が 100 文字を超える対象で Tab を押しても、入力欄は、ウィンドウの内側に、100 画素以上の幅で残る' '入力欄の左右がウィンドウの内側で、幅 100 以上' ($longSpan -join ',') $inside
   Add-ReasonCheck 'AR-REASON-A-txt' "$req/6.4" '既定: .txt に Tab を押すと、引数を渡せない理由の行が出る（ウィンドウが高くなる）' 'A_txt'
   Add-ReasonCheck 'AR-REASON-A-md' "$req/6.4" '既定: .md に Tab を押すと、理由の行が出る' 'A_md'
   Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'args_input = false: .exe に Tab を押すと、理由の行が出る' 'B_exe'
