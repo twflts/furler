@@ -19,7 +19,7 @@ pub struct Version {
     pub epoch: u64,
     /// 項目の領域の長さ。 `epoch` が同じ間、単調に増える。
     pub len: u64,
-    /// ディレクトリの名前の変更と移動で増える。
+    /// ディレクトリの名前の変更と移動、項目の種類と属性の印の更新で増える（前回の結果の一致が、変わり得る場合）。
     pub dir_gen: u64,
 }
 
@@ -545,9 +545,14 @@ impl IndexData {
     }
 
     /// 項目の種類と属性の印を更新する（要再走査と再構築。 `index/9.4`）。 番号が範囲外なら、何もしない。
+    /// 印が変わったときは、版（`dir_gen`）を進める。 種類の絞り込みの結果が変わり、前回の結果から絞り込むと、項目が欠けるため
+    /// （全体レビュー SRCH-02）。
     pub fn set_item_flags(&mut self, id: u32, flags: ItemFlags) {
-        if let Some(slot) = self.item_flags.get_mut(id as usize) {
+        if let Some(slot) = self.item_flags.get_mut(id as usize)
+            && *slot != flags.bits()
+        {
             *slot = flags.bits();
+            self.dir_gen += 1;
         }
     }
 
@@ -1089,9 +1094,14 @@ mod tests {
         // 登録済みの項目の追加は、印を変えない。
         assert_eq!(d.add_item(dir, "A", None, folder), AddResult::Exists(a));
         assert_eq!(d.item_flags(a), sys);
+        let before = d.version().dir_gen;
         d.set_item_flags(a, folder);
         assert_eq!(d.item_flags(a), folder);
+        assert_eq!(d.version().dir_gen, before + 1, "印が変わったら、版を進める");
+        d.set_item_flags(a, folder);
+        assert_eq!(d.version().dir_gen, before + 1, "同じ印では、進めない");
         d.set_item_flags(99, sys);
+        assert_eq!(d.version().dir_gen, before + 1, "範囲外は、何もしない");
         assert_eq!(d.item_flags(99), ItemFlags::default());
         d.remove_item(gone);
         let c = d.compacted();
