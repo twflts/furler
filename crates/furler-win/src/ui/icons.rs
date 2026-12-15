@@ -318,24 +318,36 @@ impl Icons {
                     let r = resolve(&request, worker_want.load(Ordering::Relaxed), &known);
                     let key = request.key();
                     if let Ok(mut t) = worker_tables.lock() {
-                        t.pending.remove(&key);
+                        // 表を空にした後は、古い要求の結果を捨てる。 要求中の印は、新しい世代のものを外さない
+                        // （外すと、同じ鍵の要求が重なる。 全体レビュー WIN-02）。
                         if t.generation != generation {
                             continue;
                         }
+                        t.pending.remove(&key);
                         if let Some((i, loc)) = r.location {
                             t.locations.insert(i, loc);
                         }
                         let path = match request {
                             Request::Ext { ext, path } => {
-                                if let Some(c) = r.class {
-                                    t.ext.insert(ext, c);
-                                }
+                                // 判定できなければ、パスごとの側に倒し、判定を表に入れる（入れないと、描画のたびに、同じ要求を
+                                // 出し直す）。
+                                t.ext.insert(ext, r.class.unwrap_or(TypeClass::PerPath));
                                 path
                             }
                             Request::Path(path) => path,
                         };
-                        if let Some(i) = r.by_path {
-                            t.path.insert(path, i);
+                        let by_type = matches!(r.class, Some(TypeClass::PerType(_)));
+                        match r.by_path {
+                            Some(i) => {
+                                t.path.insert(path, i);
+                            }
+                            // 添字を得られない（削除直後のファイル、切断された共有など）。 汎用の添字を、表に入れる。 入れないと、
+                            // 通知の後の描画が、同じ要求を出し直し、再描画が止まらない（全体レビュー WIN-02）。 表は、
+                            // 関連付けの変更の通知（`clear`）で空になり、取得し直す。
+                            None if !by_type => {
+                                t.path.insert(path, default_index);
+                            }
+                            None => {}
                         }
                     }
                     // SAFETY: ウィンドウが破棄済みなら、失敗するだけ。
