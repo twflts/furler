@@ -49,6 +49,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     BLACK_BRUSH, BeginPaint, EndPaint, GetDC, GetStockObject, HBRUSH, HDC, InvalidateRect,
     PAINTSTRUCT, ReleaseDC, ScreenToClient, SetBkColor, SetTextColor, UpdateWindow, WHITE_BRUSH,
 };
+use windows_sys::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -986,7 +989,36 @@ unsafe extern "system" fn edit_proc(
 }
 
 /// 実行の本体。 メッセージ ループを回し、終了コードを返す。
+/// 画面のスレッドの COM（シングル スレッド アパートメント）の初期化。 アイコンのイメージ リスト（`SHGetImageList`）、
+/// 変更の通知（`SHChangeNotifyRegister`）、設定ファイルを開く（`ShellExecuteExW`）は、シェルの COM を使うため、
+/// 初期化を要する（全体レビュー WIN-04）。 破棄で解放する。 `App` より後に破棄されるよう、`run` の先頭に置く。
+struct ComSta(bool);
+
+impl ComSta {
+    fn init() -> Self {
+        // SAFETY: このスレッドで 1 回だけ初期化し、`Drop` で、成功した場合だけ解放する。
+        let ok = unsafe {
+            CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            )
+        } >= 0;
+        Self(ok)
+    }
+}
+
+impl Drop for ComSta {
+    fn drop(&mut self) {
+        if self.0 {
+            // SAFETY: `CoInitializeEx` に成功した、同じスレッド。
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
 pub fn run(startup: Startup) -> i32 {
+    // `drop(super::app::take())`（シェルの COM を使う部品の解放）の後に、解放されるよう、最初に置く。
+    let _com = ComSta::init();
     let class = wide(CLASS_NAME);
     // SAFETY: ウィンドウの作成。 クラス名は、呼び出しの間、生きている。
     let (hwnd, edit, edit_subclassed) = unsafe {
