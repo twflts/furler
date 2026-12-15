@@ -139,7 +139,7 @@ pub fn has_unclosed_quote(text: &str) -> bool {
         match c {
             '\\' => backslashes += 1,
             '"' => {
-                if backslashes % 2 == 0 {
+                if backslashes.is_multiple_of(2) {
                     in_quotes = !in_quotes;
                 }
                 backslashes = 0;
