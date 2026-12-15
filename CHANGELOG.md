@@ -63,6 +63,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Narrowing a kind-filtered search (for example, folders only) no longer misses an item whose type changed in place (a file replaced by a folder of the same name), because the index version now advances when the type or attributes of an item change.
 - `max_query_chars` accepts 1 to 1024 (it accepted up to 1000000, but a term over 1024 characters was rejected as an invalid pattern). A term over the limit now reports that the search text is too long. With `regex_and_bracket = true`, a nested character class and a POSIX class such as `[[:digit:] a]` stay one term, and a repeated term is searched once.
 - With `[history] enabled = false`, Furler no longer reads `history.bin` at startup (no memory use and no warning for a damaged file). When a settings reload turns the history on, the file is read once.
+- A snapshot (`idx_*.snap`) is rejected when the name of a root directory is not a drive (`C:`). A crafted file could use a name such as `//evil/share` or `..` to build a network-like or traversing path.
 
 
 ## [0.1.0] - 2026-12-11

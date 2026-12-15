@@ -333,6 +333,12 @@ fn valid_component(name: &str) -> bool {
             .any(|c| c.is_control() || matches!(c, '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
 }
 
+/// 根のディレクトリの名前として有効か（`<ASCII 英字>:`。 ネットワーク パスは、索引に入れない）。 細工したファイルが、UNC 類似の
+/// パスやパスの移動（`..`）を作ることを防ぐ（全体レビュー IDX-07）。
+fn valid_root(name: &str) -> bool {
+    matches!(name.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
+}
+
 /// 列の表を読む。 版 2 は、列 1（項目の種類と属性）を必ず持つ。 未知の列、重複、長さの不一致、予約ビットは不正。
 fn read_columns(
     r: &mut Reader<'_>,
@@ -409,7 +415,11 @@ fn parse_body(
             *dir_ids.get(p as usize).ok_or(Malformed("parent index"))?
         };
         let name = r.name(limits)?;
-        if parent != NO_PARENT && !valid_component(name) {
+        if parent == NO_PARENT {
+            if !valid_root(name) {
+                return Err(Malformed("invalid root name"));
+            }
+        } else if !valid_component(name) {
             return Err(Malformed("invalid directory name"));
         }
         if data
@@ -804,6 +814,52 @@ mod tests {
         }
     }
 
+    /// 根のディレクトリの名前は、ドライブ（`C:`）だけを受け付ける（細工した名前で、UNC 類似のパスや `..` を作れない。
+    /// 全体レビュー IDX-07）。
+    #[test]
+    fn index_6_5_a_root_directory_name_must_be_a_drive() {
+        let name = |v: &mut Vec<u8>, s: &[u8]| {
+            put_varint(v, s.len() as u64);
+            v.extend_from_slice(s);
+        };
+        let with_root = |root: &[u8]| {
+            body(|v| {
+                put_varint(v, 1); // ディレクトリ 1 件（根）
+                put_varint(v, 0);
+                name(v, root);
+                put_varint(v, 1); // 項目 1 件
+                put_varint(v, 0);
+                name(v, b"p.exe");
+                put_varint(v, 0);
+                put_varint(v, 0);
+            })
+        };
+        for bad in [
+            &b"//evil/share"[..],
+            b"..",
+            b".",
+            b"C",
+            b"CC:",
+            b"1:",
+            b":",
+            b"C\x01",
+        ] {
+            assert_eq!(
+                decode(&wrap_body(&with_root(bad), 1), 7, &limits(), false).unwrap_err(),
+                SnapshotError::Malformed("invalid root name"),
+                "{bad:?}"
+            );
+        }
+        for good in [&b"C:"[..], b"z:", b"D:"] {
+            // 根の名前の検査だけを通ればよい（本体の残りの形は、この試験の対象でない）。
+            assert_ne!(
+                decode(&wrap_body(&with_root(good), 1), 7, &limits(), false).err(),
+                Some(SnapshotError::Malformed("invalid root name")),
+                "{good:?}"
+            );
+        }
+    }
+
     #[test]
     fn index_6_5_structural_violations_are_rejected_with_a_kind() {
         let name = |v: &mut Vec<u8>, s: &[u8]| {
@@ -815,7 +871,7 @@ mod tests {
         let b = body(|v| {
             put_varint(v, 1);
             put_varint(v, 2);
-            name(v, b"a");
+            name(v, b"C:");
             put_varint(v, 0);
             put_varint(v, 0);
             put_varint(v, 0);
@@ -828,7 +884,7 @@ mod tests {
         let b = body(|v| {
             put_varint(v, 1);
             put_varint(v, 0);
-            name(v, b"a");
+            name(v, b"C:");
             put_varint(v, 1);
             put_varint(v, 5);
             name(v, b"f");
@@ -874,7 +930,7 @@ mod tests {
         let b = body(|v| {
             put_varint(v, 1);
             put_varint(v, 0);
-            name(v, b"a");
+            name(v, b"C:");
             put_varint(v, 2);
             put_varint(v, 0);
             name(v, b"F");
@@ -891,7 +947,7 @@ mod tests {
         let b = body(|v| {
             put_varint(v, 1);
             put_varint(v, 0);
-            name(v, b"a");
+            name(v, b"C:");
             put_varint(v, 1);
             put_varint(v, 0);
             name(v, "x\u{FFFD}".as_bytes());
@@ -1065,7 +1121,7 @@ mod tests {
             let b = body(|v| {
                 put_varint(v, 1);
                 put_varint(v, 0);
-                put_name(v, "a");
+                put_name(v, "C:");
                 put_varint(v, 1);
                 put_varint(v, 0);
                 put_name(v, "x\u{FFFD}");
