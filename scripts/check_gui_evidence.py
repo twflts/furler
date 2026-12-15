@@ -189,11 +189,13 @@ def region_diff_pixels(
             数える（exclude_status は使わない）。
 
     Returns:
-        違う画素の数。 大きさが違えば None。
+        違う画素の数。 大きさが違えば None（入力欄の帯だけを比べるときは、高さの違いを許す）。
     """
-    if a[:3] != b[:3]:
+    # 入力欄の帯だけを比べるときは、下に行（エラーなど）が増えて、高さが違う 2 枚も比べられる（幅と画素の形式は、同じ）。
+    if (a[0], a[2]) != (b[0], b[2]) or (not input_band and a[1] != b[1]):
         return None
-    width, height, bpp, rows_a = a
+    width, bpp, rows_a = a[0], a[2], a[3]
+    height = min(a[1], b[1])
     rows_b = b[3]
     count = 0
     inset = scaled(CAPTURE_MARGIN_96 + WINDOW_EDGE_96, dpi)

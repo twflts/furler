@@ -29,7 +29,7 @@ pub fn plan_error_text(e: PlanError) -> String {
         PlanError::TypedArgInvalid => {
             "The arguments contain a quote that cannot be passed as it is.".to_string()
         }
-        PlanError::ArgsNotSupported => "This item cannot take arguments.".to_string(),
+        PlanError::ArgsNotSupported => ARGS_NOT_SUPPORTED_TEXT.to_string(),
         PlanError::ExternalMissing => "The application was not found.".to_string(),
         PlanError::NothingToRun => "There is nothing to run.".to_string(),
         PlanError::UnrepresentableName => {
@@ -43,6 +43,20 @@ pub fn plan_error_text(e: PlanError) -> String {
             }
         }
         .to_string(),
+    }
+}
+
+/// 引数を渡せない対象の理由の文（`actions/6.4`）。
+const ARGS_NOT_SUPPORTED_TEXT: &str = "This item cannot take arguments.";
+
+/// 引数入力を開始する機能が、何も変えなかったときの理由（`actions/6.4`、`6.14`）。 通常のモードと、引数入力モード（別の
+/// 行へ移るとき）で、対象が引数を渡せない（フォルダー、複数の選択、方法のない拡張子、`args_input = false`）ときに示す。
+/// ほかのモードでは、この機能は別の意味を持つか、使えないため、示さない（`None`）。
+#[must_use]
+pub fn args_input_unavailable_text(mode: UiMode) -> Option<&'static str> {
+    match mode {
+        UiMode::Normal | UiMode::Args => Some(ARGS_NOT_SUPPORTED_TEXT),
+        UiMode::Run | UiMode::ExternalLauncher => None,
     }
 }
 
@@ -61,6 +75,23 @@ pub fn external_launcher_unavailable_text(mode: UiMode) -> Option<&'static str> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 全体レビュー ACT-01: `Tab` が効かなかった理由を、通常のモードと引数入力モードで示す。
+    #[test]
+    fn actions_6_4_the_args_input_reason_is_shown_in_the_normal_and_args_modes() {
+        for m in [UiMode::Normal, UiMode::Args] {
+            assert_eq!(
+                args_input_unavailable_text(m),
+                Some("This item cannot take arguments.")
+            );
+        }
+        assert_eq!(args_input_unavailable_text(UiMode::Run), None);
+        assert_eq!(args_input_unavailable_text(UiMode::ExternalLauncher), None);
+        assert_eq!(
+            plan_error_text(PlanError::ArgsNotSupported),
+            args_input_unavailable_text(UiMode::Normal).unwrap()
+        );
+    }
 
     #[test]
     fn ui_5_9_the_launcher_reason_depends_on_the_mode() {

@@ -10,6 +10,10 @@ AR-B-lnk
 AR-B-txt
 AR-B-md
 AR-B-bat
+AR-REASON-A-txt
+AR-REASON-A-md
+AR-REASON-B-exe
+AR-REASON-B-lnk
 AR-RUN-1
 AR-RUN-2
 AR-METHOD-LIST

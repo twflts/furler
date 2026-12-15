@@ -269,6 +269,29 @@ class RegionTests(unittest.TestCase):
                 got = c.region_diff_pixels(a, lay.image(1, {pos: (0, 0, 0)}), lay.dpi)
                 self.assertEqual(got, 1, (lay.dpi, pos))
 
+    def test_the_input_band_is_compared_even_when_the_window_height_differs(self):
+        """下に行（エラーなど）が増えて、高さが違う 2 枚でも、入力欄の帯は比べられる（全体は、比べられない）。"""
+        lay = Layout(120)
+        a = lay.image(1)
+        taller = (a[0], a[1] + 40, a[2], a[3] + [a[3][-1]] * 40)
+        self.assertIsNone(c.region_diff_pixels(a, taller, lay.dpi))
+        self.assertEqual(
+            c.region_diff_pixels(a, taller, lay.dpi, False, True), 0
+        )
+        # 帯の中の違いは、高さが違っても、数える。 幅が違えば、比べられない。
+        inset = self.inset(lay)
+        changed = lay.image(1, {(100, inset + 2): (0, 0, 0)})
+        taller_changed = (
+            changed[0], changed[1] + 40, changed[2], changed[3] + [changed[3][-1]] * 40
+        )
+        self.assertEqual(
+            c.region_diff_pixels(a, taller_changed, lay.dpi, False, True), 1
+        )
+        narrower = (a[0] - 10, a[1], a[2], a[3])
+        self.assertIsNone(
+            c.region_diff_pixels(a, narrower, lay.dpi, False, True)
+        )
+
     def test_the_status_line_is_excluded_only_for_the_list_kinds(self):
         for lay in every_layout():
             inset = self.inset(lay)

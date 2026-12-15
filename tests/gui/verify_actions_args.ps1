@@ -22,6 +22,7 @@
     A_txt、A_md                 変わらない（入らない）           AR-A-txt、AR-A-md
     B_exe、B_lnk                変わらない（args_input = false）  AR-B-exe、AR-B-lnk
     B_txt、B_md、B_bat          変わる（入る）                  AR-B-txt、AR-B-md、AR-B-bat
+  入れない対象（A_txt、A_md、B_exe、B_lnk）では、Tab の後に、引数を渡せない理由の行が出て、ウィンドウが高くなる（AR-REASON-A-txt、AR-REASON-A-md、AR-REASON-B-exe、AR-REASON-B-lnk。 actions 6.4、6.14）
   引数つきの実行（echoargs が書いた引数）:
     AR-RUN-1  入力 -R "a b"  → -R、<パス>、a b（{1} は引用符なし、{2:quote} は 1 つの引数）
     AR-RUN-2  入力 "x y"     → x、y、<パス>（{1} は引用符なしで差し込まれ、プログラムが分ける。 {2:quote} は省かれる）
@@ -82,16 +83,28 @@ function Reset-Window {
   Show-Furler
 }
 
-# 検索語を入れて撮り（Tab の前）、Tab を押して撮る（Tab の後）。
+# 検索語を入れて撮り（Tab の前）、Tab を押して撮る（Tab の後）。 ウィンドウの高さの前後を、`$script:TabHeights` に残す
+# （引数を渡せない対象では、理由の行が出て、高くなる。 `actions/6.4`）。
+$script:TabHeights = @{}
 function Save-TabShots([string]$Prefix, [string]$Query) {
   Reset-Window
   Clear-Query
   Send-Text $Query
   Start-Sleep -Milliseconds $SettleMs
   Save-Shot "${Prefix}0" 'furler'
+  $r0 = Get-FurlerRect
   Send-Key $VK.Tab
   Start-Sleep -Milliseconds $SettleMs
+  $r1 = Get-FurlerRect
+  $script:TabHeights[$Prefix] = @(($r0.Bottom - $r0.Top), ($r1.Bottom - $r1.Top))
   Save-Shot "${Prefix}1" 'furler'
+}
+
+# Tab で入れない対象で、理由の行が出て、ウィンドウが高くなったことの判定を残す。
+function Add-ReasonCheck([string]$Id, [string]$Req, [string]$What, [string]$Shot) {
+  $h = $script:TabHeights[$Shot]
+  $actual = if ($h) { "$($h[0]) -> $($h[1])" } else { '測っていない' }
+  Test-Check $Id $Req $What '高さが増える' $actual ($h -and ($h[1] -gt $h[0]))
 }
 
 # Tab の後に、入力欄が変わる（引数入力のモードに入る）ことの判定を残す。 撮影の名前は、<Shot>0（前）と <Shot>1（後）。
@@ -442,6 +455,10 @@ try {
   Add-StayCheck 'AR-A-md' "$req/6.4" '既定: .md は、Tab で引数入力のモードに入らない' 'A_md'
   Add-StayCheck 'AR-B-exe' "$req/6.14" 'args_input = false: .exe は、Tab で引数入力のモードに入らない' 'B_exe'
   Add-StayCheck 'AR-B-lnk' "$req/6.14" 'args_input = false: .lnk は、Tab で引数入力のモードに入らない' 'B_lnk'
+  Add-ReasonCheck 'AR-REASON-A-txt' "$req/6.4" '既定: .txt に Tab を押すと、引数を渡せない理由の行が出る（ウィンドウが高くなる）' 'A_txt'
+  Add-ReasonCheck 'AR-REASON-A-md' "$req/6.4" '既定: .md に Tab を押すと、理由の行が出る' 'A_md'
+  Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'args_input = false: .exe に Tab を押すと、理由の行が出る' 'B_exe'
+  Add-ReasonCheck 'AR-REASON-B-lnk' "$req/6.14" 'args_input = false: .lnk に Tab を押すと、理由の行が出る' 'B_lnk'
   Add-EnterCheck 'AR-B-txt' "$req/6.9" '設定: .txt は、外部アプリケーションで、引数入力のモードに入る' 'B_txt'
   Add-EnterCheck 'AR-B-md' "$req/6.9" '設定: .md は、open で、引数入力のモードに入る' 'B_md'
   Add-EnterCheck 'AR-B-bat' "$req/6.9" '既定のまま: .bat は、設定の上書きの後も、引数入力のモードに入る' 'B_bat'

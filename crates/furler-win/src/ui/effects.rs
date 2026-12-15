@@ -729,13 +729,23 @@ pub fn dispatch_action(action: &Action) {
         a.controller.dispatch(action, &ctx)
     })
     .unwrap_or_default();
-    // External Launcher モードを開始できなかったときは、理由を示す（効かないのか、押せていないのかを、区別できるように）。
+    // External Launcher モードと引数入力を開始できなかったときは、理由を示す（効かないのか、押せていないのかを、区別できるように）。
     if effects.is_empty()
-        && *action == Action::StartExternalLauncher
         && let Some(mode) = with_app(|a| a.controller.mode())
-        && let Some(text) = furler_core::ui::messages::external_launcher_unavailable_text(mode)
     {
-        show_error(text.to_string());
+        let reason = match action {
+            Action::StartExternalLauncher => {
+                furler_core::ui::messages::external_launcher_unavailable_text(mode)
+            }
+            // 対象がないとき（候補が空）は、理由を示さない。
+            Action::StartArgsInput if with_app(|a| a.current_target().is_some()) == Some(true) => {
+                furler_core::ui::messages::args_input_unavailable_text(mode)
+            }
+            _ => None,
+        };
+        if let Some(text) = reason {
+            show_error(text.to_string());
+        }
     }
     for e in effects {
         run_effect(e);
