@@ -175,20 +175,27 @@ pub fn relayout() {
     let (outer_w, outer_h) = outer_size(hwnd, (l.width, l.height), dpi);
     // 行が増えて下端が作業領域を超えるときは、上へ動かす。 高さは、作業領域を超えない（`ui/10.7`）。
     // ドラッグで移動している間は、位置と大きさの補正をしない（移動の操作と競合するため）。
+    // 位置を取得できないとき（表示の構成の切り替えの直後など）は、位置を動かさず、大きさだけを替える（全体レビュー WIN-13）。
     let bounds = current_bounds(hwnd);
-    let (top, outer_h) = if is_moving() {
-        (bounds.top, outer_h)
-    } else {
-        let work = monitor_of(hwnd, true, false).work;
-        refit_height(work, bounds.top, bounds.bottom, outer_h)
+    let (top, outer_h) = match bounds {
+        Some(b) if !is_moving() => {
+            let work = monitor_of(hwnd, true, false).work;
+            refit_height(work, b.top, b.bottom, outer_h)
+        }
+        Some(b) => (b.top, outer_h),
+        None => (0, outer_h),
     };
-    let keep_position = if top == bounds.top { SWP_NOMOVE } else { 0 };
+    let keep_position = if bounds.is_none_or(|b| top == b.top) {
+        SWP_NOMOVE
+    } else {
+        0
+    };
     // SAFETY: このスレッドのウィンドウ。
     unsafe {
         SetWindowPos(
             hwnd,
             std::ptr::null_mut(),
-            bounds.left,
+            bounds.map_or(0, |b| b.left),
             top,
             outer_w,
             outer_h,
@@ -284,7 +291,9 @@ fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag
     let remember = with_app(|a| a.settings.ui.window.remember_position).unwrap_or(false);
     let monitor = monitor_of(hwnd, how != Place::Fresh, remember && how == Place::Fresh);
     let (work, dpi) = (monitor.work, monitor.dpi);
-    let current = (how != Place::Fresh).then(|| current_position(hwnd));
+    let current = (how != Place::Fresh)
+        .then(|| current_position(hwnd))
+        .flatten();
     let planned = with_app(|a| {
         let dpi_changed = a.dpi != dpi;
         a.dpi = dpi;
@@ -430,6 +439,11 @@ pub fn hide_window() {
 }
 
 fn toggle_window() {
+    // 確認のダイアログ（履歴の消去）の表示中は、ウィンドウを隠さず、表示のやり直しもしない（オーナーが消えると、ダイアログと
+    // 状態が食い違う。 全体レビュー KEY-08）。
+    if with_app(|a| a.modal).unwrap_or(false) {
+        return;
+    }
     if with_app(|a| a.visible).unwrap_or(false) {
         hide_window();
     } else {

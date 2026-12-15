@@ -21,6 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
     SetWindowPos, WS_CAPTION, WS_SYSMENU,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
 thread_local! {
     /// ユーザーがウィンドウを移動している間（`WM_ENTERSIZEMOVE` から `WM_EXITSIZEMOVE`）。
@@ -63,10 +64,21 @@ pub fn monitor_data(monitor: HMONITOR, want_id: bool) -> MonitorData {
     unsafe {
         let mut mi: MONITORINFOEXW = std::mem::zeroed();
         mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-        GetMonitorInfoW(monitor, (&raw mut mi).cast::<MONITORINFO>());
+        // 失敗したとき（表示の構成の切り替えの直後など）は、作業領域が 0 のままになり、ウィンドウが 1 画素に縮むため、
+        // 主画面の大きさにする（全体レビュー WIN-13）。
+        let got = GetMonitorInfoW(monitor, (&raw mut mi).cast::<MONITORINFO>()) != 0;
+        if !got {
+            mi.monitorInfo.rcWork = RECT {
+                left: 0,
+                top: 0,
+                right: GetSystemMetrics(SM_CXSCREEN).max(1),
+                bottom: GetSystemMetrics(SM_CYSCREEN).max(1),
+            };
+        }
         let (mut dx, mut dy) = (96u32, 96u32);
         GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dx, &raw mut dy);
-        let id = want_id
+        // 取得できなかったモニターの識別子は、求めない（保存した位置を、別のモニターのものとして上書きしない）。
+        let id = (want_id && got)
             .then(|| {
                 let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
                 dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
@@ -118,32 +130,30 @@ pub fn monitor_of(hwnd: HWND, own_monitor: bool, want_id: bool) -> MonitorData {
     monitor_data(monitor, want_id)
 }
 
-/// ウィンドウの上端と下端、左端（スクリーン座標）。
+/// ウィンドウの上端と下端、左端（スクリーン座標）。 取得に失敗したとき `None`（0 の矩形を、位置として使わない。
+/// 全体レビュー WIN-13）。
 #[must_use]
-pub fn current_bounds(hwnd: HWND) -> Rect {
-    // SAFETY: 構造体は 0 で初期化する。 失敗した場合は、0 のままになる。
+pub fn current_bounds(hwnd: HWND) -> Option<Rect> {
+    // SAFETY: 構造体は 0 で初期化する。 失敗した場合は、0 を返す。
     let r = unsafe {
         let mut r: RECT = std::mem::zeroed();
-        GetWindowRect(hwnd, &raw mut r);
+        if GetWindowRect(hwnd, &raw mut r) == 0 {
+            return None;
+        }
         r
     };
-    Rect {
+    Some(Rect {
         left: r.left,
         top: r.top,
         right: r.right,
         bottom: r.bottom,
-    }
+    })
 }
 
-/// ウィンドウの左上（スクリーン座標）。
+/// ウィンドウの左上（スクリーン座標）。 取得に失敗したとき `None`。
 #[must_use]
-pub fn current_position(hwnd: HWND) -> (i32, i32) {
-    // SAFETY: 構造体は 0 で初期化する。
-    unsafe {
-        let mut r: RECT = std::mem::zeroed();
-        GetWindowRect(hwnd, &raw mut r);
-        (r.left, r.top)
-    }
+pub fn current_position(hwnd: HWND) -> Option<(i32, i32)> {
+    current_bounds(hwnd).map(|b| (b.left, b.top))
 }
 
 /// クライアント領域の大きさから、タイトルバーと枠を含む、ウィンドウ全体の大きさを求める（`ui/10.11`）。
@@ -224,7 +234,9 @@ pub fn remember_current_position(hwnd: HWND) {
     if !with_app(|a| a.settings.ui.window.remember_position).unwrap_or(false) {
         return;
     }
-    let (left, top) = current_position(hwnd);
+    let Some((left, top)) = current_position(hwnd) else {
+        return;
+    };
     let monitor = monitor_of(hwnd, true, true);
     let Some(id) = monitor.id else { return };
     let saved = winpos::to_saved(left, top, monitor.work, monitor.dpi);
