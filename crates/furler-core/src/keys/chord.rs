@@ -46,6 +46,12 @@ impl Mods {
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
+
+    /// 修飾キーの数。
+    #[must_use]
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
 }
 
 /// キー（修飾キーを除く）。

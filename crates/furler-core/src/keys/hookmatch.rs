@@ -62,18 +62,25 @@ impl HookMatcher {
     }
 
     /// 呼び出しキーの判定に使う修飾キーを求める。 `os` は OS の状態、`tracked` は `ModTracker` の記録。
-    /// 記録は、呼び出しキーが必要とする修飾キーの不足を補うためだけに使う。 OS の状態に足して、ちょうど一致する呼び出しキーが
-    /// あるときだけ、足した結果を返し、なければ `os` を返す（記録が残った、不要な修飾キーが、一致を妨げない）。
+    /// 記録は、呼び出しキーが必要とする修飾キーの不足を補うためだけに使う。 次の順に判定する（記録が残った、不要な修飾キーが、
+    /// 一致を妨げず、登録の順に、結果が変わらないようにする。 全体レビュー KEY-04）。
+    /// (1) `os` に、ちょうど一致する呼び出しキーがあれば、`os`。 (2) `os` に記録を足した結果に、ちょうど一致する呼び出しキーが
+    /// あれば、その結果。 (3) 記録の一部を足して、ちょうど一致する呼び出しキーのうち、修飾キーの数が最も少ないものの修飾キー。
+    /// どれもなければ `os`。
     #[must_use]
     pub fn complete(&self, vk: u32, os: Mods, tracked: Mods) -> Mods {
-        self.keys
-            .iter()
-            .filter(|k| k.vk == vk)
-            .find_map(|k| {
-                let completed = os.with(tracked.intersect(k.mods));
-                (completed == k.mods).then_some(completed)
-            })
-            .unwrap_or(os)
+        let candidates = || self.keys.iter().filter(|k| k.vk == vk);
+        if candidates().any(|k| k.mods == os) {
+            return os;
+        }
+        let all = os.with(tracked);
+        if candidates().any(|k| k.mods == all) {
+            return all;
+        }
+        candidates()
+            .filter(|k| os.with(tracked.intersect(k.mods)) == k.mods)
+            .min_by_key(|k| k.mods.count())
+            .map_or(os, |k| k.mods)
     }
 
     /// 修飾キーの状態を求める価値がある入力か（呼び出しキーの仮想キーか、飲み込み中のキー）。
@@ -282,6 +289,9 @@ impl ModTracker {
             self.observe(vk, down, time_ms);
         } else if fired {
             if down {
+                // 期限が切れた記録（離しを取り逃がしたもの）は、時刻を更新して復活させず、捨てる（全体レビュー KEY-03）。
+                self.held
+                    .retain(|(_, t)| time_ms.wrapping_sub(*t) <= TRACK_VALID_MS);
                 for (_, t) in &mut self.held {
                     *t = time_ms;
                 }
@@ -722,5 +732,70 @@ mod tests {
         t.on_input(LWIN, true, false, false, 5_000);
         assert_eq!(t.mods(8_000), Mods::WIN, "3 秒ちょうどまでは、有効");
         assert_eq!(t.mods(8_001), Mods::NONE, "3 秒を過ぎたら、無効");
+    }
+
+    /// 成立した呼び出しキーの押下は、期限が切れた記録を復活させない（全体レビュー KEY-03）。
+    #[test]
+    fn keybindings_modes_6_fired_hotkey_does_not_revive_an_expired_modifier() {
+        let mut t = ModTracker::new();
+        t.observe(0x11, true, 0); // Ctrl（離しを取り逃がす）
+        t.observe(0x5B, true, 10_000); // Win
+        t.on_input(0x41, true, false, true, 10_100); // A が成立
+        assert_eq!(t.mods(10_200), Mods::WIN, "期限切れの Ctrl は復活しない");
+        assert_eq!(
+            t.mods(14_000),
+            Mods::NONE,
+            "成立した押下から 3 秒で、Win も切れる"
+        );
+    }
+
+    fn hk(vk: u32, mods: Mods) -> HookKey {
+        HookKey { vk, mods }
+    }
+
+    /// OS の状態に一致する呼び出しキーが、登録の順や、残った記録に、負けない（全体レビュー KEY-04）。
+    #[test]
+    fn keybindings_modes_6_complete_prefers_an_exact_os_match_over_stale_tracked_mods() {
+        let keys = [hk(0x41, Mods::WIN.with(Mods::SHIFT)), hk(0x41, Mods::WIN)];
+        let m = HookMatcher::new(&keys);
+        let stale = Mods::WIN.with(Mods::SHIFT);
+        assert_eq!(m.complete(0x41, Mods::WIN, stale), Mods::WIN);
+        // OS に Win だけ、記録に Shift（離しを取り逃がした）だけ: (3) 補う。
+        let only_shift = [hk(0x41, Mods::WIN.with(Mods::SHIFT))];
+        let m = HookMatcher::new(&only_shift);
+        assert_eq!(
+            m.complete(0x41, Mods::WIN, Mods::SHIFT),
+            Mods::WIN.with(Mods::SHIFT)
+        );
+        // 補っても一致しないときは、OS の状態。
+        assert_eq!(m.complete(0x42, Mods::WIN, Mods::SHIFT), Mods::WIN);
+        assert_eq!(m.complete(0x41, Mods::CTRL, Mods::SHIFT), Mods::CTRL);
+    }
+
+    /// (2) OS に記録を足した全体が一致する呼び出しキーを、部分の補完より優先する。 (3) は、修飾キーの数が最小のもの。
+    #[test]
+    fn keybindings_modes_6_complete_orders_full_then_minimal_completion() {
+        let ctrl_shift = Mods::CTRL.with(Mods::SHIFT);
+        let keys = [
+            hk(0x41, Mods::WIN.with(Mods::SHIFT)),
+            hk(0x41, Mods::WIN.with(ctrl_shift)),
+        ];
+        let m = HookMatcher::new(&keys);
+        // 記録が Ctrl と Shift、OS が Win: 全体（Win+Ctrl+Shift）に一致する 2 番目を、先頭の部分補完より優先する。
+        assert_eq!(
+            m.complete(0x41, Mods::WIN, ctrl_shift),
+            Mods::WIN.with(ctrl_shift)
+        );
+        // 全体に一致するものがなければ、補う数が最小のもの（登録の順でなく）。
+        let keys = [
+            hk(0x41, Mods::WIN.with(Mods::SHIFT).with(Mods::ALT)),
+            hk(0x41, Mods::WIN.with(Mods::SHIFT)),
+        ];
+        let m = HookMatcher::new(&keys);
+        let tracked = Mods::SHIFT.with(Mods::ALT).with(Mods::CTRL);
+        assert_eq!(
+            m.complete(0x41, Mods::WIN, tracked),
+            Mods::WIN.with(Mods::SHIFT)
+        );
     }
 }
