@@ -259,7 +259,7 @@ sequenceDiagram
 - 5.4（V2）: `LaunchError` の定型文の表示。 確認: 実機の表示
 - 5.5（V2）: 履歴の消去の確認の表示。 確認: 実機の操作
 - 5.9（V2）: External Launcher モードを開始できなかったときの理由の表示（`messages::external_launcher_unavailable_text`。 試験は、文言の分岐）。 確認: 実機の表示
-- 5.6（V2）: 警告の表示のクリックで、ログのフォルダーを開く。 確認: 実機の操作
+- 5.6（V2）: 通知領域のメニューの「Open data folder」で、ログのあるフォルダーを開く。 確認: 実機の操作
 - 6.1（V2）: `tray.rs` が `NIM_ADD`。 確認: 実機の表示
 - 6.2（V2）: アイコンのクリックでウィンドウを表示する。 確認: 実機の操作
 - 6.3（V2）: メニューの 5 項目。 確認: 実機の操作
@@ -607,7 +607,7 @@ pub struct NoticeCenter { /* 警告の列（最大 256 件。 超えた分は総
 impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, id: &str) -> bool; pub fn latest(&self) -> Option<&Diag>; pub fn count(&self) -> usize; pub fn take_unseen(&mut self) -> bool; pub fn mark_seen(&mut self); }
 ```
 
-- 警告は、`DiagBag` から来る（`nfr` の重複の抑制つき）。 ウィンドウが非表示の間は、未表示の印を立て、次の表示のときに、状態の領域に、最新の警告と総数を示す（要件 5.2）。 文言は、`Diag` の英語の定型文と、`Detail` だけで、内部の情報を含めない
+- 警告は、`DiagBag` から来る。 画面には、識別子ごとの最初の 1 件だけを出す（`first_per_id`。 `nfr` の重複の抑制。 ログには、全件を残す）。 ウィンドウが非表示の間は、未表示の印を立て、次の表示のときに、状態の領域に、最新の警告と総数を示す（要件 5.2）。 文言は、`Diag` の英語の定型文と、`Detail` だけで、内部の情報を含めない
 - 原因の解消（要件 5.7）: 履歴の保存が成功したとき（`save_history`。 失敗の後の再開を含む）、`resolve("store.write_failed")` で、保存の失敗の警告を外す。 総数と最新の警告は、残りから求める。 ログには、残す。 実機で、解消後も警告が残り続けることが判明した（2026-11-17）。 制限: スナップショットの保存の失敗も、同じ種類（`store.write_failed`）のため、履歴の保存の成功で外れる。 保存先の書き込みは、どれも同じ原因（権限、共有違反）で失敗するため、許容する
 
 
@@ -1898,7 +1898,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### Error Categories and Responses
 
 - 利用者への表示: 警告は、状態の領域に最新と総数。 検索のエラーは、入力欄の近くに、`QueryError` の定型文（英語）。 実行の失敗は、`LaunchError` の定型文と件数。 パスと内部の情報を含めない
-- 警告のクリックで、ログのフォルダーを開く（要件 5.6）。 ログの場所は、`%LOCALAPPDATA%\Furler\furler.log`
+- ログの場所は、通知領域のメニューの「Open data folder」（`MenuCommand::OpenData`）から辿れる（要件 5.6。 状態の領域の警告は、クリックを受け付けない）。 ログは、`%LOCALAPPDATA%\Furler\furler.log`
 - 履歴の消去の確認は、`MessageBoxW`（Yes と No。 既定は No。 英語）で行う。 表示の間は、`close_on_blur` を無視する
 
 

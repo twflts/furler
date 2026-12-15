@@ -22,7 +22,7 @@ use crate::hook::{HookResult, HookService, WM_APP_HOOK_KEY, WinHookApi, no_call_
 use crate::hotkey::{HotkeyService, HotkeyStatus, WinHotkeyApi};
 use crate::key_input::{KeyOutcome, current_mods};
 use furler_core::appconfig::{ReadEnv, settings_from_load};
-use furler_core::common::diag::{Detail, Diag, DiagBag, SafeText};
+use furler_core::common::diag::{Detail, Diag, DiagBag, SafeText, first_per_id};
 use furler_core::common::startup::Startup;
 use furler_core::common::store::Storage;
 use furler_core::common::trace::{self, Kind, Span};
@@ -1227,8 +1227,9 @@ pub fn run(startup: Startup) -> i32 {
     ensure_positions_loaded();
     // プロセスの開始から、検索できる状態まで（`nfr/3.4`。 保存したスナップショットの復元の後）。
     trace::start_at_origin(Kind::StartToSearchable).end();
-    for d in &diags {
-        with_app(|a| a.notice.push(d.clone()));
+    // 画面には、識別子ごとの最初の 1 件だけを出す（ログには、全件を残す。 全体レビュー UIR-04）。
+    for d in first_per_id(diags.clone()) {
+        with_app(|a| a.notice.push(d));
     }
     // 起動時の診断のうち、読み取りの診断は、ログに未記録のため追記する（起動の診断は、記録済み）。
     let new_diags: Vec<Diag> = diags.iter().skip(startup.diags.len()).cloned().collect();

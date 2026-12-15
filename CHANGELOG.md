@@ -55,6 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The warning line no longer keeps a count after every warning was resolved or expired (the count of warnings dropped over the 256 limit stayed), and a notice-level diagnostic (for example, that a cause was cleared) is no longer shown as a warning.
 - A temporary read failure of the saved window positions (for example, the file locked by another process) is reported as `store.unreadable` instead of damaged data, and the file is left as it is. At a display scale such as 150 %, reloading the settings no longer moves the window by 1 pixel.
 - When the window is narrow or the index name is long, the status row now shrinks the warning and then the index name so the match count and the index state on the right stay visible, and it no longer draws outside its area. While the External Launcher is shown, the count stays the number of search results (now stated in the specification).
+- The warning line counts each kind of warning once per batch (a settings file with many unknown keys no longer inflates the count; the log still has every entry). The log location is reached from the notification-area menu ("Open data folder"), and the specification (`ui` 5.6) no longer promises that clicking the warning opens it.
 
 
 ## [0.1.0] - 2026-12-11

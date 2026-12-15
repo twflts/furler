@@ -235,6 +235,20 @@ impl Diag {
     }
 }
 
+/// 識別子ごとの最初の診断だけを、順序を保って残す（画面用。 `DiagBag::shown` と同じ規則。 ログには、すべてを残す）。
+#[must_use]
+pub fn first_per_id(diags: Vec<Diag>) -> Vec<Diag> {
+    let mut seen: Vec<&'static str> = Vec::new();
+    diags
+        .into_iter()
+        .filter(|d| {
+            let first = !seen.contains(&d.id);
+            seen.push(d.id);
+            first
+        })
+        .collect()
+}
+
 /// 診断を集める。 同じ識別子は、画面では 1 回だけ数える。 ログには、すべてを渡す。
 #[derive(Debug, Default)]
 pub struct DiagBag {
@@ -531,6 +545,22 @@ mod tests {
             bag.shown().first().map(|d| d.detail.clone()),
             Some(Detail::Line(1))
         );
+    }
+
+    /// 画面に出す診断は、識別子ごとの最初の 1 件だけにする（全体レビュー UIR-04。 `DiagBag::shown` と同じ規則）。
+    #[test]
+    fn nfr_6_1_first_per_id_keeps_the_first_of_each_id_in_order() {
+        let list = vec![
+            Diag::new(CommonDiag::ConfigUnknownKey, Detail::Line(1)),
+            Diag::new(CommonDiag::StoreCorrupt, Detail::None),
+            Diag::new(CommonDiag::ConfigUnknownKey, Detail::Line(2)),
+            Diag::new(CommonDiag::StoreCorrupt, Detail::None),
+        ];
+        let out = first_per_id(list);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].detail, Detail::Line(1));
+        assert_eq!(out[1].id, "store.corrupt");
+        assert!(first_per_id(Vec::new()).is_empty());
     }
 
     #[test]

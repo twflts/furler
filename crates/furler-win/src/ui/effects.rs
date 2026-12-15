@@ -14,7 +14,7 @@ use furler_core::actions::report::{HistorySink, LaunchReport, diags as launch_di
 use furler_core::actions::runmode::parse_run_input;
 use furler_core::appconfig::{ReadEnv, settings_from_load};
 use furler_core::common::config_read;
-use furler_core::common::diag::{Diag, DiagBag};
+use furler_core::common::diag::{Diag, DiagBag, first_per_id};
 use furler_core::history;
 use furler_core::index::config::SearchTarget;
 use furler_core::keys::action::Action;
@@ -82,7 +82,8 @@ pub fn report_diags(diags: Vec<Diag>) {
         log.append_all(SystemTime::now(), &diags);
     }
     with_app(|a| {
-        for d in diags {
+        // 画面には、識別子ごとの最初の 1 件だけを出す（ログには、上で全件を追記済み。 全体レビュー UIR-04）。
+        for d in first_per_id(diags) {
             // 原因の解消を知らせる診断は、その警告を外し、警告に加えない（ログには残る）。
             match d.resolves {
                 Some(id) => {
