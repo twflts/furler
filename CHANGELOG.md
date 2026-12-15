@@ -54,6 +54,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Internal guards: a list that was cleared still drops results older than the last sequence number and ignores clicks below the visible rows, a draw size of 0 or less is not planned, an icon cache loaded with duplicate keys keeps one entry per key.
 - The warning line no longer keeps a count after every warning was resolved or expired (the count of warnings dropped over the 256 limit stayed), and a notice-level diagnostic (for example, that a cause was cleared) is no longer shown as a warning.
 - A temporary read failure of the saved window positions (for example, the file locked by another process) is reported as `store.unreadable` instead of damaged data, and the file is left as it is. At a display scale such as 150 %, reloading the settings no longer moves the window by 1 pixel.
+- When the window is narrow or the index name is long, the status row now shrinks the warning and then the index name so the match count and the index state on the right stay visible, and it no longer draws outside its area. While the External Launcher is shown, the count stays the number of search results (now stated in the specification).
 
 
 ## [0.1.0] - 2026-12-11

@@ -340,15 +340,19 @@ fn paint_lines(
             }
         }
         let y = area.top + vpad + i32::try_from(i).unwrap_or(0) * line_h;
-        draw_pieces(
-            app,
-            hdc,
-            &pieces,
-            area.left + app.metrics.pad / 2,
-            y,
-            style,
-            icon_index,
-        );
+        // 領域の外（右端）へ、はみ出して描かない（全体レビュー UIR-14）。
+        let app: &App = app;
+        clipped(hdc, area, || {
+            draw_pieces(
+                app,
+                hdc,
+                &pieces,
+                area.left + app.metrics.pad / 2,
+                y,
+                style,
+                icon_index,
+            );
+        });
     }
 }
 

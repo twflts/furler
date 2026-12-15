@@ -1027,7 +1027,8 @@ fn build_slots<'a>(
         .collect()
 }
 
-/// 1 行を配置する。 `avail_px` は、行の幅。 幅が足りないとき、`max_width` のない `dir`、`name`、残りの `dir` の順に削る。
+/// 1 行を配置する。 `avail_px` は、行の幅。 幅が足りないとき、`max_width` のない `dir`、`name`、残りの `dir`、`notice`、
+/// `index` の順に削る（後ろの 2 つは、状態の行で、右端の件数と作業の状態を残すため）。
 /// 削った結果、値が空になった要素は、前後の文字列も含めて表示しない。
 pub fn layout_line(
     line: &LineFormat,
@@ -1046,11 +1047,13 @@ pub fn layout_line(
             .fold(0i32, i32::saturating_add)
     };
     let mut deficit = total(&slots).saturating_sub(avail_px);
-    // 順序: 最大桁数のない dir、name、最大桁数のある dir。
+    // 順序: 最大桁数のない dir、name、最大桁数のある dir、notice、index。
     for (kind, only_unlimited) in [
         (ElemKind::Dir, true),
         (ElemKind::Name, false),
         (ElemKind::Dir, false),
+        (ElemKind::Notice, false),
+        (ElemKind::Index, false),
     ] {
         for slot in slots
             .iter_mut()
@@ -1653,6 +1656,57 @@ mod tests {
         );
         let last = p.last().unwrap();
         assert_eq!(last.x + last.width, 600);
+    }
+
+    fn long_status() -> StatusInfo {
+        StatusInfo {
+            ui_mode: crate::keys::controller::UiMode::Normal,
+            search_mode: crate::search::mode::Mode::Substring,
+            index_name: "A very long index name for the status row".into(),
+            count: CountSummary {
+                total: 3,
+                shown: 3,
+                limited: false,
+            },
+            activity: crate::ui::status::Activity::Indexing,
+            selected: 2,
+            notice: Some("The settings file could not be read.".into()),
+            kind_filter: crate::search::mode::KindFilter::All,
+        }
+    }
+
+    /// 幅が足りないとき、警告、インデックス名の順に縮め、右端の件数と作業の状態を残す（全体レビュー UIR-14）。
+    #[test]
+    fn ui_8_6_a_narrow_status_row_shrinks_the_notice_and_the_index_and_keeps_the_right_end() {
+        let line = &default_status_format().lines[0];
+        let info = long_status();
+        let wide = layout_line(line, &info, 2000, 16, &Cols8, &env());
+        let full = pieces_text(&wide);
+        assert!(full.contains("A very long index name") && full.contains("could not be read"));
+        let width_of = |avail: i32| {
+            let p = layout_line(line, &info, avail, 16, &Cols8, &env());
+            let used = p.last().map_or(0, |l| l.x + l.width);
+            (pieces_text(&p), used)
+        };
+        // 少し足りない: 警告だけを縮め、インデックス名は、そのまま。
+        let need: i32 = wide.iter().map(|p| p.width).sum();
+        let (text, used) = width_of(need - 80);
+        assert!(used <= need - 80, "{used}: {text}");
+        assert!(
+            text.contains("A very long index name for the status row"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("could not be read.") && text.contains("Indexing..."),
+            "{text}"
+        );
+        // とても狭い: インデックス名も縮める。 件数と作業の状態は、残る。
+        let (text, used) = width_of(need - 330);
+        assert!(used <= need - 330, "{used}: {text}");
+        assert!(
+            !text.contains("status row") && text.contains("|3|") && text.ends_with("Indexing..."),
+            "{text}"
+        );
     }
 
     #[test]
