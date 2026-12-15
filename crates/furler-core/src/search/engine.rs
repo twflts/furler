@@ -344,11 +344,18 @@ impl SearchEngine {
     }
 
     /// 直前の要求を、同じ番号で再実行する（表示する行を、結果の版で組み立てられないとき）。 要求がなければ、何もしない。
+    /// 直前の要求の読み取りと、待機中の要求の設定を、1 回のロックで行う（分けると、その間に別のスレッドが出した新しい要求を、
+    /// 古い要求が上書きする。 全体レビュー SRCH-09）。
     pub fn refresh(&self) {
-        let last = lock(&self.shared.state).last_request.clone();
-        if let Some(req) = last {
-            self.submit(req);
+        {
+            let mut st = lock(&self.shared.state);
+            let Some(req) = st.last_request.clone() else {
+                return;
+            };
+            st.pending = Some(req);
+            self.shared.cancel.store(true, Ordering::Relaxed);
         }
+        self.shared.wake.notify_one();
     }
 
     /// 停止する。
