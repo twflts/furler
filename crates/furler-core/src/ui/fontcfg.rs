@@ -277,6 +277,20 @@ fn area_fonts(
             latin,
         };
     };
+    // 利用者が、`face` を指定し、`cjk_face` を指定していないとき、CJK の文字も、その `face` を使う（`ui/9.2`）。 スタイルの
+    // 既定の CJK の書体は、利用者の指定が、どちらもないときだけ使う。
+    let user_face = face_chain
+        .iter()
+        .any(|(c, key)| *key != STYLE_KEY && !c.faces.is_empty());
+    let user_cjk = cjk_chain
+        .iter()
+        .any(|(c, key)| *key != STYLE_KEY && !c.cjk_faces.is_empty());
+    if user_face && !user_cjk {
+        return AreaFonts {
+            cjk: latin.clone(),
+            latin,
+        };
+    }
     let cjk_faces: Vec<Candidates<'_>> = cjk_chain
         .iter()
         .map(|(c, key)| Candidates {
@@ -427,6 +441,72 @@ mod tests {
 
     fn face(c: &FontChoice) -> Option<&str> {
         c.face.as_deref()
+    }
+
+    /// `modern` の既定（CJK は `Yu Gothic UI`）と、利用者の指定の組み合わせを解決する。
+    fn resolve_modern(
+        global: &FontConfig,
+        list: &FontConfig,
+        installed: Vec<&'static str>,
+    ) -> AreaFontSet {
+        let style = StyleFonts {
+            input: cfg2(&["Segoe UI Variable"], &[], None),
+            list: cfg2(&["Segoe UI Variable"], &["Yu Gothic UI", "Meiryo UI"], None),
+            status: cfg2(&["Segoe UI Variable"], &["Yu Gothic UI", "Meiryo UI"], None),
+        };
+        let mut bag = DiagBag::new();
+        resolve_fonts(
+            &FontSources {
+                global,
+                input: &cfg(&[], None),
+                list,
+                list_same_as_input: false,
+                status: &cfg(&[], None),
+                style: &style,
+            },
+            &Installed(installed),
+            &mut bag,
+        )
+    }
+
+    /// 全体レビュー UIR-01（`UIC-01`）、`ui/9.2`: `face` だけを指定したとき、CJK の文字も、その書体を使う
+    /// （スタイルの既定の CJK の書体を使わない）。 指定がなければ、スタイルの既定の CJK の書体を使う。
+    #[test]
+    fn ui_9_2_a_user_face_without_cjk_face_is_used_for_cjk_characters_too() {
+        let installed = vec![
+            "BIZ UDGothic",
+            "Segoe UI Variable",
+            "Yu Gothic UI",
+            "Meiryo UI",
+        ];
+        // 全体の `face` だけ。
+        let set = resolve_modern(
+            &cfg(&["BIZ UDGothic"], None),
+            &cfg(&[], None),
+            installed.clone(),
+        );
+        assert_eq!(face(&set.list.latin), Some("BIZ UDGothic"));
+        assert_eq!(face(&set.list.cjk), Some("BIZ UDGothic"));
+        assert_eq!(face(&set.status.cjk), Some("BIZ UDGothic"));
+        // 領域（一覧）の `face` だけ: 状態は、スタイルの既定のまま。
+        let set = resolve_modern(
+            &cfg(&[], None),
+            &cfg(&["BIZ UDGothic"], None),
+            installed.clone(),
+        );
+        assert_eq!(face(&set.list.cjk), Some("BIZ UDGothic"));
+        assert_eq!(face(&set.status.cjk), Some("Yu Gothic UI"));
+        // 利用者の `cjk_face` があれば、それを使う。
+        let set = resolve_modern(
+            &cfg2(&["BIZ UDGothic"], &["Meiryo UI"], None),
+            &cfg(&[], None),
+            installed.clone(),
+        );
+        assert_eq!(face(&set.list.cjk), Some("Meiryo UI"));
+        // 指定がなければ、スタイルの既定（`modern` の `Yu Gothic UI`）。
+        let set = resolve_modern(&cfg(&[], None), &cfg(&[], None), installed);
+        assert_eq!(face(&set.list.latin), Some("Segoe UI Variable"));
+        assert_eq!(face(&set.list.cjk), Some("Yu Gothic UI"));
     }
 
     /// CJK の範囲の境界: 各範囲の最初と最後は CJK、その前後は、隣の範囲でなければ、それ以外。
