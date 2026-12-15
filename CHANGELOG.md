@@ -47,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Launching with an external application now checks that every target still exists before starting it. Missing targets are removed from the index and the application is not started (before, the application was started with a path that did not exist, and the launch counted as a success).
 - A folder named like an executable (`foo.com`) on `PATH` is no longer resolved as the executable of a bare `exe` name, a drive-relative `exe` (`C:notepad.exe`) is treated as not found, and spaces around `exe` are trimmed.
 - Run mode (`F4`) checks whether the whole input exists only for absolute paths, so a file in Furler's own current folder no longer changes how the input is split. An input whose quoted first part is empty (`"" x`) is refused.
+- The retry with the `\\?\` prefix after a "not found" launch error now also happens when only the working folder is longer than 259 characters (before, only the file path length counted).
 
 
 ## [0.1.0] - 2026-12-11

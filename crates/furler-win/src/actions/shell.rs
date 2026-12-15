@@ -13,7 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// `ERROR_FILE_NOT_FOUND`、`ERROR_PATH_NOT_FOUND`、`ERROR_FILENAME_EXCED_RANGE`。 長いパスの再試行の対象。
 const LONG_PATH_RETRY_ERRORS: [u32; 3] = [2, 3, 206];
-/// 長いパス用の接頭辞を付けて、再試行する長さの下限（UTF-16 の符号単位）。
+/// 長いパス用の接頭辞を付けて、再試行する長さの下限（UTF-16 の符号単位）。 `file` と作業ディレクトリのどちらかが超えたとき（全体レビュー ACT-10）。
 const LONG_PATH_MIN_UNITS: usize = 260;
 
 /// 段階の `file` を、NUL で終わる UTF-16 にする。 孤立したサロゲートを含む名前は、元の UTF-16 を使う。
@@ -80,7 +80,9 @@ pub fn execute_step(step: &LaunchStep, allow_ui: bool) -> Result<(), u32> {
     let result = call(&first, params.as_deref(), dir.as_deref(), allow_ui);
     match result {
         Err(code)
-            if LONG_PATH_RETRY_ERRORS.contains(&code) && first.len() > LONG_PATH_MIN_UNITS =>
+            if LONG_PATH_RETRY_ERRORS.contains(&code)
+                && (first.len() > LONG_PATH_MIN_UNITS
+                    || dir.as_ref().is_some_and(|d| d.len() > LONG_PATH_MIN_UNITS)) =>
         {
             let long_dir = (!step.dir.is_empty()).then(|| wide(&to_extended(&step.dir)));
             call(
