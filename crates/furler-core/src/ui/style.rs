@@ -458,19 +458,24 @@ pub struct Opacities {
 
 impl Opacities {
     /// すべての部分が不透明か。 背景の素材を指定したのに素材が見えない（`ui.backdrop_hidden`。 `ui/13.6`）の判定に使う。
+    /// `status_visible` が偽のとき、状態の領域は表示しないため、検査しない（全体レビュー UIC-04）。
     #[must_use]
-    pub fn all_opaque(&self) -> bool {
+    pub fn all_opaque(&self, status_visible: bool) -> bool {
+        let status = if status_visible {
+            [self.status.inner, self.status.margin]
+        } else {
+            [OPAQUE; 2]
+        };
         [
             self.input.inner,
             self.input.margin,
             self.list.inner,
             self.list.margin,
-            self.status.inner,
-            self.status.margin,
             self.selected,
         ]
-        .iter()
-        .all(|&v| v >= OPAQUE)
+        .into_iter()
+        .chain(status)
+        .all(|v| v >= OPAQUE)
     }
 
     /// 一覧の行の背景の不透明度。 選択した行は、選択した行の不透明度、ほかは一覧の中の不透明度（`ui/13.17`）。
@@ -485,10 +490,10 @@ impl Opacities {
 }
 
 /// 背景の素材が見えないことを警告するか（`ui.backdrop_hidden`。 `ui/13.6`）。 素材を使っていて、すべての部分が
-/// 不透明の場合に真。
+/// 不透明の場合に真。 表示しない状態の領域は、数えない（`status_visible`）。
 #[must_use]
-pub fn backdrop_hidden(in_use: Backdrop, opacities: &Opacities) -> bool {
-    in_use.alpha_buffer() && opacities.all_opaque()
+pub fn backdrop_hidden(in_use: Backdrop, opacities: &Opacities, status_visible: bool) -> bool {
+    in_use.alpha_buffer() && opacities.all_opaque(status_visible)
 }
 
 /// 背景の不透明度を、部分ごとに決める（`ui/13.14`、`13.17`）。
@@ -627,7 +632,8 @@ pub fn edit_plan(
     caret_color_set: bool,
     high_contrast: bool,
 ) -> EditPlan {
-    let backdrop = in_use != Backdrop::None;
+    // 全体のアルファ（`Layered`）は、画素ごとのアルファのバッファを使わないため、入力欄を横取りして描かない（`ui/17.3`）。
+    let backdrop = in_use.alpha_buffer();
     let paint = if !backdrop {
         EditPaint::Native
     } else if input_opacity >= OPAQUE {
@@ -709,13 +715,13 @@ mod tests {
         // `none` と `layered` は、すべて不透明（`layered` の全体のアルファは OS が掛ける）。
         for b in [Backdrop::None, Backdrop::Layered] {
             assert!(
-                resolve_opacity(b, &w, &none, Some(false)).all_opaque(),
+                resolve_opacity(b, &w, &none, Some(false)).all_opaque(true),
                 "{b:?}"
             );
             assert!(opacity_ignored(b, false, &w), "{b:?}");
             assert!(!opacity_ignored(b, false, &user), "{b:?}");
             assert!(
-                !backdrop_hidden(b, &resolve_opacity(b, &w, &none, Some(false))),
+                !backdrop_hidden(b, &resolve_opacity(b, &w, &none, Some(false)), true),
                 "{b:?}"
             );
         }
@@ -723,7 +729,8 @@ mod tests {
         assert!(!opacity_ignored(Backdrop::Transparent, false, &w));
         assert!(!backdrop_hidden(
             Backdrop::Transparent,
-            &resolve_opacity(Backdrop::Transparent, &user, &none, Some(false))
+            &resolve_opacity(Backdrop::Transparent, &user, &none, Some(false)),
+            true,
         ));
         assert!(backdrop_hidden(
             Backdrop::Transparent,
@@ -735,7 +742,8 @@ mod tests {
                 },
                 &none,
                 Some(false)
-            )
+            ),
+            true,
         ));
     }
 
@@ -817,7 +825,7 @@ mod tests {
                 selected: 100,
             }
         );
-        assert!(o.all_opaque());
+        assert!(o.all_opaque(true));
     }
 
     /// 指定がなければ、スタイルの既定（入力 100、一覧と状態はライト 50・ダーク 30、マージン 0、選択 100。 `ui/16.7`）。
@@ -838,7 +846,7 @@ mod tests {
                 selected: 100,
             }
         );
-        assert!(!o.all_opaque());
+        assert!(!o.all_opaque(true));
         // ダークの内容の層は、薄い（30。 `ui/16.7`）。 入力、マージン、選択は、ライトと同じ。
         let d = resolve_opacity(
             Backdrop::Acrylic,
@@ -1034,7 +1042,7 @@ mod tests {
             &global,
             Some(false),
         );
-        assert!(o.all_opaque(), "{o:?}");
+        assert!(o.all_opaque(true), "{o:?}");
         // 不透明度の指定があれば、色を指定しても、その不透明度で塗る。
         let user = UserOpacity {
             window: Some(50),
@@ -1072,7 +1080,7 @@ mod tests {
             status: area(100, 100),
             selected: 100,
         };
-        assert!(full.all_opaque());
+        assert!(full.all_opaque(true));
         let lowered: [fn(&mut Opacities); 7] = [
             |o| o.input.inner = 99,
             |o| o.input.margin = 99,
@@ -1085,7 +1093,59 @@ mod tests {
         for (i, lower) in lowered.iter().enumerate() {
             let mut o = full;
             lower(&mut o);
-            assert!(!o.all_opaque(), "{i}");
+            assert!(!o.all_opaque(true), "{i}");
+        }
+    }
+
+    /// 全体レビュー UIC-04: 状態の領域を表示しないとき、その不透明度（指定がなければ、既定の半透明）は、素材が見えるかの判定に使わない。
+    #[test]
+    fn ui_13_6_a_hidden_status_area_is_ignored_by_backdrop_hidden() {
+        let opaque = area(100, 100);
+        let o = Opacities {
+            input: opaque,
+            list: opaque,
+            status: area(50, 30),
+            selected: 100,
+        };
+        assert!(!backdrop_hidden(Backdrop::Mica, &o, true), "表示中の半透明");
+        assert!(
+            backdrop_hidden(Backdrop::Mica, &o, false),
+            "非表示なら、素材は見えない"
+        );
+        // 状態以外が半透明なら、非表示でも、素材は見える。
+        let some = Opacities {
+            list: area(40, 100),
+            ..o
+        };
+        assert!(!backdrop_hidden(Backdrop::Mica, &some, false));
+        assert!(!backdrop_hidden(Backdrop::None, &o, false));
+    }
+
+    /// 全体レビュー UIC-03: 入力欄の横取り描画は、画素ごとのアルファの方式（素材と `Transparent`）だけ。 `Layered` と `None` は、そのまま。
+    #[test]
+    fn ui_17_3_a_layered_window_does_not_take_over_the_edit_painting() {
+        for b in [Backdrop::None, Backdrop::Layered] {
+            let plan = edit_plan(b, 100, false, false);
+            assert_eq!(plan.paint, EditPaint::Native, "{b:?}");
+            assert!(!plan.own_caret, "{b:?}");
+        }
+        let plan = edit_plan(Backdrop::Layered, 100, true, false);
+        assert_eq!(plan.paint, EditPaint::Native);
+        assert!(plan.own_caret, "カーソルの色の指定は、従来どおり");
+        for b in [
+            Backdrop::Mica,
+            Backdrop::Acrylic,
+            Backdrop::MicaAlt,
+            Backdrop::Transparent,
+        ] {
+            let plan = edit_plan(b, 100, false, false);
+            assert_eq!(plan.paint, EditPaint::Buffered, "{b:?}");
+            assert!(plan.own_caret, "{b:?}");
+            assert_eq!(
+                edit_plan(b, 60, false, false).paint,
+                EditPaint::Matte(60),
+                "{b:?}"
+            );
         }
     }
 
@@ -1103,9 +1163,9 @@ mod tests {
             selected: 60,
             ..full
         };
-        assert!(backdrop_hidden(Backdrop::Mica, &full));
-        assert!(!backdrop_hidden(Backdrop::None, &full));
-        assert!(!backdrop_hidden(Backdrop::Mica, &partial));
+        assert!(backdrop_hidden(Backdrop::Mica, &full, true));
+        assert!(!backdrop_hidden(Backdrop::None, &full, true));
+        assert!(!backdrop_hidden(Backdrop::Mica, &partial, true));
         assert_eq!((partial.row(true), partial.row(false)), (60, 40));
     }
 

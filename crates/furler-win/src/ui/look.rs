@@ -383,7 +383,8 @@ pub fn sync_backdrop(reextend: bool) {
     // 素材の上の層の既定は、`modern` だけ（`ui/16.7`）。 `classic` は、従来どおり素材だけ。
     let layer_dark = with_app(|a| a.settings.ui.layer_dark(os_apps_use_dark(), in_use)).flatten();
     let opacities = resolve_opacity(in_use, &user, &colors, layer_dark);
-    let hidden = backdrop_hidden(in_use, &opacities);
+    let status_visible = with_app(|a| a.settings.ui.status.visible).unwrap_or(true);
+    let hidden = backdrop_hidden(in_use, &opacities, status_visible);
     let ignored = opacity_ignored(in_use, hc, &user);
     let (caret_set, input, brush, dpi) = look;
     let plan = edit_plan(in_use, opacities.input.inner, caret_set, hc);
