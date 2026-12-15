@@ -642,6 +642,8 @@ impl App {
     pub fn clear_args_method(&mut self) {
         self.args_method = None;
         self.method_choice = None;
+        // 方法の一覧の間に、検索結果が替わっていたときのため、行を引き直す（全体レビュー ACT-06）。
+        self.refresh_rows();
     }
 
     /// ラベルの装飾（`Args:` と `Run:` で別。 通常のモードでは `None`。 要件 14.12）。

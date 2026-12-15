@@ -517,12 +517,26 @@ pub fn run_effect(effect: Effect) {
             // 通常のモードから入るときは、検索語を保存し、出るときに戻す。
             let text = window::edit_text();
             let changed = with_app(|a| {
-                let new = a.targets().into_iter().next();
+                let in_args = a.args_target.is_some();
+                // 方法の一覧を表示したまま入るとき（`ArgsKeepingList`）は、方法を選ぶ対象と、入る前の検索語を、引き継ぐ。
+                // 引数入力モードの間は、選択（残っていても）でなく、現在の行を、対象にする（全体レビュー ACT-06、KEY-13）。
+                let new = match &a.method_choice {
+                    Some(choice) => Some(choice.target.clone()),
+                    None if in_args => a.current_target(),
+                    None => a.targets().into_iter().next(),
+                };
                 let changed = a.args_target != new;
-                if a.args_target.is_none() {
-                    a.query_before_args = Some(text);
+                if !in_args {
+                    let kept = a
+                        .method_choice
+                        .as_ref()
+                        .and_then(|c| c.query_at_start.clone());
+                    a.query_before_args = Some(kept.unwrap_or(text));
                 }
                 if changed {
+                    if in_args {
+                        a.selection.clear();
+                    }
                     a.args_target = new;
                 }
                 changed
@@ -545,13 +559,21 @@ pub fn run_effect(effect: Effect) {
             redraw();
         }
         Effect::ConfirmMethodChoice => {
-            with_app(super::app::App::confirm_method_choice);
+            with_app(|a| {
+                a.confirm_method_choice();
+                a.refresh_rows();
+            });
             window::relayout();
             redraw();
         }
         Effect::CancelMethodChoice => {
-            let before =
-                with_app(|a| a.method_choice.take().and_then(|c| c.query_at_start)).flatten();
+            // 方法の一覧の間に届いた検索結果で、一覧が替わっていたときのため、行を引き直す（全体レビュー ACT-06）。
+            let before = with_app(|a| {
+                let before = a.method_choice.take().and_then(|c| c.query_at_start);
+                a.refresh_rows();
+                before
+            })
+            .flatten();
             window::relayout();
             redraw();
             // 通常のモードから入り、その間に検索語が変わっていたときは、検索し直す（モードの間は、検索しない）。
@@ -822,9 +844,19 @@ pub fn reload() {
             let (hotkey_results, hook_result, restore) = with_app(|a| {
                 // 通常のモード以外（実行、引数入力）だった場合、入力欄は検索語でない。 モードを初期にするため、
                 // 引数入力モードに入る前の検索語（なければ空）に戻す。
+                // 通常のモードから入った External Launcher モードでは、入る前の検索語に戻す（空にしない。 全体レビュー ACT-06）。
                 let restore = (a.controller.mode()
                     != furler_core::keys::controller::UiMode::Normal)
-                    .then(|| a.query_before_args.take().unwrap_or_default());
+                    .then(|| {
+                        a.query_before_args
+                            .take()
+                            .or_else(|| {
+                                a.method_choice
+                                    .as_ref()
+                                    .and_then(|c| c.query_at_start.clone())
+                            })
+                            .unwrap_or_default()
+                    });
                 a.args_target = None;
                 a.clear_args_method();
                 a.query_before_args = None;
