@@ -52,6 +52,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Emoji joined by a zero-width joiner after a variation selector (`❤️‍🔥`, `🏳️‍🌈`) are no longer marked as a hidden character in file names.
 - `prefix`, `suffix` and `ellipsis` in the row and status formats now show bidirectional and other invisible characters visibly, like file names, and an empty `ellipsis` no longer leaves a lone `prefix` and `suffix` such as `()`.
 - Internal guards: a list that was cleared still drops results older than the last sequence number and ignores clicks below the visible rows, a draw size of 0 or less is not planned, an icon cache loaded with duplicate keys keeps one entry per key.
+- The warning line no longer keeps a count after every warning was resolved or expired (the count of warnings dropped over the 256 limit stayed), and a notice-level diagnostic (for example, that a cause was cleared) is no longer shown as a warning.
 
 
 ## [0.1.0] - 2026-12-11

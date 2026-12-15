@@ -1,7 +1,7 @@
 //! 警告の保持（`ui/5.1`、`5.2`、`5.7`）。 最新の警告と総数を持ち、非表示の間の警告を、次の表示で示す。
 //! 原因が解消した警告（保存の再開など）は、種類（`id`）を指定して外せる。
 
-use crate::common::diag::Diag;
+use crate::common::diag::{Diag, Severity};
 use std::time::Duration;
 
 /// 保持する警告の上限。 超えた分は、古いものから捨てる（総数には含める）。
@@ -32,9 +32,10 @@ impl NoticeCenter {
         Self::default()
     }
 
-    /// 警告を加える。 未表示の印を立てる。 ログ専用の診断（`Diag::log_only`）は、加えない。
+    /// 警告を加える。 未表示の印を立てる。 ログ専用の診断（`Diag::log_only`）と、通知（`Severity::Info`。
+    /// 原因の解消など、利用者の対応を要しない出来事）は、加えない。
     pub fn push(&mut self, d: Diag) {
-        if d.log_only {
+        if d.log_only || d.severity == Severity::Info {
             return;
         }
         if self.entries.len() >= MAX_ENTRIES {
@@ -62,6 +63,7 @@ impl NoticeCenter {
         }
         self.entries
             .retain(|e| !(e.diag.auto_dismiss && e.shown >= limit));
+        self.forget_dropped_when_empty();
         self.entries.len() != before
     }
 
@@ -75,7 +77,15 @@ impl NoticeCenter {
     pub fn resolve(&mut self, id: &str) -> bool {
         let before = self.entries.len();
         self.entries.retain(|e| e.diag.id != id);
+        self.forget_dropped_when_empty();
         self.entries.len() != before
+    }
+
+    /// 保持する警告がなくなったら、捨てた件数も 0 に戻す（外した後も、総数が残らないように）。
+    fn forget_dropped_when_empty(&mut self) {
+        if self.entries.is_empty() {
+            self.dropped = 0;
+        }
     }
 
     /// 最新の警告。
@@ -201,6 +211,40 @@ mod tests {
 
     fn dismissible() -> Diag {
         Diag::new(crate::watch::WatchDiag::AccessDenied, Detail::Count(3))
+    }
+
+    /// 全件を外したら、捨てた件数も 0 に戻る（外した後も、総数が残らない。 全体レビュー UIR-12）。
+    #[test]
+    fn ui_5_1_the_dropped_count_is_cleared_when_every_warning_is_resolved() {
+        let mut n = NoticeCenter::new();
+        for _ in 0..(MAX_ENTRIES + 3) {
+            n.push(diag());
+        }
+        assert!(n.resolve("config.syntax"));
+        assert_eq!(n.count(), 0);
+        assert!(n.latest().is_none() && n.summary_text().is_none());
+    }
+
+    /// 時間で外して空になったときも、同じ。
+    #[test]
+    fn ui_5_8_the_dropped_count_is_cleared_when_the_last_dismissible_warning_expires() {
+        let (sec, limit) = (Duration::from_secs(1), Duration::from_secs(2));
+        let mut n = NoticeCenter::new();
+        for _ in 0..(MAX_ENTRIES + 3) {
+            n.push(dismissible());
+        }
+        assert!(n.tick(sec, limit) || n.tick(sec, limit));
+        assert_eq!(n.count(), 0);
+    }
+
+    /// 通知（`Severity::Info`）は、画面の警告に加えない（ログには残る）。
+    #[test]
+    fn ui_5_1_an_info_diag_is_not_added_to_the_warnings() {
+        use crate::watch::WatchDiag;
+        let mut n = NoticeCenter::new();
+        n.push(Diag::new(WatchDiag::AccessDeniedCleared, Detail::None));
+        assert_eq!(n.count(), 0);
+        assert!(!n.take_unseen());
     }
 
     /// 自動で外す警告は、表示した時間が上限に達したときだけ外す。 ほかの警告は、時間では外さない。
