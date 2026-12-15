@@ -26,7 +26,7 @@ minimum_test_timeout = 10
 exclude_re = [
     # ---- A. 論理的に等価（結果が必ず同じ） ----
     'index/snapshot\.rs:\d+:\d+: replace \| with \^ in put_varint',           # 第 7 ビットは常に 0
-    'index/build\.rs:95:\d+: replace > with >= in walk_definition',           # 長さが同じなら根そのもの
+    'index/build\.rs:99:\d+: replace > with >= in walk_definition',           # 長さが同じなら根そのもの
     'index/config\.rs:.*replace > with >= in read_indexes',                    # 直前の腕が 128 文字以下を受ける
     'index/data\.rs:.*replace match guard p != NO_PARENT with true in IndexData::dir_path',  # 次の周回で打ち切る
     'index/event\.rs:.*replace Lister::first_visit -> bool with true',         # 既定の実装も true

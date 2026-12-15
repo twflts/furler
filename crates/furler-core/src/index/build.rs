@@ -92,6 +92,10 @@ pub fn walk_definition(
     } else {
         return 0;
     };
+    // 再帰しない定義は、根の直下だけを登録する。 根より深い範囲は、列挙しない（読み取りの失敗も、数えない。 全体レビュー IDX-06）。
+    if start.len() > root.len() && !def.options().recurse {
+        return 0;
+    }
     if start.len() > root.len()
         && (def.is_pruned(start)
             || !def
@@ -400,6 +404,35 @@ mod tests {
         };
         let data = build(&mut t, &[def("C:\\r", &[], &[], shallow)]);
         assert_eq!(paths(&data), vec!["C:\\r\\a.txt", "C:\\r\\b.doc"]);
+    }
+
+    /// 再帰しない定義は、根より深い範囲を列挙しない（読めない場合の失敗も数えない。 全体レビュー IDX-06）。
+    #[test]
+    fn index_2_1_a_non_recursive_definition_does_not_list_a_scope_below_its_root() {
+        let mut t = tree();
+        t.fail_listing("C:\\r\\sub", ListError::AccessDenied);
+        let shallow = Options {
+            recurse: false,
+            include_dirs: true,
+            ..Options::default()
+        };
+        let d = def("C:\\r", &[], &[], shallow);
+        let mut seen = 0;
+        assert_eq!(
+            walk_definition(&mut t, &d, "C:\\r\\sub", &mut |_| seen += 1),
+            0
+        );
+        assert_eq!(seen, 0);
+        // 対照: 再帰する定義は、列挙して、失敗を数える。
+        let o = Options {
+            include_dirs: true,
+            ..Options::default()
+        };
+        let deep = def("C:\\r", &[], &[], o);
+        assert_eq!(
+            walk_definition(&mut t, &deep, "C:\\r\\sub", &mut |_| seen += 1),
+            1
+        );
     }
 
     #[test]
