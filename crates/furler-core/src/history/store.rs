@@ -86,14 +86,14 @@ impl HistoryStore {
     }
 
     fn changed(&self) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.generation.fetch_add(1, Ordering::Release);
         self.save_requested.store(true, Ordering::Release);
     }
 
     /// 記録の有効と無効を切り替える。 既存の履歴は消さない。
     pub fn set_enabled(&self, enabled: bool) {
         if self.enabled.swap(enabled, Ordering::Relaxed) != enabled {
-            self.generation.fetch_add(1, Ordering::Relaxed);
+            self.generation.fetch_add(1, Ordering::Release);
         }
     }
 
@@ -114,7 +114,7 @@ impl HistoryStore {
             evict_oldest(&mut t);
         }
         drop(t);
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.generation.fetch_add(1, Ordering::Release);
     }
 
     /// 全件を削除し、保存を要求する。 有効と無効のどちらでも実行する。
@@ -210,7 +210,7 @@ impl HistorySink for HistoryStore {
 
 impl HistoryRanks for HistoryStore {
     fn generation(&self) -> u64 {
-        self.generation.load(Ordering::Relaxed)
+        self.generation.load(Ordering::Acquire)
     }
 
     fn entries(&self) -> Vec<(String, u64)> {

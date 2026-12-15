@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The differential scan at startup no longer lists a definition whose root is excluded by `index_exclude`. Before, it could log needless `scan.access_denied` warnings for such a folder.
+- A history change (a new entry, or clearing the history) that happened while the search order was being refreshed is no longer missed. Before, the old history could stay in use for up to one hour.
 
 
 ## [0.1.0] - 2026-12-11

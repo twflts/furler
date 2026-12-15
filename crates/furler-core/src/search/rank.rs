@@ -69,6 +69,9 @@ impl ResolvedHistory {
         history: &dyn HistoryRanks,
         now: Instant,
     ) -> Self {
+        // 世代を、データより先に読む。 後に読むと、取得の後に履歴が変わったとき、古いデータを新しい世代に結び付け、
+        // 次に変わるまで（または 1 時間）更新されない。 先に読めば、変わった世代との差で、次の確認が作り直す。
+        let generation = history.generation();
         let mut ranks: Vec<(u32, u64)> = history
             .entries()
             .into_iter()
@@ -79,7 +82,7 @@ impl ResolvedHistory {
         ranks.dedup_by_key(|r| r.0);
         Self {
             index: Some(index),
-            generation: history.generation(),
+            generation,
             version: Some(view.version()),
             resolved_at: Some(now),
             ranks,
@@ -472,6 +475,34 @@ mod tests {
                 &select_top(&g.view(), &matches, &resolved, 10, KindOrder::None)
             ),
             vec!["C:\\d\\a", "C:\\d\\b"]
+        );
+    }
+
+    /// 全体レビュー SRCH-01: 履歴が `entries()` の最中に変わったとき、解決の結果を、変わる前の世代に結び付ける
+    /// （変わった後の世代に結び付けると、古い履歴が、次の更新まで使われ続ける）。
+    #[test]
+    fn search_5_5_a_history_change_during_resolve_leaves_the_result_stale() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        struct ChangesWhileRead(AtomicU64);
+        impl HistoryRanks for ChangesWhileRead {
+            fn generation(&self) -> u64 {
+                self.0.load(Ordering::SeqCst)
+            }
+            fn entries(&self) -> Vec<(String, u64)> {
+                // データを渡した直後に、別のスレッドが、履歴を変えた（世代が進んだ）状況。
+                let data = vec![("C:\\d\\b".to_string(), 10)];
+                self.0.fetch_add(1, Ordering::SeqCst);
+                data
+            }
+        }
+        let s = set_with(&["C:\\d\\a", "C:\\d\\b"]);
+        let g = s.read(0).unwrap();
+        let now = Instant::now();
+        let h = ChangesWhileRead(AtomicU64::new(1));
+        let r = ResolvedHistory::resolve(0, &g.view(), &h, now);
+        assert!(
+            r.is_stale(0, h.generation(), g.view().version(), now),
+            "古いデータを、新しい世代として保持しない"
         );
     }
 
