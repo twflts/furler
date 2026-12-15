@@ -42,7 +42,7 @@ use furler_core::ui::rowfmt::Measure;
 use furler_core::ui::settings::UiDiag;
 use furler_core::ui::textstyle::Attrs;
 use furler_core::ui::theme::Rgb;
-use furler_core::ui::winpos::{PositionTable, refit_height, to_placement, to_saved};
+use furler_core::ui::winpos::{PositionTable, clamp_to_work, refit_height, to_placement};
 use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -298,9 +298,8 @@ fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag
         a.layout = a.compute_layout(a.layout.width, lw);
         let size = outer_size(hwnd, (a.layout.width, a.layout.height), dpi);
         let placement = match (how, current) {
-            (Place::KeepClamped, Some((x, y))) => {
-                to_placement(to_saved(x, y, work, dpi), work, dpi, size)
-            }
+            // 同じモニターで位置を保つ（96 DPI への往復の丸めで、1 画素ずれない。 全体レビュー UIC-09）。
+            (Place::KeepClamped, Some((x, y))) => clamp_to_work(x, y, work, size),
             (Place::KeepExact, Some((x, y))) => Placement {
                 x,
                 y,

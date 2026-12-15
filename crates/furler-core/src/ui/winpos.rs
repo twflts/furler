@@ -7,7 +7,7 @@
 
 use super::layout::{Placement, Rect};
 use crate::common::diag::{CommonDiag, Detail, Diag, DiagBag, StoreKind};
-use crate::common::store::{Dir, Storage};
+use crate::common::store::{Dir, Storage, StoreError};
 
 /// 保存先のファイル名（ローカル用フォルダー）。
 pub const FILE_NAME: &str = "window_pos.toml";
@@ -168,6 +168,14 @@ pub fn load(storage: &mut Storage, bag: &mut DiagBag) -> PositionTable {
     let bytes = match storage.read_limited(Dir::Local, FILE_NAME, MAX_FILE_BYTES) {
         Ok(None) => return PositionTable::default(),
         Ok(Some(bytes)) => bytes,
+        // 入出力の失敗（他のプロセスのロクなど）は、破損でない。 警告して、空で始める（ファイルは、そのままにする）。
+        Err(StoreError::Io { .. }) => {
+            bag.push(Diag::new(
+                CommonDiag::StoreUnreadable,
+                Detail::Store(StoreKind::WindowPos),
+            ));
+            return PositionTable::default();
+        }
         Err(_) => {
             bag.push(corrupt());
             return PositionTable::default();
@@ -228,20 +236,24 @@ pub fn to_saved(window_left: i32, window_top: i32, work: Rect, dpi: u32) -> Save
 #[must_use]
 pub fn to_placement(saved: SavedPos, work: Rect, dpi: u32, size: (i32, i32)) -> Placement {
     let dpi = effective_dpi(dpi);
+    let scale = |v: i32| i32::try_from(round_div(i64::from(v) * dpi, 96)).unwrap_or(0);
+    clamp_to_work(
+        work.left.saturating_add(scale(saved.dx)),
+        work.top.saturating_add(scale(saved.dy)),
+        work,
+        size,
+    )
+}
+
+/// 画素の位置（`left`、`top`）に置くウィンドウを、作業領域に収める（`to_placement` と同じ補正。 DPI の換算は通さない）。
+/// 同じモニターのまま位置を保つとき、96 DPI への往復の丸めで、1 画素ずれるのを避ける。
+#[must_use]
+pub fn clamp_to_work(left: i32, top: i32, work: Rect, size: (i32, i32)) -> Placement {
     let width = size.0.clamp(1, work.width().max(1));
     let height = size.1.clamp(1, work.height().max(1));
-    let scale = |v: i32| i32::try_from(round_div(i64::from(v) * dpi, 96)).unwrap_or(0);
-    let x = work
-        .left
-        .saturating_add(scale(saved.dx))
-        .clamp(work.left, (work.right - width).max(work.left));
-    let y = work
-        .top
-        .saturating_add(scale(saved.dy))
-        .clamp(work.top, (work.bottom - height).max(work.top));
     Placement {
-        x,
-        y,
+        x: left.clamp(work.left, (work.right - width).max(work.left)),
+        y: top.clamp(work.top, (work.bottom - height).max(work.top)),
         width,
         height,
     }
@@ -560,5 +572,48 @@ mod tests {
         let t = load(&mut s, &mut bag);
         assert_eq!((t.len(), ids(&bag)), (1, vec!["store.corrupt"]));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// 読み込みの入出力の失敗（他のプロセスのロクなど）は、破損と区別する（全体レビュー UIC-09）。 退避もしない。
+    #[test]
+    fn ui_10_9_an_io_failure_while_reading_is_not_reported_as_corrupt() {
+        let (mut s, root) = storage("io");
+        // ファイルの代わりにフォルダーがあると、読み込みが入出力の失敗になる。
+        std::fs::create_dir(root.join("l").join(FILE_NAME)).unwrap();
+        let mut bag = DiagBag::new();
+        assert!(load(&mut s, &mut bag).is_empty());
+        assert_eq!(ids(&bag), vec!["store.unreadable"]);
+        assert!(!root.join("l").join(BAD_FILE_NAME).exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// 同じモニターで、収まる位置は、そのまま保つ（96 DPI への往復の丸めで、1 画素ずれない。 全体レビュー UIC-09）。
+    #[test]
+    fn ui_10_7_clamp_to_work_keeps_a_fitting_position_exactly_at_a_fractional_scale() {
+        let w = work(0, 0, 1920, 1080);
+        for x in 0..400 {
+            let p = clamp_to_work(x, 7 + x, w, (300, 200));
+            assert_eq!((p.x, p.y), (x, 7 + x));
+        }
+        // 往復の換算では、ずれる位置がある（この試験が、ずれを検出できる）。
+        let drifts = (0..400).any(|x| {
+            let p = to_placement(to_saved(x, 0, w, 144), w, 144, (300, 200));
+            p.x != x
+        });
+        assert!(drifts);
+    }
+
+    #[test]
+    fn ui_10_7_clamp_to_work_pulls_a_window_back_into_the_work_area() {
+        let w = work(100, 50, 1100, 850);
+        // 右と下にはみ出す: はみ出さない位置まで戻す。
+        let p = clamp_to_work(1000, 800, w, (300, 200));
+        assert_eq!((p.x, p.y, p.width, p.height), (800, 650, 300, 200));
+        // 左と上にはみ出す: 端に揃える。
+        let p = clamp_to_work(-500, -500, w, (300, 200));
+        assert_eq!((p.x, p.y), (100, 50));
+        // 作業領域より大きい: 作業領域に縮める。
+        let p = clamp_to_work(0, 0, w, (5000, 5000));
+        assert_eq!((p.x, p.y, p.width, p.height), (100, 50, 1000, 800));
     }
 }

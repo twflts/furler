@@ -319,6 +319,8 @@ pub enum CommonDiag {
     StoreCorrupt,
     /// ストアのファイルが上限を超えた。
     StoreTooLarge,
+    /// ストアのファイルを読めなかった（入出力の失敗。 破損ではない）。
+    StoreUnreadable,
     /// 内部のエラー（パニック）。
     InternalPanic,
 }
@@ -338,6 +340,7 @@ impl DiagKind for CommonDiag {
             Self::StoreWriteFailed => "store.write_failed",
             Self::StoreCorrupt => "store.corrupt",
             Self::StoreTooLarge => "store.too_large",
+            Self::StoreUnreadable => "store.unreadable",
             Self::InternalPanic => "internal.panic",
         }
     }
@@ -373,6 +376,7 @@ impl DiagKind for CommonDiag {
             Self::StoreWriteFailed => "Saving failed. It will be retried at the next save.",
             Self::StoreCorrupt => "Saved data is damaged and was not used.",
             Self::StoreTooLarge => "Saved data is too large and was not used.",
+            Self::StoreUnreadable => "Saved data could not be read and was not used.",
             Self::InternalPanic => "An internal error occurred.",
         }
     }
@@ -390,7 +394,7 @@ mod tests {
         assert_eq!(SafeText::from_config("日本語 ok").as_str(), "日本語 ok");
     }
 
-    const ALL_COMMON: [CommonDiag; 13] = [
+    const ALL_COMMON: [CommonDiag; 14] = [
         CommonDiag::ConfigSyntax,
         CommonDiag::ConfigTooLarge,
         CommonDiag::ConfigNotUtf8,
@@ -403,6 +407,7 @@ mod tests {
         CommonDiag::StoreWriteFailed,
         CommonDiag::StoreCorrupt,
         CommonDiag::StoreTooLarge,
+        CommonDiag::StoreUnreadable,
         CommonDiag::InternalPanic,
     ];
 
