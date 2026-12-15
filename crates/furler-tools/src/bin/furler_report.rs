@@ -202,6 +202,9 @@ fn run(_: &ReportArgs) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // DLL の探索先を、他の処理より先に、System32 に限る（`nfr/1.7`。 本体 `furler.exe` と同じ。 全体レビュー ACT-09）。 失敗しても続行する。
+    #[cfg(windows)]
+    let _ = furler_win::dll_search::restrict_to_system32();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let parsed = match parse_report_args(&args) {
         Ok(a) => a,

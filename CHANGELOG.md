@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `furler-report` hides the `[path: ...]` part of the log lines unless `--full` is given, folds non-ASCII case when it masks the user name (`Éric` and `éric`), also masks `USERDOMAIN`, `USERDNSDOMAIN` and the OneDrive folders, and replaces a name of three or more letters only when it is not part of a longer word (a user named `win` no longer turns `Windows` into `<user>dows`).
 - `furler-report` drops the cut-off first line when it reads only the tail of a large log (it was counted as an unknown severity), reports a `config.toml` that cannot be read because of permissions as unreadable instead of missing, never reads more than the size limit, and shows control and bidirectional characters in log lines, file names and index names visibly so they cannot change the report structure.
 - `furler-inspect` treats `--help` or `-h` as a request for help only where an option is expected (so `--find --help` searches for the text `--help`), exits with 2 for wrong arguments and 1 for runtime failures (without printing the whole usage), and reports a history file shorter than its 20-byte header as corrupt instead of showing `0` values.
+- `furler-report.exe` and `furler-inspect.exe` now restrict the DLL search to System32 at start, like `furler.exe`, so a DLL placed next to them in the folder where the zip was extracted is not loaded.
 
 
 ## [0.1.0] - 2026-12-11

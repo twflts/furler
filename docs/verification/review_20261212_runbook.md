@@ -53,3 +53,12 @@ Windows 実機で、2026-12-12 の全体レビュー（`bug_reports/20261212`。
 4. 起動の走査が終わった後、`b.txt` と `c.txt` が検索結果に出ることを確かめる
 
 発生する頻度が低く、毎回は再現しない。 出ない場合は、修正の前の版（`0.1`）でも出るかを、比べる。
+
+
+### ACT-09: 診断ツールの DLL の探索先
+
+1. `dist\bin\furler-report.exe` と `furler-inspect.exe` を、空のフォルダー（`%TEMP%` の下）に複製する
+2. `furler.exe` の DLL の確認（`tests\gui\verify_dll_search.ps1`）と同じ手順で、System32 にある DLL の名前（例: `version.dll`）の本物のファイルを、同じフォルダーに複製する
+3. 各ツールを、`--help` つきで起動し、読み込まれた DLL の読み込み元が、System32 であることを確かめる（Process Explorer の DLL の一覧、または `Get-Process` の `Modules`。 終了が速いため、`Start-Sleep` を入れた起動の補助を使う）
+
+自動の確認（`verify_dll_search.ps1`）は、`furler.exe` だけが対象である。
