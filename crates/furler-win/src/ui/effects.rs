@@ -24,7 +24,6 @@ use furler_core::keys::reload::{AppliedState, ReloadDecision, plan_reload};
 use furler_core::search::engine::{SearchOutcome, SearchRequest};
 use furler_core::search::query::parse_query;
 use furler_core::ui::messages::{plan_error_text, query_error_text};
-use furler_core::ui::status::Activity;
 use std::sync::Arc;
 use std::time::SystemTime;
 use windows_sys::Win32::Foundation::HWND;
@@ -916,7 +915,12 @@ fn save_history_final(svc: Option<&Services>) {
 pub fn notice_tick() {
     let changed = with_app(|a| {
         let limit = a.settings.ui.auto_dismiss_after();
-        a.notice.tick(std::time::Duration::from_secs(1), limit)
+        let notice_changed = a.notice.tick(std::time::Duration::from_secs(1), limit);
+        // 走査の作業の状態が変わったら、状態の行を描き直す（表示中は、1 秒以内に反映する。 全体レビュー WIN-03）。
+        let now = a.live_activity();
+        let activity_changed = now != a.activity;
+        a.activity = now;
+        notice_changed || activity_changed
     })
     .unwrap_or(false);
     if changed {
@@ -926,24 +930,14 @@ pub fn notice_tick() {
 
 /// 一定間隔の保守（スナップショットの保存期限、背景の診断、作業の状態）。
 pub fn maintenance_tick() {
-    let activity = with_app(|a| {
+    let diags = with_app(|a| {
         let mut bag = DiagBag::new();
         if let Some(s) = &a.services {
             s.save_due_snapshots(&mut bag);
-            a.activity = match s
-                .watch
-                .as_ref()
-                .map(crate::watch::runtime::WatchRuntime::activity)
-            {
-                Some(crate::watch::runtime::ScanActivity::Indexing) => Activity::Indexing,
-                Some(crate::watch::runtime::ScanActivity::Scanning) => Activity::Scanning,
-                Some(crate::watch::runtime::ScanActivity::Rebuilding) => Activity::Rebuilding,
-                _ => Activity::Idle,
-            };
         }
-        (a.activity, bag.take())
+        bag.take()
     });
-    if let Some((_, diags)) = activity {
+    if let Some(diags) = diags {
         report_diags(diags);
     }
     drain_diags();

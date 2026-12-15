@@ -169,6 +169,7 @@ pub struct App {
     /// 単一インスタンスの「表示」の登録メッセージ。
     pub msg_show: u32,
     /// 作業の状態。
+    /// 最後に描いた作業の状態（変わったかを、1 秒ごとの処理で調べるための記録）。
     pub activity: Activity,
 }
 
@@ -502,6 +503,24 @@ impl App {
         }
     }
 
+    /// 走査の作業の状態。 正本は、走査スレッドが更新する `WatchRuntime::activity`（原子的に読める）。 複製を持たず、
+    /// そのつど読む（全体レビュー WIN-03）。
+    #[must_use]
+    pub fn live_activity(&self) -> Activity {
+        use crate::watch::runtime::ScanActivity;
+        match self
+            .services
+            .as_ref()
+            .and_then(|s| s.watch.as_ref())
+            .map(crate::watch::runtime::WatchRuntime::activity)
+        {
+            Some(ScanActivity::Indexing) => Activity::Indexing,
+            Some(ScanActivity::Scanning) => Activity::Scanning,
+            Some(ScanActivity::Rebuilding) => Activity::Rebuilding,
+            _ => Activity::Idle,
+        }
+    }
+
     /// 状態の行の元になる情報。
     #[must_use]
     pub fn status_info(&self) -> StatusInfo {
@@ -516,7 +535,7 @@ impl App {
             search_mode: self.controller.search_mode(),
             index_name,
             count: self.list.summary(),
-            activity: self.activity,
+            activity: self.live_activity(),
             selected: self.selection.len(),
             notice: self.notice.summary_text(),
             kind_filter: self.controller.kind_filter(),
