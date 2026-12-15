@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A long file name is shortened so that its extension stays visible whenever that fits. Before, with a proportional font, the extension could be dropped even though a shorter form with the extension fit the width.
 - With a very long file name, the label of the argument input mode (`Args: <name>`) and the error line no longer push the input box out of the window. The label is limited to half of the window width and is clipped.
 - With the default `modern` style, setting only `face` in `[ui.font]` (or in an area) now also applies to Japanese and other CJK characters, as the README says. Before, CJK characters kept using `Yu Gothic UI` unless `cjk_face` was set.
+- With the default `modern` style, changing only `background` or `foreground` now also updates the selected row color, which is derived from the list background and text color. Before, the selected row kept the color made for the default colors and looked wrong on a custom dark or light scheme.
 
 
 ## [0.1.0] - 2026-12-11

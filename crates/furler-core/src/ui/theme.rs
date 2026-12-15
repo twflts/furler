@@ -419,7 +419,25 @@ pub fn resolve_style(
         .or(preset.map(|p| p.border))
         .unwrap_or(base.dim);
     let input_fg = user.input.foreground.unwrap_or(base.fg);
-    let list = overlay(base, &user.list);
+    let mut list = overlay(base, &user.list);
+    if preset.is_some() {
+        // `modern` の選択した行は、解決した一覧の背景と文字から求める（`ui/16.2`）。 土台の値は、利用者の背景と文字を
+        // 重ねる前の色から求めたため、背景か文字だけを変えると、選択した行が、追従しない。 指定した項目は、そのまま。
+        let selected_bg = user
+            .list
+            .selected_background
+            .or(user.global.selected_background);
+        let selected_fg = user
+            .list
+            .selected_foreground
+            .or(user.global.selected_foreground);
+        if selected_bg.is_none() {
+            list.sel_bg = hover_color(list.bg, theme.is_dark(os_dark));
+        }
+        if selected_fg.is_none() {
+            list.sel_fg = list.fg;
+        }
+    }
     Style {
         window_bg: base.bg,
         border,
@@ -1504,6 +1522,47 @@ mod tests {
 
     /// ポインタの下の行の背景: `[ui.list.colors] hover` の指定が優先し、なければ、一覧の背景から求める。 選択した行の
     /// 背景（`selected_background`）とは、独立している。 ハイ コントラストでは、指定を使わない（`ui/16.4`）。
+    /// 全体レビュー UIC-02: `modern` で、背景か文字の色だけを変えたとき、選択した行は、解決した一覧の背景と文字から求める
+    /// （`ui/16.2`）。 選択した行の色を指定した項目は、そのまま。
+    #[test]
+    fn ui_16_2_a_modern_selected_row_follows_the_user_background_and_foreground() {
+        let (bg, fg) = (Rgb(0x1E, 0x1E, 0x1E), Rgb(0xE0, 0xE0, 0xE0));
+        let mut user = UserStyle::default();
+        user.global.background = Some(bg);
+        user.global.foreground = Some(fg);
+        let s = full(UiStyle::Modern, ThemeSetting::Dark, &sys(), &user, None).style;
+        assert_eq!(s.list.bg, bg);
+        assert_eq!(s.list.sel_bg, hover_color(bg, true), "選択した行の背景");
+        assert_eq!(s.list.sel_fg, fg, "選択した行の文字");
+        // 領域（一覧）の指定でも、同じ。
+        let mut by_list = UserStyle::default();
+        by_list.list.background = Some(bg);
+        by_list.list.foreground = Some(fg);
+        let s = full(UiStyle::Modern, ThemeSetting::Dark, &sys(), &by_list, None).style;
+        assert_eq!((s.list.sel_bg, s.list.sel_fg), (hover_color(bg, true), fg));
+        // 選択した行の色を指定した項目は、そのまま。 指定していない項目だけ、求める。
+        user.list.selected_foreground = Some(Rgb(1, 2, 3));
+        let s = full(UiStyle::Modern, ThemeSetting::Dark, &sys(), &user, None).style;
+        assert_eq!(s.list.sel_fg, Rgb(1, 2, 3));
+        assert_eq!(s.list.sel_bg, hover_color(bg, true));
+        user.list.selected_background = Some(Rgb(4, 5, 6));
+        let s = full(UiStyle::Modern, ThemeSetting::Dark, &sys(), &user, None).style;
+        assert_eq!((s.list.sel_bg, s.list.sel_fg), (Rgb(4, 5, 6), Rgb(1, 2, 3)));
+        // `classic` は、従来の選択の色のまま（求め直さない）。
+        let mut only_bg = UserStyle::default();
+        only_bg.global.background = Some(bg);
+        let classic_plain = full(
+            UiStyle::Classic,
+            ThemeSetting::Dark,
+            &sys(),
+            &UserStyle::default(),
+            None,
+        )
+        .style;
+        let classic = full(UiStyle::Classic, ThemeSetting::Dark, &sys(), &only_bg, None).style;
+        assert_eq!(classic.list.sel_bg, classic_plain.list.sel_bg);
+    }
+
     #[test]
     fn ui_16_4_a_hover_color_setting_wins_over_the_derived_color() {
         let mut user = UserStyle::default();
