@@ -503,6 +503,41 @@ mod tests {
     use super::*;
     use crate::ui::textstyle::Attrs;
 
+    fn seg(text: &str, style: Style) -> Seg {
+        Seg {
+            text: text.to_string(),
+            style,
+            decor: Decor::default(),
+        }
+    }
+
+    /// `min_ext_keep_cols`: 拡張子の幅と省略の記号の幅の和。 拡張子の前後の記号は、含めない。 拡張子がなければ `None`。
+    #[test]
+    fn ui_8_7_the_extension_keeping_threshold_is_the_extension_plus_the_ellipsis_width() {
+        let r = Rendered {
+            segs: vec![seg("name", Style::Plain), seg(".tar.gz", Style::Ext)],
+        };
+        // 拡張子 `.tar.gz`（7 桁）+ 省略の記号 `…`（1 桁）。 2 文字の記号は、2 桁。
+        assert_eq!(min_ext_keep_cols(&r, "…"), Some(8));
+        assert_eq!(min_ext_keep_cols(&r, ".."), Some(9));
+        let after = Rendered {
+            segs: vec![
+                seg("n", Style::Plain),
+                seg(".iii", Style::Ext),
+                seg("!!", Style::Plain),
+            ],
+        };
+        assert_eq!(
+            min_ext_keep_cols(&after, "…"),
+            Some(5),
+            "後ろの記号は、含めない"
+        );
+        let plain = Rendered {
+            segs: vec![seg("name", Style::Plain)],
+        };
+        assert_eq!(min_ext_keep_cols(&plain, "…"), None);
+    }
+
     enum Check {
         Contains(&'static str),
         NoChar(char),

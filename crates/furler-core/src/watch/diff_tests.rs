@@ -298,6 +298,49 @@ fn watcher_scanner_3_2_an_attribute_change_updates_the_item_flags() {
     assert!(flags_at(&set, "C:\\r\\cloud.txt").is_some_and(|f| f.attrs(false).online_only));
 }
 
+/// 全体レビュー WATCH-02: 変化のない通常のディレクトリ（ディレクトリも登録する定義）は、登録し直さない。
+#[test]
+fn watcher_scanner_3_2_unchanged_directories_are_not_registered_again() {
+    let before = tree(&["C:\\r\\d\\a.txt", "C:\\r\\d\\e\\b.txt"]);
+    let set = set_with(vec![def(&[], &[], dirs_included())], false);
+    let run = diff_and_apply(&set, &before, &before.clone());
+    assert!(run.events.is_empty(), "{:?}", run.events);
+}
+
+/// 全体レビュー WATCH-02: 辿らない定義になった（印は同じ）ジャンクションの旧配下を、削除する。
+#[test]
+fn watcher_scanner_3_2_children_left_under_an_unfollowed_junction_are_removed() {
+    let mut t = MemTree::new();
+    t.add("C:\\r\\sub", EntryKind::Dir, reparse());
+    t.file("C:\\r\\sub\\a.txt");
+    // 辿る定義で作った索引（配下を持つ）を、辿らない定義の索引集合に入れる（設定を変えて、再起動した状況）。
+    let follow = Options {
+        follow_links: true,
+        ..dirs_included()
+    };
+    let listing = enumerate_scope(&mut t.clone(), &[def(&[], &[], follow)], "C:\\r");
+    let data = build_index(&listing, false, Arc::new(CapCounter::new(u64::MAX)));
+    let set = set_with(vec![def(&[], &[], dirs_included())], false);
+    assert!(set.install(0, data));
+    assert!(flags_at(&set, "C:\\r\\sub\\a.txt").is_some(), "前提");
+    set.begin_diff_scan(0);
+    let mut events: Vec<ChangeEvent> = Vec::new();
+    diff_walk(
+        &mut t.clone(),
+        &set,
+        0,
+        &mut t.clone(),
+        &mut events,
+        &AtomicBool::new(false),
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, ChangeEvent::Removed { path } if path.text == "C:\\r\\sub")),
+        "旧配下を、節ごと削除する: {events:?}"
+    );
+}
+
 /// 全体レビュー WATCH-03: 共通の除外で根ごと除外された定義は、差分走査でも列挙しない（`path-rules/10.5`）。
 #[test]
 fn path_rules_10_5_a_root_excluded_definition_is_not_listed_by_the_diff_walk() {

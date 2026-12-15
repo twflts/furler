@@ -2275,6 +2275,27 @@ mod tests {
         assert_eq!(text_of(&fitted), "WW…");
     }
 
+    /// `largest_fit`: 範囲の端、1 点だけの範囲、空の範囲、`lo` で収まらない場合。
+    #[test]
+    fn ui_8_7_largest_fit_returns_the_largest_fitting_value_in_the_range() {
+        assert_eq!(largest_fit(0, 5, &|n| n <= 2), Some(2));
+        assert_eq!(largest_fit(0, 5, &|_| true), Some(5));
+        assert_eq!(largest_fit(3, 3, &|_| true), Some(3), "1 点だけの範囲");
+        assert_eq!(largest_fit(4, 3, &|_| true), None, "空の範囲");
+        assert_eq!(largest_fit(2, 5, &|n| n < 2), None, "lo で収まらない");
+        assert_eq!(largest_fit(2, 5, &|n| n <= 2), Some(2));
+    }
+
+    /// 拡張子を残す境の直後だけが収まるとき（境の前の桁数は、収まるが、拡張子を残さない）、拡張子を残す側を選ぶ。
+    #[test]
+    fn ui_8_7_fit_px_prefers_the_extension_keeping_range_right_above_the_boundary() {
+        // 「WWWW.iii」（8 桁）: 24 画素。 5 桁（「….iii」。 15）が収まり、6 桁（「W….iii」。 25）は収まらない。 3 桁（「WW…」。
+        // 23）は、拡張子を残さないが、収まる。
+        let r = name_with_ext("WWWW", ".iii");
+        let fitted = fit_px(&r, 24, TruncateFrom::End, "…", true, &Proportional);
+        assert_eq!(text_of(&fitted), "….iii");
+    }
+
     /// 太字の文字を、2 倍の幅で測る（装飾した幅で配置と省略をすることの確認）。
     struct BoldWide;
 

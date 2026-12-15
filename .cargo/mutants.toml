@@ -60,6 +60,9 @@ exclude_re = [
     'ui/wincolor\.rs:\d+:\d+: replace > with >= in readable_text',         # 黒と白の比が、ちょうど等しい灰色は、実数では存在しない
     'ui/compose\.rs:10[12]:\d+: replace < with <= in rounded_coverage',   # w == 2r のとき、選ぶ中心が同じ（要件 16）
     'furler-tools/src/redact\.rs:\d+:\d+: replace < with <= in Redactor::apply',  # at == len のとき、残りは空で一致しない（nfr 10.7）
+    # 全体レビュー UIR-01（2026-12-15）: 拡張子を残す区間と、残さない区間に分けた二分探索。 どちらも、結果が必ず同じ。
+    'ui/rowfmt\.rs:\d+:\d+: replace && with \|\| in fit_px',                # keep_ext が偽のとき、画素の幅は単調で、区間を分けても、結果が同じ
+    'ui/rowfmt\.rs:\d+:\d+: replace - with [+/] in fit_px',                   # 境以上は、収まらないと分かっている（上の探索が失敗した後）ため、探索の上限を境の上へ広げても、収まる値は増えない
     # ---- B. 結果は同じで、性能、ロックの単位、確保の回数だけが変わる ----
     'index/snapshot\.rs:319:\d+: replace \* with (\+|/)',                      # PREALLOC_MAX（確保の容量だけ）
     'index/set\.rs:\d+:\d+: replace \|\| with && in IndexSet::compact_if_needed',  # 競合の時機だけ
