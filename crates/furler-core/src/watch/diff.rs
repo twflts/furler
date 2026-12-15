@@ -5,6 +5,7 @@
 
 use crate::common::limits::EXPANDED_PATH_MAX_UNITS;
 use crate::index::event::{ChangeEvent, EntryKind, EventPath, ListError, Lister, Probe, RawEntry};
+use crate::index::flags::ItemFlags;
 use crate::index::set::IndexSet;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -103,6 +104,13 @@ pub fn diff_walk(
                 }
             }
             let children = set.children_of(index, &dir).unwrap_or_default();
+            // 登録済みの項目の印（種類と属性）。 列挙の結果と違えば、登録し直す（`index/9.4`）。
+            let idx_flags: HashMap<String, ItemFlags> = children
+                .files
+                .iter()
+                .zip(&children.file_flags)
+                .map(|(n, f)| (n.to_ascii_lowercase(), *f))
+                .collect();
             let mut idx_files: HashSet<String> = children
                 .files
                 .iter()
@@ -121,6 +129,10 @@ pub fn diff_walk(
                 }
                 let in_files = idx_files.remove(&lower);
                 let in_dirs = idx_dirs.remove(&lower);
+                // 登録済みの項目の印が、列挙の結果と違う（ファイルとディレクトリの置き換え、属性の変化）。
+                let flags_changed = idx_flags
+                    .get(&lower)
+                    .is_some_and(|f| *f != ItemFlags::from_entry(e.kind, e.attrs));
                 // 複数の定義の和で判定する（この定義だけでは、他の定義が含める項目を、削除してしまう）。 判定は、作成
                 // （`build.rs`）と同じく `registers` と `descends` で行う。 辿らないリンクのディレクトリ（ジャンクション）は、
                 // 登録するが、配下を辿らない（`IncludeNoDescend`。 `path-rules` の設計の judge の 2）。
@@ -141,6 +153,10 @@ pub fn diff_walk(
                             emit_added(sink, probe, &path, &e, &mut emitted);
                         } else if !wanted && in_files {
                             emit_removed(sink, &path, &mut emitted);
+                        } else if wanted && flags_changed {
+                            // 登録済みの項目は、イベントでは印を変えない（`index/4.8`）。 削除して、登録し直す。
+                            emit_removed(sink, &path, &mut emitted);
+                            emit_added(sink, probe, &path, &e, &mut emitted);
                         }
                     }
                     EntryKind::Dir => {
@@ -157,11 +173,22 @@ pub fn diff_walk(
                             }
                             continue;
                         }
+                        // どの定義も配下を辿らない（辿らないジャンクションなど）のに、配下の節が残っている。
+                        let any_descends = defs.iter().any(|d| {
+                            d.covers(&path)
+                                && !d.is_pruned(&path)
+                                && d.judge(&path, e.kind, e.attrs).descends()
+                        });
+                        let stale_children = in_dirs && !any_descends;
                         if wanted && !in_files {
                             emit_added(sink, probe, &path, &e, &mut emitted);
                         } else if !wanted && in_files {
                             // ファイルだった名前が、ディレクトリになった（登録済みの項目は、ファイルのもの）。
                             emit_removed(sink, &path, &mut emitted);
+                        } else if wanted && (flags_changed || stale_children) {
+                            // 印が変わった、または、旧配下が残っている: 配下ごと削除して、登録し直す。
+                            emit_removed(sink, &path, &mut emitted);
+                            emit_added(sink, probe, &path, &e, &mut emitted);
                         }
                         // この定義が辿るか。
                         let this_traverses = recurse

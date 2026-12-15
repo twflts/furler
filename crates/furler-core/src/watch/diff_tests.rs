@@ -216,6 +216,82 @@ fn watcher_scanner_4_2_access_denied_and_vanished_directories_are_skipped_and_co
     );
 }
 
+/// 登録済みの項目の種類と属性の印（なければ `None`）。
+fn flags_at(set: &IndexSet, path: &str) -> Option<crate::index::flags::ItemFlags> {
+    let g = set.read(0).unwrap();
+    let v = g.view();
+    v.find(path).map(|id| v.item_flags(id))
+}
+
+fn reparse() -> Attrs {
+    Attrs {
+        reparse: true,
+        ..Attrs::default()
+    }
+}
+
+fn dirs_included() -> Options {
+    Options {
+        include_dirs: true,
+        follow_links: false,
+        ..Options::default()
+    }
+}
+
+/// 全体レビュー WATCH-02 (a): 同名のファイルが、ディレクトリに置き換わったとき、項目の印が、ディレクトリになる。
+#[test]
+fn watcher_scanner_3_2_a_file_replaced_by_a_directory_gets_the_directory_flag() {
+    let before = tree(&["C:\\r\\foo"]);
+    let mut after = MemTree::new();
+    after.dir("C:\\r\\foo");
+    after.file("C:\\r\\foo\\in.txt");
+    let set = set_with(vec![def(&[], &[], dirs_included())], false);
+    diff_and_apply(&set, &before, &after);
+    assert!(flags_at(&set, "C:\\r\\foo").is_some_and(|f| f.is_dir()));
+    assert!(flags_at(&set, "C:\\r\\foo\\in.txt").is_some(), "配下も取り込む");
+}
+
+/// 全体レビュー WATCH-02 (b): 空のディレクトリが、ファイルに置き換わったとき、項目の印が、ファイルになる。
+#[test]
+fn watcher_scanner_3_2_an_empty_directory_replaced_by_a_file_loses_the_directory_flag() {
+    let mut before = MemTree::new();
+    before.dir("C:\\r\\bar");
+    let after = tree(&["C:\\r\\bar"]);
+    let set = set_with(vec![def(&[], &[], dirs_included())], false);
+    diff_and_apply(&set, &before, &after);
+    assert!(flags_at(&set, "C:\\r\\bar").is_some_and(|f| !f.is_dir()));
+}
+
+/// 全体レビュー WATCH-02 (c): 配下を持つ通常のディレクトリが、辿らないジャンクションに置き換わったとき、旧配下を削除し、
+/// 印を `REPARSE` にする。
+#[test]
+fn watcher_scanner_3_2_a_directory_replaced_by_an_unfollowed_junction_drops_its_old_children() {
+    let before = tree(&["C:\\r\\sub\\a.txt"]);
+    let mut after = MemTree::new();
+    after.add("C:\\r\\sub", EntryKind::Dir, reparse());
+    let set = set_with(vec![def(&[], &[], dirs_included())], false);
+    diff_and_apply(&set, &before, &after);
+    assert!(flags_at(&set, "C:\\r\\sub\\a.txt").is_none(), "旧配下が残らない");
+    assert!(flags_at(&set, "C:\\r\\sub").is_some_and(|f| f.is_dir() && f.attrs(false).reparse));
+}
+
+/// 全体レビュー WATCH-02 (d): 既存の項目の属性（クラウド）が変わったとき、印を更新する。
+#[test]
+fn watcher_scanner_3_2_an_attribute_change_updates_the_item_flags() {
+    let before = tree(&["C:\\r\\cloud.txt"]);
+    let mut after = before.clone();
+    after.set_attrs(
+        "C:\\r\\cloud.txt",
+        Attrs {
+            online_only: true,
+            ..Attrs::default()
+        },
+    );
+    let set = set_with(vec![def(&[], &[], Options::default())], false);
+    diff_and_apply(&set, &before, &after);
+    assert!(flags_at(&set, "C:\\r\\cloud.txt").is_some_and(|f| f.attrs(false).online_only));
+}
+
 /// 全体レビュー WATCH-03: 共通の除外で根ごと除外された定義は、差分走査でも列挙しない（`path-rules/10.5`）。
 #[test]
 fn path_rules_10_5_a_root_excluded_definition_is_not_listed_by_the_diff_walk() {

@@ -45,6 +45,8 @@ pub struct BuildOutcome {
 pub struct Children {
     /// 直下の項目の名前（元の綴り）。
     pub files: Vec<String>,
+    /// `files` の各項目の種類と属性の印（同じ順序）。
+    pub file_flags: Vec<super::flags::ItemFlags>,
     /// 直下のディレクトリの名前（元の綴り）。
     pub dirs: Vec<String>,
 }
@@ -615,19 +617,25 @@ impl IndexSet {
                 &local
             }
         };
-        let files = lists
+        let alive: Vec<u32> = lists
             .items_of(dir)
             .iter()
-            .filter(|&&i| data.alive().get(i as usize))
-            .map(|&i| data.item_name(i))
+            .copied()
+            .filter(|&i| data.alive().get(i as usize))
             .collect();
+        let files = alive.iter().map(|&i| data.item_name(i)).collect();
+        let file_flags = alive.iter().map(|&i| data.item_flags(i)).collect();
         let dirs = lists
             .dirs_of(dir)
             .iter()
             .filter(|&&d| data.is_dir_alive(d))
             .map(|&d| data.dir_name(d))
             .collect();
-        Some(Children { files, dirs })
+        Some(Children {
+            files,
+            file_flags,
+            dirs,
+        })
     }
 
     /// 最も早い、保存の期限。 変更のあったインデックスがなければ `None`。

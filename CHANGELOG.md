@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A history change (a new entry, or clearing the history) that happened while the search order was being refreshed is no longer missed. Before, the old history could stay in use for up to one hour.
 - If the local data folder (`%LOCALAPPDATA%\Furler`) cannot be created, Furler still reads an existing `config.toml`. Before, it started with the built-in defaults and ignored your settings.
 - A folder rescan that overlaps with an index compaction no longer deletes files that were added during the rescan. The rescan is repeated instead.
+- The differential scan at startup now notices an item whose kind or attributes changed while Furler was not running (a file replaced by a folder or the reverse, a folder replaced by a junction, a cloud attribute change). Before, the old kind stayed, and the files of a replaced folder stayed in the index.
 
 
 ## [0.1.0] - 2026-12-11
