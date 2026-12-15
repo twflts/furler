@@ -57,8 +57,11 @@ Windows 実機で、2026-12-12 の全体レビュー（`bug_reports/20261212`。
 
 ### ACT-09: 診断ツールの DLL の探索先
 
-1. `dist\bin\furler-report.exe` と `furler-inspect.exe` を、空のフォルダー（`%TEMP%` の下）に複製する
-2. `furler.exe` の DLL の確認（`tests\gui\verify_dll_search.ps1`）と同じ手順で、System32 にある DLL の名前（例: `version.dll`）の本物のファイルを、同じフォルダーに複製する
-3. 各ツールを、`--help` つきで起動し、読み込まれた DLL の読み込み元が、System32 であることを確かめる（Process Explorer の DLL の一覧、または `Get-Process` の `Modules`。 終了が速いため、`Start-Sleep` を入れた起動の補助を使う）
+自動の確認は `tests\gui\verify_tools_dll_search.ps1`（区分 `tools_dll_search`、ID `TD-*`）で行う。 手作業は要らない。
 
-自動の確認（`verify_dll_search.ps1`）は、`furler.exe` だけが対象である。
+```
+powershell -ExecutionPolicy Bypass -File tests\gui\verify_tools_dll_search.ps1
+python3 scripts\check_gui_evidence.py dist\verify\tools_dll_search\<日時>
+```
+
+`furler.exe` の確認は、従来どおり `verify_dll_search.ps1`（区分 `dll_search`）である。

@@ -321,6 +321,18 @@ powershell -ExecutionPolicy Bypass -File tests\gui\verify_dll_search.ps1
 ```
 
 
+## 診断ツールの DLL の探索先
+
+`verify_tools_dll_search.ps1` が、`dist\bin\tools` の `furler-inspect.exe` と `furler-report.exe` を `%TEMP%` のフォルダーに複製し、読み込まれる System32 の DLL の本物の複製を隣に置いて、読み込み元を調べる（`nfr` 1.7。 全体レビュー ACT-09）。 約 20 秒。 偽の DLL は作らない。 診断ツールは終了が速いため、標準出力を読まない起動で出力を詰まらせ、プロセスが生きている間に、読み込み済みの DLL を読む。 `furler-inspect` には、合成の履歴ファイル（300 件）を渡す。 `furler-report` は、実際の保存先を読み取り、出力が詰まらないほど小さいときは、`TD-REPORT-PRE` が FAIL になる。
+
+```
+powershell -ExecutionPolicy Bypass -File tests\gui\verify_tools_dll_search.ps1
+```
+
+- TD-INSPECT-PRE、TD-REPORT-PRE: 前提（出力で詰まった状態で、System32 の DLL を 1 個以上読み込んでいる）
+- TD-INSPECT-LOADED、TD-REPORT-LOADED: 実行ファイルのフォルダーに置いた同名の DLL を、読み込まない。 ツールごとの読み込み元は、記録の `modules.csv`
+
+
 ## 診断ツール
 
 `verify_tools.ps1` が、配布の zip（`dist\release` の最新）を `%TEMP%\furler-tools-test` に展開し、`tools\` の 3 つの実行ファイルを確認する（`nfr` 10.4〜10.7。 手順書は `docs/verification/tools_runbook.md` の T1〜T10 と同じ内容）。 約 1 分。 実行の前に、`build\build_run.ps1 -Step Release,Package` を行い、通知領域のアイコンから Furler を終了する。

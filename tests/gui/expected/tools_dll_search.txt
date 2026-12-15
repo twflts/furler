@@ -1,0 +1,5 @@
+# verify_tools_dll_search.ps1 が残す項目の ID（一覧にあって記録にない項目は、MISSING になる）
+TD-INSPECT-PRE
+TD-INSPECT-LOADED
+TD-REPORT-PRE
+TD-REPORT-LOADED
