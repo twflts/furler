@@ -12,7 +12,7 @@ use furler_core::ui::decor::WarnOnce;
 use furler_core::ui::settings::UiDiag;
 use furler_core::ui::style::{
     Backdrop, Corner, EditPlan, Opacities, UserOpacity, backdrop_hidden, backdrop_in_use,
-    edit_plan, opacity_ignored, resolve_opacity,
+    edit_plan, opacity_alpha, opacity_ignored, resolve_opacity,
 };
 use furler_core::ui::theme::UserStyle;
 use windows_sys::Win32::Foundation::HWND;
@@ -214,12 +214,14 @@ pub fn sync_attributes() {
     } else {
         0
     };
-    let backdrop_hr = if backdrop != Backdrop::None || prev_backdrop != Backdrop::None {
+    // 素材（Mica など）を使う方式の指定と、そこから戻す指定だけ行う。 `transparent` と `layered` は素材を使わず、
+    // build 22621 未満の OS（この属性がない）でも、動くようにする（全体レビュー UIC-05）。
+    let backdrop_hr = if backdrop.uses_material() || prev_backdrop.uses_material() {
         set_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, backdrop_value(backdrop))
     } else {
         0
     };
-    let backdrop_failed = backdrop != Backdrop::None && backdrop_hr < 0;
+    let backdrop_failed = backdrop.uses_material() && backdrop_hr < 0;
     with_app(|a| {
         if corner_hr >= 0 {
             a.look.applied_corner = corner;
@@ -284,7 +286,7 @@ fn apply_layered(hwnd: HWND, alpha_percent: Option<u8>) -> Result<(), i32> {
             return Ok(());
         };
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
-        let alpha = (u32::from(percent) * 255 / 100) as u8;
+        let alpha = opacity_alpha(percent);
         if SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA) == 0 {
             let error = std::io::Error::last_os_error().raw_os_error().unwrap_or(-1);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));

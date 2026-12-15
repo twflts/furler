@@ -65,3 +65,12 @@ python3 scripts\check_gui_evidence.py dist\verify\tools_dll_search\<日時>
 ```
 
 `furler.exe` の確認は、従来どおり `verify_dll_search.ps1`（区分 `dll_search`）である。
+
+
+### UIC-05: 古い Windows での透過の設定
+
+Windows 10、または Windows 11 21H2（build 22621 未満）の環境がある場合だけ行う。
+
+1. 設定に `[ui.window] backdrop = "transparent"` を書き、Furler を起動する
+2. 状態の行に、背景が使えない旨の警告（`ui.backdrop_unsupported`）が出ないことと、透過が有効なことを確かめる
+3. `backdrop = "layered"` と `window_opacity = 50` でも、同じように確かめる

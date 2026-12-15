@@ -56,6 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A temporary read failure of the saved window positions (for example, the file locked by another process) is reported as `store.unreadable` instead of damaged data, and the file is left as it is. At a display scale such as 150 %, reloading the settings no longer moves the window by 1 pixel.
 - When the window is narrow or the index name is long, the status row now shrinks the warning and then the index name so the match count and the index state on the right stay visible, and it no longer draws outside its area. While the External Launcher is shown, the count stays the number of search results (now stated in the specification).
 - The warning line counts each kind of warning once per batch (a settings file with many unknown keys no longer inflates the count; the log still has every entry). The log location is reached from the notification-area menu ("Open data folder"), and the specification (`ui` 5.6) no longer promises that clicking the warning opens it.
+- `backdrop = "transparent"` and `"layered"` no longer call the system backdrop attribute (`DWMWA_SYSTEMBACKDROP_TYPE`). Before, on Windows 10 and Windows 11 21H2, the call failed and turned the setting off with a warning. The layered window opacity uses the same rounding as the other opacity settings (50 % is 128, not 127).
 
 
 ## [0.1.0] - 2026-12-11
