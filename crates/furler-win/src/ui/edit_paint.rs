@@ -93,6 +93,9 @@ thread_local! {
     /// Windows のカーソルに使う、何も描かない画像と、その高さ。 カーソルが使う間は消さない（`CreateCaret` は画像を
     /// 写さない）。 高さが変わったときに作り直し、古い画像は、新しいカーソルに置き換えた後に消す。
     static INVISIBLE: Cell<(HBITMAP, i32)> = const { Cell::new((std::ptr::null_mut(), 0)) };
+    /// `keep_system_caret_invisible` の実行中か。 書体の高さの取得（`WM_GETFONT` を、同じ入力欄へ送る）が、この
+    /// サブクラスを再び通り、同じ処理を呼ぶ再帰を防ぐ（全体レビュー WIN-01）。
+    static IN_KEEP_CARET: Cell<bool> = const { Cell::new(false) };
 }
 
 /// 今の `Matte` の描かせ方。 親の `WM_CTLCOLOREDIT` が読む。
@@ -257,6 +260,17 @@ unsafe fn system_caret_rect(hwnd: HWND) -> Option<RECT> {
 /// 反転して重ねるため、中身が 0 の画像は、表示の状態や点滅によらず、画面を変えない。 置き換えた後も、`EDIT` が位置を
 /// 設定するため、`GetCaretPos`（Furler のカーソルの位置）と、IME の候補の位置は変わらない。 入力先が入力欄の間だけ行う。
 unsafe fn keep_system_caret_invisible(hwnd: HWND) {
+    // 再入のとき（`font_height` が送る `WM_GETFONT` が、このサブクラスを通って、ここへ戻る）は、何もしない。
+    if IN_KEEP_CARET.with(|c| c.replace(true)) {
+        return;
+    }
+    // SAFETY: このスレッドのウィンドウ。
+    unsafe { keep_system_caret_invisible_once(hwnd) };
+    IN_KEEP_CARET.with(|c| c.set(false));
+}
+
+/// `keep_system_caret_invisible` の本体（再入しない）。
+unsafe fn keep_system_caret_invisible_once(hwnd: HWND) {
     // SAFETY: このスレッドのウィンドウ。 画像は、カーソルが使う間は消さない。
     unsafe {
         let own = SNAPSHOT.with(Cell::get).is_some_and(|l| l.plan.own_caret);
