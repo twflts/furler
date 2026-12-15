@@ -45,11 +45,14 @@ pub fn matte_pixel(on_black: u32, on_white: u32, under: u32) -> u32 {
         |text: u8, below: u8| narrow(u32::from(text) + (u32::from(below) * rest + 127) / MAX);
     let [_, tr, tg, tb] = on_black.to_be_bytes();
     let [ua, ur, ug, ub] = under.to_be_bytes();
+    let alpha = narrow(text_alpha + (u32::from(ua) * rest + 127) / MAX);
+    // 事前乗算のアルファの組は、成分 ≦ アルファ。 成分ごとの差が大きい（ClearType）と、平均の不透明度より成分が大きくなり、
+    // DWM の合成で色が飽和するため、アルファに収める（全体レビュー UIR-08）。
     u32::from_be_bytes([
-        narrow(text_alpha + (u32::from(ua) * rest + 127) / MAX),
-        over(tr, ur),
-        over(tg, ug),
-        over(tb, ub),
+        alpha,
+        over(tr, ur).min(alpha),
+        over(tg, ug).min(alpha),
+        over(tb, ub).min(alpha),
     ])
 }
 
@@ -177,6 +180,37 @@ mod tests {
 
     const BLACK: u32 = 0x0000_0000;
     const WHITE: u32 = 0x00FF_FFFF;
+
+    /// 出力は、事前乗算のアルファの組になる（各色の成分 ≦ アルファ）。 ClearType の成分ごとの差が大きいと、3 成分の平均の
+    /// 不透明度より、1 つの成分が大きくなる（全体レビュー UIR-08）。
+    #[test]
+    fn ui_16_2_matte_pixel_keeps_the_premultiplied_invariant() {
+        // 赤の成分だけが 255 の黒背景の画素と、白背景の画素。 不透明度は 85。
+        let out = matte_pixel(0x00FF_0000, WHITE, 0);
+        let [a, r, g, b] = out.to_be_bytes();
+        assert_eq!(a, 85);
+        assert!(r <= a && g <= a && b <= a, "{out:#010X}");
+        assert_eq!(r, a, "文字の色は、アルファまで");
+        // 格子の入力すべてで、組の前提が保たれる。
+        let steps = [0u32, 1, 64, 127, 200, 255];
+        for &under in &[0u32, 0x8040_2010, 0xFFFF_FFFF] {
+            for &br in &steps {
+                for &bg in &steps {
+                    for &bb in &steps {
+                        for &w in &steps {
+                            let on_black = (br << 16) | (bg << 8) | bb;
+                            let on_white = (w << 16) | (w << 8) | w;
+                            let [a, r, g, b] = matte_pixel(on_black, on_white, under).to_be_bytes();
+                            assert!(
+                                r <= a && g <= a && b <= a,
+                                "{on_black:#08X} {on_white:#08X} {under:#010X}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /// 角の弧の被覆率（独立に求めた値。 半径 4、20 × 20）。 矩形の外は 0、辺の途中は 255（`ui/16.5`）。
     #[test]
