@@ -253,6 +253,8 @@ pub fn first_per_id(diags: Vec<Diag>) -> Vec<Diag> {
 #[derive(Debug, Default)]
 pub struct DiagBag {
     all: Vec<Diag>,
+    /// 追加した診断の識別子（最初の 1 件の判定を、件数に関わらず、一定の時間で行う）。
+    seen: std::collections::HashSet<&'static str>,
     dropped: u64,
 }
 
@@ -264,9 +266,11 @@ impl DiagBag {
     }
 
     /// 診断を追加する。 同じ識別子の診断が、まだなければ `true` を返す。
+    /// 件数が上限に達した後も、識別子ごとの最初の 1 件は保持する（軽微な診断が多数あっても、別の種類の診断を失わない。
+    /// 保持する数は、識別子の種類の数で抑えられる。 全体レビュー CFG-11）。
     pub fn push(&mut self, d: Diag) -> bool {
-        let first = !self.all.iter().any(|x| x.id == d.id);
-        if self.all.len() < DIAG_BAG_MAX {
+        let first = self.seen.insert(d.id);
+        if first || self.all.len() < DIAG_BAG_MAX {
             self.all.push(d);
         } else {
             self.dropped = self.dropped.saturating_add(1);
@@ -302,6 +306,7 @@ impl DiagBag {
 
     /// 保持している診断を、取り出す（次の入れ物に移すとき）。
     pub fn take(&mut self) -> Vec<Diag> {
+        self.seen.clear();
         std::mem::take(&mut self.all)
     }
 }
@@ -574,6 +579,33 @@ mod tests {
         }
         assert_eq!(bag.all().len(), DIAG_BAG_MAX);
         assert_eq!(bag.dropped(), 25);
+    }
+
+    /// 取り出した後は、同じ識別子の診断が、再び最初になる。
+    #[test]
+    fn nfr_6_1_take_forgets_the_seen_ids() {
+        let mut bag = DiagBag::new();
+        assert!(bag.push(Diag::new(CommonDiag::StoreCorrupt, Detail::None)));
+        assert_eq!(bag.take().len(), 1);
+        assert!(bag.push(Diag::new(CommonDiag::StoreCorrupt, Detail::None)));
+    }
+
+    /// 上限の後も、別の識別子の最初の診断は、保持する（全体レビュー CFG-11）。 同じ識別子の 2 件目以降は、捨てる。
+    #[test]
+    fn nfr_7_2_a_full_bag_still_keeps_the_first_diagnostic_of_a_new_id() {
+        let mut bag = DiagBag::new();
+        for i in 0..(DIAG_BAG_MAX + 5) {
+            bag.push(Diag::new(
+                CommonDiag::ConfigUnknownKey,
+                Detail::Count(i as u64),
+            ));
+        }
+        assert!(bag.push(Diag::new(CommonDiag::StoreCorrupt, Detail::None)));
+        assert!(!bag.push(Diag::new(CommonDiag::StoreCorrupt, Detail::None)));
+        assert_eq!(bag.all().len(), DIAG_BAG_MAX + 1);
+        assert_eq!(bag.dropped(), 6);
+        let ids: Vec<&str> = bag.shown().iter().map(|d| d.id).collect();
+        assert_eq!(ids, vec!["config.unknown_key", "store.corrupt"]);
     }
 
     #[test]
