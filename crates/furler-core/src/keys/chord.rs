@@ -294,11 +294,11 @@ impl Key {
     }
 
     /// 文字を入力するキーか（`Space` と、英数字と、記号のキー）。 `Key::Vk` は、記号のキーに当たるコード
-    /// （0xBA〜0xC0、0xDB〜0xDF、0xE2）のとき真。
+    /// （0xBA〜0xC0、0xDB〜0xDF、0xE2）と、テンキーの数字と演算子（0x60〜0x6F）のとき真（全体レビュー KEY-06）。
     #[must_use]
     pub fn is_character_key(self) -> bool {
         match self {
-            Self::Vk(n) => matches!(n, 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2),
+            Self::Vk(n) => matches!(n, 0x60..=0x6F | 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2),
             other => matches!(
                 other,
                 Self::Letter(_)
@@ -761,6 +761,10 @@ mod tests {
             "Semicolon",
             "vk:0xE2",
             "S-vk:0xBA",
+            // テンキーの数字と演算子（0x60〜0x6F。 全体レビュー KEY-06）。
+            "vk:0x60",
+            "vk:0x69",
+            "vk:0x6F",
         ] {
             assert!(p(s), "{s}");
         }
@@ -783,6 +787,8 @@ mod tests {
             "C-vk:0xE2",
             "vk:0x19",
             "vk:0x1C",
+            "C-vk:0x60",
+            "vk:0x5F",
         ] {
             assert!(!p(s), "{s}");
         }

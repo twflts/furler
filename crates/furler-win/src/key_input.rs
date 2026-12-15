@@ -80,10 +80,15 @@ pub enum KeyOutcome {
     Ignored,
 }
 
+/// `Space` の仮想キー コード。
+const VK_SPACE: u32 = 0x20;
+
 /// キー入力の状態。 割り当てたキーを処理した後に続く `WM_CHAR` を、1 回だけ捨てるための印を持つ。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KeyInput {
     swallow_next_char: bool,
+    /// 直前に処理した、割り当てのあるキーの仮想キー コード（後に続く `WM_CHAR` が、`Space` のものか判定する）。
+    last_vk: u32,
 }
 
 impl KeyInput {
@@ -115,6 +120,7 @@ impl KeyInput {
         for chord in chords_for(vk, state) {
             if let Some(action) = map.lookup(&chord) {
                 self.swallow_next_char = true;
+                self.last_vk = vk;
                 // `none`（`Action::None`）は、何も実行せず、キーを入力欄に渡さない（要件 2.4）。
                 if *action == Action::None || (repeat && !action.repeats_while_held()) {
                     return KeyOutcome::Ignored;
@@ -126,10 +132,12 @@ impl KeyInput {
     }
 
     /// `WM_CHAR`（`sys` が偽）と `WM_SYSCHAR`（`sys` が真）を処理する。 捨てるとき真。
-    /// 捨てるのは、割り当てたキーの直後の 1 回で、制御文字（Ctrl との組み合わせ、Enter、Esc、Tab）か、`WM_SYSCHAR` である。
+    /// 捨てるのは、割り当てたキーの直後の 1 回で、制御文字（Ctrl との組み合わせ、Enter、Esc、Tab）、DEL（`Ctrl+Backspace`）、
+    /// `Space` のキーの文字（`Ctrl+Space`）、または `WM_SYSCHAR` である（全体レビュー KEY-06）。
     pub fn on_char(&mut self, code: u32, sys: bool) -> bool {
         let pending = std::mem::take(&mut self.swallow_next_char);
-        pending && (sys || code < 0x20)
+        pending
+            && (sys || code < 0x20 || code == 0x7F || (code == 0x20 && self.last_vk == VK_SPACE))
     }
 }
 
@@ -205,7 +213,7 @@ const _: () = {
 mod tests {
     use super::*;
     use furler_core::keys::chord::parse_chord;
-    use furler_core::keys::keymap::default_keymap;
+    use furler_core::keys::keymap::{DefaultSet, build_keymap, default_keymap};
 
     fn c(s: &str) -> KeyChord {
         parse_chord(s).unwrap()
@@ -218,6 +226,40 @@ mod tests {
             shift,
             win: false,
         }
+    }
+
+    /// 割り当てた `Ctrl+Space`、`Ctrl+Backspace` の後の `WM_CHAR`（0x20、0x7F）も、捨てる（全体レビュー KEY-06）。
+    /// 割り当てのない `Space` の文字は、捨てない。
+    #[test]
+    fn keybindings_modes_2_4_chars_of_assigned_ctrl_space_and_ctrl_backspace_are_swallowed() {
+        let map = build_keymap(
+            DefaultSet::All,
+            vec![
+                (c("C-Space"), Action::MoveDown),
+                (c("C-Backspace"), Action::MoveUp),
+            ],
+        );
+        let mut k = KeyInput::default();
+        let ctrl = st(true, false, false);
+        assert!(matches!(
+            k.on_key_event(0x20, ctrl, false, false, &map),
+            KeyOutcome::Run(_)
+        ));
+        assert!(k.on_char(0x20, false));
+        assert!(matches!(
+            k.on_key_event(0x08, ctrl, false, false, &map),
+            KeyOutcome::Run(_)
+        ));
+        assert!(k.on_char(0x7F, false));
+        // 割り当てのない Space は、入力欄へ渡し、文字も捨てない。
+        assert_eq!(
+            k.on_key_event(0x20, ModState::default(), false, false, &map),
+            KeyOutcome::PassThrough
+        );
+        assert!(!k.on_char(0x20, false));
+        // 割り当てた別のキー（Enter）の直後の 0x20 は、Space のキーの文字でない。
+        k.on_key_event(0x0D, ModState::default(), false, false, &map);
+        assert!(!k.on_char(0x20, false));
     }
 
     /// 押し続けの繰り返しは、移動だけ続き、再読み込みなどは最初の 1 回だけ実行する。
