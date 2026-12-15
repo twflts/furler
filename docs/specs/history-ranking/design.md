@@ -214,7 +214,7 @@ pub fn save(storage: &mut Storage, entries: &[HistoryEntry], bag: &mut DiagBag);
 
 - ファイル名は `history.bin`（`%LOCALAPPDATA%\Furler`。 要件 4.2）。 形式（リトル エンディアン）: マジック `FHST`（4）、形式の版 u16、予約 u16、件数 u32、本体の CRC-32 u32、ヘッダーの CRC-32 u32（直前の 16 バイト）、本体。 本体は、件ごとに、パスの長さ（u16）、パスの UTF-8、実行回数（u32）、最終実行日時（i64）である。 圧縮しない
 - 検証の順序: 長さ → マジック → 版 → ヘッダーの CRC → 件数の上限 → 本体の長さが、件数とパスの長さから計算した長さと一致すること → 本体の CRC → 各項目（UTF-8、NUL を含まない、長さの上限、実行回数が 1 以上）。 失敗は、すべて `HistoryError` にして、空の履歴にする
-- 読み込みは、`Storage::read_limited(max_file_bytes)` で行う。 ファイルがなければ、空の履歴で、警告しない（要件 3.2）。 破損、版の違い、上限の超過のときは、`history.corrupt`、`history.version`、`history.too_large` を警告し、空の履歴で起動する（要件 3.3、`nfr/4.7`）。 破損したファイルは、削除も退避もしない。 次の保存で、置き換わる
+- 読み込みは、`Storage::read_limited(max_file_bytes)` で行う。 ファイルがなければ、空の履歴で、警告しない（要件 3.2）。 破損、版の違い、上限の超過のときは、`history.corrupt`、`history.version`、`history.too_large` を警告し、空の履歴で起動する（要件 3.3、`nfr/4.7`）。 破損したファイルは、削除も退避もしない。 次の保存で、置き換わる。 入出力の失敗（他のプロセスのロクなど）で読めなかったときは、破損と区別し、`history.unreadable` を警告し、空の履歴で起動する。 このときは、既存のファイルを上書きしないよう、保存を保留し、履歴の消去（`HistoryStore::clear`）で解く
 - 同じキーの項目が複数あるファイルは、読み込み時に統合する（`count` を合計し、`last` は大きい方。 `u32` の上限で止める）
 
 
@@ -246,14 +246,14 @@ enabled = true     # 履歴による順位付け。 既定は有効
 ### Error Strategy
 
 - 読み込みの失敗: 空の履歴で起動する。 警告は 1 回（`nfr` の重複の抑制）。 ファイルは、次の保存まで残る
-- 保存の失敗: `Storage` の規則に従う。 権限の失敗は、`ReadOnly` で、以後の保存をしない。 一時的な失敗（容量、ロック）は、次の記録で再度保存する。 メモリ上の履歴は、保存の成否にかかわらず、更新済みである
+- 保存の失敗: `Storage` の規則に従う。 権限の失敗は、`ReadOnly` で、以後の保存をしない（符号化も、書き込みもせず、保存の要求を消費する）。 一時的な失敗（容量、ロック）は、次の記録で再度保存する。 メモリ上の履歴は、保存の成否にかかわらず、更新済みである
 - 時刻の異常: 未来の日時は、経過時間 0 として扱う（要件 3.4）。 時計が戻った場合も、同じである。 `last` が負の値のファイルは、`age` を大きくして扱う（異常にしない）
 - 資源: 件数、パスの長さ、ファイルの大きさの上限が、確保の大きさを決める
 
 
 ### Error Categories and Responses
 
-- 利用者への警告: `history.corrupt`、`history.version`、`history.too_large`（`Detail::Store(History)`）。 パスと内容を含めない
+- 利用者への警告: `history.corrupt`、`history.version`、`history.too_large`、`history.unreadable`（`Detail::Store(History)`）。 パスと内容を含めない
 - 履歴の内容は、ログに記録しない（`nfr/6.3`）。 件数と、エラーの種類だけを、診断に含める
 
 

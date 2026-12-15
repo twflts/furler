@@ -64,6 +64,8 @@ pub enum HistoryDiag {
     Version,
     /// 上限を超えている。
     TooLarge,
+    /// ファイルを読めなかった（入出力の失敗。 他のプロセスのロクなど）。 破損ではない。
+    Unreadable,
 }
 
 impl DiagKind for HistoryDiag {
@@ -72,6 +74,7 @@ impl DiagKind for HistoryDiag {
             Self::Corrupt => "history.corrupt",
             Self::Version => "history.version",
             Self::TooLarge => "history.too_large",
+            Self::Unreadable => "history.unreadable",
         }
     }
 
@@ -84,18 +87,30 @@ impl DiagKind for HistoryDiag {
             Self::Corrupt => "The history file is damaged. The history was reset.",
             Self::Version => "The history file has an unsupported version. The history was reset.",
             Self::TooLarge => "The history file is too large. The history was reset.",
+            Self::Unreadable => {
+                "The history file could not be read. It will not be overwritten until the history is cleared."
+            }
         }
     }
 }
 
-/// 符号化する。 復号の上限（件数、パスの長さ。 既定の `HistoryLimits`）を超える分は書かない
-/// （書くと、復号が履歴の全体を拒否し、空になる。 全体レビュー S18）。
+/// 復号が受け付ける項目か（パスが空でなく、NUL を含まず、長さが上限以下で、実行回数が 1 以上）。
+#[must_use]
+pub fn is_storable(e: &HistoryEntry, max_path_bytes: u32) -> bool {
+    !e.path.is_empty()
+        && !e.path.contains('\0')
+        && e.path.len() <= max_path_bytes as usize
+        && e.count > 0
+}
+
+/// 符号化する。 復号の上限（件数、パスの長さ。 既定の `HistoryLimits`）を超える分と、復号が拒否する項目（空のパス、NUL、
+/// 実行回数 0）は書かない（書くと、復号が履歴の全体を拒否し、空になる。 全体レビュー S18、SRCH-05）。
 #[must_use]
 pub fn encode(entries: &[HistoryEntry]) -> Vec<u8> {
     let limits = HistoryLimits::default();
     let writable: Vec<&HistoryEntry> = entries
         .iter()
-        .filter(|e| e.path.len() <= limits.max_path_bytes as usize)
+        .filter(|e| is_storable(e, limits.max_path_bytes))
         .take(limits.max_entries as usize)
         .collect();
     let mut body = Vec::with_capacity(writable.len() * 160);
@@ -242,12 +257,17 @@ fn name_detail() -> Detail {
 }
 
 /// 履歴を読み込む。 ファイルがなければ、空（警告しない）。 破損、版の違い、上限の超過は、空にして警告する。
-/// 破損したファイルは、削除も退避もしない（次の保存で置き換わる）。
-pub fn restore(storage: &Storage, limits: &HistoryLimits, bag: &mut DiagBag) -> Vec<HistoryEntry> {
+/// 破損したファイルは、削除も退避もしない（次の保存で置き換わる）。 戻り値の 2 つ目は、入出力の失敗で読めなかったとき真
+/// （破損ではない。 呼び出し側は、ファイルを上書きしない。 全体レビュー SRCH-08）。
+pub fn restore(
+    storage: &Storage,
+    limits: &HistoryLimits,
+    bag: &mut DiagBag,
+) -> (Vec<HistoryEntry>, bool) {
     match storage.read_limited(Dir::Local, HISTORY_FILE, limits.max_file_bytes) {
-        Ok(None) => Vec::new(),
+        Ok(None) => (Vec::new(), false),
         Ok(Some(bytes)) => match decode(&bytes, limits) {
-            Ok(v) => v,
+            Ok(v) => (v, false),
             Err(e) => {
                 let kind = match e {
                     HistoryError::BadVersion => HistoryDiag::Version,
@@ -255,16 +275,20 @@ pub fn restore(storage: &Storage, limits: &HistoryLimits, bag: &mut DiagBag) -> 
                     _ => HistoryDiag::Corrupt,
                 };
                 bag.push(Diag::new(kind, name_detail()));
-                Vec::new()
+                (Vec::new(), false)
             }
         },
         Err(StoreError::TooLarge { .. }) => {
             bag.push(Diag::new(HistoryDiag::TooLarge, name_detail()));
-            Vec::new()
+            (Vec::new(), false)
+        }
+        Err(StoreError::Io { .. }) => {
+            bag.push(Diag::new(HistoryDiag::Unreadable, name_detail()));
+            (Vec::new(), true)
         }
         Err(_) => {
             bag.push(Diag::new(HistoryDiag::Corrupt, name_detail()));
-            Vec::new()
+            (Vec::new(), false)
         }
     }
 }
@@ -467,7 +491,11 @@ mod tests {
     fn history_ranking_3_2_missing_file_is_an_empty_history_without_a_warning() {
         let (st, root) = storage("missing");
         let mut bag = DiagBag::new();
-        assert!(restore(&st, &HistoryLimits::default(), &mut bag).is_empty());
+        assert!(
+            restore(&st, &HistoryLimits::default(), &mut bag)
+                .0
+                .is_empty()
+        );
         assert!(bag.all().is_empty());
         let _ = fs::remove_dir_all(root);
     }
@@ -477,14 +505,21 @@ mod tests {
         let (mut st, root) = storage("flow");
         let mut bag = DiagBag::new();
         assert!(save(&mut st, &sample(), &mut bag));
-        assert_eq!(restore(&st, &HistoryLimits::default(), &mut bag), sample());
+        assert_eq!(
+            restore(&st, &HistoryLimits::default(), &mut bag).0,
+            sample()
+        );
         assert!(bag.all().is_empty());
         let path = root.join("l").join(HISTORY_FILE);
         let mut damaged = fs::read(&path).unwrap();
         damaged[10] ^= 0xFF;
         fs::write(&path, &damaged).unwrap();
         let mut b1 = DiagBag::new();
-        assert!(restore(&st, &HistoryLimits::default(), &mut b1).is_empty());
+        assert!(
+            restore(&st, &HistoryLimits::default(), &mut b1)
+                .0
+                .is_empty()
+        );
         assert_eq!(
             b1.all().iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["history.corrupt"]
@@ -495,7 +530,7 @@ mod tests {
             ..HistoryLimits::default()
         };
         let mut b2 = DiagBag::new();
-        assert!(restore(&st, &tiny, &mut b2).is_empty());
+        assert!(restore(&st, &tiny, &mut b2).0.is_empty());
         assert_eq!(
             b2.all().iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["history.too_large"]
@@ -506,7 +541,7 @@ mod tests {
         v[16..20].copy_from_slice(&c.to_le_bytes());
         fs::write(&path, &v).unwrap();
         let mut b3 = DiagBag::new();
-        restore(&st, &HistoryLimits::default(), &mut b3);
+        let _ = restore(&st, &HistoryLimits::default(), &mut b3);
         assert_eq!(
             b3.all().iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["history.version"]
@@ -514,7 +549,11 @@ mod tests {
         // 件数がヘッダーで上限を超えるファイルは、破損ではなく、上限の超過として警告する。
         fs::write(&path, with_header(10_001, &[])).unwrap();
         let mut b4 = DiagBag::new();
-        assert!(restore(&st, &HistoryLimits::default(), &mut b4).is_empty());
+        assert!(
+            restore(&st, &HistoryLimits::default(), &mut b4)
+                .0
+                .is_empty()
+        );
         assert_eq!(
             b4.all().iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["history.too_large"]
@@ -522,8 +561,45 @@ mod tests {
         // 次の保存で、置き換わる。
         assert!(save(&mut st, &sample(), &mut bag));
         assert_eq!(
-            restore(&st, &HistoryLimits::default(), &mut DiagBag::new()),
+            restore(&st, &HistoryLimits::default(), &mut DiagBag::new()).0,
             sample()
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// 符号化は、復号が拒否する項目（空のパス、NUL、実行回数 0）を書かず、残りを復号できる（SRCH-05）。
+    #[test]
+    fn history_ranking_3_1_encode_skips_entries_that_decode_rejects() {
+        let entries = vec![
+            e("", 1, 1),
+            e("C:\\nul\0", 1, 1),
+            e("C:\\zero", 0, 1),
+            e("C:\\ok", 1, 1),
+        ];
+        let back = decode(&encode(&entries), &HistoryLimits::default()).unwrap();
+        assert_eq!(back, vec![e("C:\\ok", 1, 1)]);
+    }
+
+    /// 入出力の失敗は、破損と区別する（SRCH-08）。
+    #[test]
+    fn history_ranking_3_3_an_io_failure_is_unreadable_not_corrupt() {
+        let (st, root) = storage("io");
+        fs::create_dir(root.join("l").join(HISTORY_FILE)).unwrap();
+        let mut bag = DiagBag::new();
+        let (entries, unreadable) = restore(&st, &HistoryLimits::default(), &mut bag);
+        assert!(entries.is_empty() && unreadable);
+        assert_eq!(
+            bag.all().iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["history.unreadable"]
+        );
+        // 破損は、これまでどおり、空にして、保留しない。
+        fs::remove_dir(root.join("l").join(HISTORY_FILE)).unwrap();
+        fs::write(root.join("l").join(HISTORY_FILE), b"garbage").unwrap();
+        let mut bag = DiagBag::new();
+        assert!(!restore(&st, &HistoryLimits::default(), &mut bag).1);
+        assert_eq!(
+            bag.all().iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["history.corrupt"]
         );
         let _ = fs::remove_dir_all(root);
     }

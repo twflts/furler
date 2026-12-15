@@ -3,6 +3,7 @@
 //! 記録はメモリ上の更新だけで返り、保存は、保存の要求の印を介して、別のスレッドが実行する。
 //! 保存の最中に記録があっても、印が立つだけで、完了後に 1 回だけ保存される。
 
+use super::codec::{is_storable, merge_duplicates};
 use super::score::score;
 use crate::actions::report::HistorySink;
 use crate::actions::target::AbsPath;
@@ -53,6 +54,8 @@ pub struct HistoryStore {
     enabled: AtomicBool,
     generation: AtomicU64,
     save_requested: AtomicBool,
+    /// 真の間は、履歴ファイルを上書きしない（読めなかった既存のファイルを、残すため。 `clear` で解く）。
+    save_held: AtomicBool,
     clock: Box<dyn Clock>,
 }
 
@@ -75,6 +78,7 @@ impl HistoryStore {
             enabled: AtomicBool::new(enabled),
             generation: AtomicU64::new(1),
             save_requested: AtomicBool::new(false),
+            save_held: AtomicBool::new(false),
             clock,
         }
     }
@@ -103,11 +107,16 @@ impl HistoryStore {
         self.enabled.load(Ordering::Relaxed)
     }
 
-    /// 起動時に、復元した履歴を設定する。 上限を超える分は、最終実行が古いものから除く。 保存は要求しない。
+    /// 起動時に、復元した履歴を設定する。 復号が受け付けない項目（空のパス、NUL、実行回数 0、長すぎるパス）は除き、同じ
+    /// キーの項目は統合する。 上限を超える分は、最終実行が古いものから除く。 保存は要求しない（全体レビュー SRCH-05）。
     pub fn load(&self, entries: Vec<HistoryEntry>) {
         let mut t = self.table();
         t.clear();
-        for e in entries {
+        let valid = entries
+            .into_iter()
+            .filter(|e| is_storable(e, MAX_PATH_BYTES as u32))
+            .collect();
+        for e in merge_duplicates(valid) {
             t.insert(key_of(&e.path), e);
         }
         while t.len() > MAX_ENTRIES {
@@ -117,10 +126,22 @@ impl HistoryStore {
         self.generation.fetch_add(1, Ordering::Release);
     }
 
-    /// 全件を削除し、保存を要求する。 有効と無効のどちらでも実行する。
+    /// 全件を削除し、保存を要求する。 有効と無効のどちらでも実行する。 保存の保留（`hold_saves`）も解く。
     pub fn clear(&self) {
         self.table().clear();
+        self.save_held.store(false, Ordering::Release);
         self.changed();
+    }
+
+    /// 読めなかった既存のファイルを上書きしないよう、保存を保留する（`clear` で解く。 全体レビュー SRCH-08）。
+    pub fn hold_saves(&self) {
+        self.save_held.store(true, Ordering::Release);
+    }
+
+    /// 保存を保留しているか。
+    #[must_use]
+    pub fn saves_held(&self) -> bool {
+        self.save_held.load(Ordering::Acquire)
     }
 
     /// 保存の要求があれば、印を下ろして真。
@@ -153,9 +174,13 @@ impl HistoryStore {
         self.table().is_empty()
     }
 
-    /// 実行を記録する。 無効のとき、長すぎるパスのときは、何もしない。
+    /// 実行を記録する。 無効のとき、空のパス、NUL を含むパス、長すぎるパスのときは、何もしない（復号が拒否するため）。
     pub fn record(&self, path: &str) {
-        if !self.is_enabled() || path.is_empty() || path.len() > MAX_PATH_BYTES {
+        if !self.is_enabled()
+            || path.is_empty()
+            || path.contains('\0')
+            || path.len() > MAX_PATH_BYTES
+        {
             return;
         }
         let now = self.clock.now();
@@ -168,6 +193,11 @@ impl HistoryStore {
                     e.path = path.to_string();
                 }
                 None => {
+                    // 上限のとき、挿入の前に、既存の最も古い項目を除く（挿入の後だと、時計が戻っているとき、新しい項目が
+                    // 自分自身を追い出す。 全体レビュー SRCH-06）。
+                    if t.len() >= MAX_ENTRIES {
+                        evict_oldest(&mut t);
+                    }
                     t.insert(
                         key_of(path),
                         HistoryEntry {
@@ -176,9 +206,6 @@ impl HistoryStore {
                             last: now,
                         },
                     );
-                    if t.len() > MAX_ENTRIES {
-                        evict_oldest(&mut t);
-                    }
                 }
             }
         }
@@ -480,5 +507,55 @@ mod tests {
         let p = AbsPath::new("C:\\Tools\\x.exe").unwrap();
         HistorySink::executed(&s, &p);
         assert_eq!(s.snapshot()[0].path, "C:\\Tools\\x.exe");
+    }
+
+    /// 復号が拒否する項目は、記録しない（1 件の混入で、履歴の全体が失われる。 全体レビュー SRCH-05）。
+    #[test]
+    fn history_ranking_1_1_a_path_that_decode_rejects_is_not_recorded() {
+        let (s, _) = store(true);
+        s.record("");
+        s.record("C:\\a\0b");
+        assert!(s.is_empty());
+        assert!(!s.take_save_request());
+    }
+
+    /// 復元した履歴のうち、復号が受け付けない項目は除き、同じキーの項目は統合する。
+    #[test]
+    fn history_ranking_3_3_load_drops_invalid_entries_and_merges_duplicates() {
+        let (s, _) = store(true);
+        let e = |p: &str, count, last| HistoryEntry {
+            path: p.into(),
+            count,
+            last,
+        };
+        s.load(vec![
+            e("", 1, 1),
+            e("C:\\nul\0", 1, 1),
+            e("C:\\zero", 0, 1),
+            e("C:\\A", 2, 10),
+            e("c:\\a", 3, 20),
+        ]);
+        assert_eq!(s.snapshot(), vec![e("c:\\a", 5, 20)]);
+    }
+
+    /// 上限のとき、時計が戻っていても、新しい項目が自分自身を追い出さない（SRCH-06）。
+    #[test]
+    fn history_ranking_1_6_a_full_table_evicts_an_old_entry_not_the_new_one_when_the_clock_is_behind()
+     {
+        let (s, clock) = store(true);
+        let e = |i: usize| HistoryEntry {
+            path: format!("C:\\f{i}"),
+            count: 1,
+            last: 5_000 + i64::try_from(i).unwrap(),
+        };
+        s.load((0..MAX_ENTRIES).map(e).collect());
+        clock.0.store(1_000, Ordering::Relaxed);
+        s.record("C:\\new");
+        assert_eq!(s.len(), MAX_ENTRIES);
+        assert!(s.snapshot().iter().any(|x| x.path == "C:\\new"));
+        assert!(
+            !s.snapshot().iter().any(|x| x.path == "C:\\f0"),
+            "最も古い既存の項目を除く"
+        );
     }
 }
