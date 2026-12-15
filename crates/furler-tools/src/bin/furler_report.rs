@@ -13,7 +13,7 @@ mod gather {
     use furler_core::appconfig::ReadEnv;
     use furler_core::common::limits::CONFIG_MAX_BYTES;
     use furler_core::common::log::LOG_FILE;
-    use furler_tools::inspect::{sample_paths, summarize_storage};
+    use furler_tools::inspect::summarize_storage_with_samples;
     use furler_tools::redact::Redactor;
     use furler_tools::report::{
         ConfigState, OsFacts, ReportInput, SAMPLE_PATHS, collect_config, collect_log,
@@ -74,18 +74,8 @@ mod gather {
             }
         }
         // 保存ファイル。
-        let files = summarize_storage(&layout.local_dir);
-        let samples = if full {
-            files
-                .iter()
-                .map(|f| {
-                    let bytes = std::fs::read(layout.local_dir.join(&f.name)).unwrap_or_default();
-                    (f.name.clone(), sample_paths(&bytes, SAMPLE_PATHS))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let (files, samples) =
+            summarize_storage_with_samples(&layout.local_dir, full.then_some(SAMPLE_PATHS));
         // ログ。
         let log = if with_log {
             read_tail(&layout.local_dir.join(LOG_FILE), LOG_READ_MAX)

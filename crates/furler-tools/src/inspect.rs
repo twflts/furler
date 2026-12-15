@@ -516,17 +516,33 @@ pub fn summarize_file(path: &std::path::Path) -> FileSummary {
 
 /// `summarize_file` の、読む大きさの上限を指定できる版（試験用に分けた）。
 fn summarize_file_limited(path: &std::path::Path, max_bytes: u64) -> FileSummary {
+    summarize_and_sample(path, max_bytes, None).0
+}
+
+/// ファイルを、上限の大きさまでだけ、1 回読み、要約にする。 `sample_limit` があれば、同じ内容から、パスの見本も取り出す
+/// （`furler-report --full`。 読み直し、復号のやり直しをしない。 全体レビュー CFG-02）。 大きすぎる、または読めないファイルは、
+/// 要約を `Skipped` にして、見本は空にする。
+fn summarize_and_sample(
+    path: &std::path::Path,
+    max_bytes: u64,
+    sample_limit: Option<usize>,
+) -> (FileSummary, Vec<String>) {
     let name = path
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let skipped = |bytes: u64, why: String| FileSummary {
-        name: name.clone(),
-        kind: None,
-        bytes,
-        modified: None,
-        format_version: None,
-        items: None,
-        verdict: Verdict::Skipped(why),
+    let skipped = |bytes: u64, why: String| {
+        (
+            FileSummary {
+                name: name.clone(),
+                kind: None,
+                bytes,
+                modified: None,
+                format_version: None,
+                items: None,
+                verdict: Verdict::Skipped(why),
+            },
+            Vec::new(),
+        )
     };
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
@@ -540,15 +556,52 @@ fn summarize_file_limited(path: &std::path::Path, max_bytes: u64) -> FileSummary
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_secs()).ok());
-    match std::fs::read(path) {
-        Ok(bytes) => summarize(&name, &bytes, modified),
+    // 確認の後に大きくなったファイルも、上限を超えて読まない（上限 + 1 バイトまで）。
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| {
+        std::io::Read::read_to_end(&mut std::io::Read::take(f, max_bytes + 1), &mut bytes)
+    });
+    match read {
+        Ok(_) if bytes.len() as u64 > max_bytes => skipped(meta.len(), "大きすぎる".to_string()),
+        Ok(_) => {
+            let samples = sample_limit.map_or_else(Vec::new, |n| sample_paths(&bytes, n));
+            (summarize(&name, &bytes, modified), samples)
+        }
         Err(e) => skipped(meta.len(), format!("読めない（{:?}）", e.kind())),
     }
 }
 
-/// 保存先のフォルダーにある、スナップショットと履歴を、名前の順に要約する。 フォルダーがなければ、空。
+/// 保存ファイルの要約と、ファイルごとのパスの見本（名前、パスの一覧）。 `sample_limit` が `None` なら、見本は空。
+pub type StorageReport = (Vec<FileSummary>, Vec<(String, Vec<String>)>);
+
+/// `summarize_storage` に、パスの見本を加えた版。 各ファイルを、1 回だけ、`MAX_INPUT_BYTES` までを読む。
 #[must_use]
-pub fn summarize_storage(dir: &std::path::Path) -> Vec<FileSummary> {
+pub fn summarize_storage_with_samples(
+    dir: &std::path::Path,
+    sample_limit: Option<usize>,
+) -> StorageReport {
+    summarize_storage_limited(dir, MAX_INPUT_BYTES, sample_limit)
+}
+
+fn summarize_storage_limited(
+    dir: &std::path::Path,
+    max_bytes: u64,
+    sample_limit: Option<usize>,
+) -> StorageReport {
+    let mut summaries = Vec::new();
+    let mut samples = Vec::new();
+    for p in storage_paths(dir) {
+        let (s, found) = summarize_and_sample(&p, max_bytes, sample_limit);
+        if sample_limit.is_some() {
+            samples.push((s.name.clone(), found));
+        }
+        summaries.push(s);
+    }
+    (summaries, samples)
+}
+
+/// 保存先のフォルダーにある、スナップショットと履歴のパス（名前の順）。 フォルダーがなければ、空。
+fn storage_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let Ok(read) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -562,7 +615,16 @@ pub fn summarize_storage(dir: &std::path::Path) -> Vec<FileSummary> {
         })
         .collect();
     paths.sort();
-    paths.iter().map(|p| summarize_file(p)).collect()
+    paths
+}
+
+/// 保存先のフォルダーにある、スナップショットと履歴を、名前の順に要約する。 フォルダーがなければ、空。
+#[must_use]
+pub fn summarize_storage(dir: &std::path::Path) -> Vec<FileSummary> {
+    storage_paths(dir)
+        .iter()
+        .map(|p| summarize_file(p))
+        .collect()
 }
 
 /// 要約の一覧を、表示する文字列にする。
@@ -848,6 +910,32 @@ pub(crate) mod tests {
             matches!(missing.verdict, Verdict::Skipped(ref e) if e.contains("読めない")),
             "{missing:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 全体レビュー CFG-02: 要約と見本は、上限までの 1 回の読み込みから作る。 上限を超えるファイルは、見本も空（読まない）。
+    #[test]
+    fn nfr_10_5_samples_come_from_the_same_bounded_read_as_the_summary() {
+        let dir = std::env::temp_dir().join(format!("furler-tools-samples-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("作成");
+        let hist = history_bytes();
+        std::fs::write(dir.join("history.bin"), &hist).expect("書き込み");
+        let n = hist.len() as u64;
+        // 上限ちょうど: 要約も見本もある。
+        let (sums, samples) = summarize_storage_limited(&dir, n, Some(5));
+        assert_eq!(sums.len(), 1);
+        assert_eq!(sums[0].verdict, Verdict::Valid);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].0, "history.bin");
+        assert!(!samples[0].1.is_empty(), "{samples:?}");
+        // 上限を 1 バイト超える: 読まない。 要約は Skipped、見本は空（ファイル全体を読み込まない）。
+        let (sums, samples) = summarize_storage_limited(&dir, n - 1, Some(5));
+        assert_eq!(sums[0].verdict, Verdict::Skipped("大きすぎる".to_string()));
+        assert_eq!(samples, vec![("history.bin".to_string(), Vec::new())]);
+        // 見本を求めなければ、見本の一覧は空。
+        let (_, none) = summarize_storage_limited(&dir, n, None);
+        assert!(none.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
