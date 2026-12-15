@@ -48,7 +48,7 @@ impl ArgsMethod {
 /// 拡張子と、引数つきの起動の方法の対応。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgsPolicy {
-    /// 小文字の拡張子 → 方法（空でない。 先頭が既定の方法）。
+    /// 小文字の拡張子 → 方法（空でない。 書いた順。 既定の方法は `default_method`）。
     methods: HashMap<String, Vec<ArgsMethod>>,
 }
 
@@ -72,7 +72,7 @@ impl ArgsPolicy {
         Self { methods }
     }
 
-    /// 対象で使える方法（先頭が既定）。 該当する拡張子がない、フォルダー、引数入力を無効にした拡張子は、空。
+    /// 対象で使える方法（書いた順）。 該当する拡張子がない、フォルダー、引数入力を無効にした拡張子は、空。
     #[must_use]
     pub fn methods_of(&self, target: &Target) -> &[ArgsMethod] {
         if target.kind == TargetKind::Folder {
@@ -88,7 +88,7 @@ impl ArgsPolicy {
 }
 
 impl ArgsPolicy {
-    /// 対象で使う方法。 `name` に一致する方法（大文字と小文字を区別しない）、なければ先頭。 方法がなければ `None`（`actions/6.20`）。
+    /// 対象で使う方法。 `name` に一致する方法（大文字と小文字を区別しない）、なければ既定の方法。 方法がなければ `None`（`actions/6.20`）。
     #[must_use]
     pub fn pick(&self, target: &Target, name: Option<&str>) -> Option<&ArgsMethod> {
         let methods = self.methods_of(target);
@@ -97,7 +97,16 @@ impl ArgsPolicy {
                 .iter()
                 .find(|m| m.name().eq_ignore_ascii_case(n.trim()))
         })
-        .or_else(|| methods.first())
+        .or_else(|| Self::default_method(methods))
+    }
+
+    /// 方法を選んでいないときの既定の方法。 一覧の最初の内蔵の方法（`open`、`cmd`）、なければ先頭（`actions/6.12`）。
+    /// Tab で入る引数入力モードを、外部アプリケーションの並び順に左右されない動作にするため、内蔵の方法を優先する。
+    fn default_method(methods: &[ArgsMethod]) -> Option<&ArgsMethod> {
+        methods
+            .iter()
+            .find(|m| !matches!(m, ArgsMethod::External(_)))
+            .or_else(|| methods.first())
     }
 }
 
@@ -512,10 +521,33 @@ mod tests {
             l(&["open", "ext:Notepad", "cmd", "ext:Vim"])
         );
         assert_eq!(labels(&p, "C:\\d\\x.m2"), l(&["ext:Vim", "open"]));
-        // 内蔵の方法だけの一覧は、`use = "open"` と同じ（選択の一覧に、1 行）。
+        // 内蔵の方法が外部アプリケーションより後でも、既定は内蔵の方法（actions/6.12）。
         let t = target("C:\\d\\x.m2");
         assert_eq!(p.pick(&t, Some("open")).map(ArgsMethod::name), Some("open"));
-        assert_eq!(p.pick(&t, None).map(ArgsMethod::name), Some("Vim"));
+        assert_eq!(p.pick(&t, None).map(ArgsMethod::name), Some("open"));
+    }
+
+    /// 既定の方法（actions/6.12）: 最初の内蔵の方法。 内蔵がなければ先頭。 選んだ名前は、既定に優先する。
+    #[test]
+    fn actions_6_12_default_method_is_the_first_builtin_otherwise_the_first() {
+        let (p, ids) = read(
+            "[[args_ext]]\next = \"b1\"\nuse = \"external\"\nexternal_name = [\"Vim\", \"cmd\", \"Notepad\", \"open\"]\n\
+             [[args_ext]]\next = \"b2\"\nuse = \"external\"\nexternal_name = [\"Vim\", \"Notepad\"]\n",
+        );
+        assert!(ids.is_empty(), "{ids:?}");
+        let name =
+            |path: &str, n: Option<&str>| p.pick(&target(path), n).map(|m| m.name().to_string());
+        // 外部アプリケーションが先頭でも、最初の内蔵の方法（`cmd`。 `open` ではない）。
+        assert_eq!(name("C:\\d\\a.b1", None).as_deref(), Some("cmd"));
+        // 選んだ名前（外部アプリケーション、2 つ目の内蔵）は、既定に優先する。 一致しない名前は、既定に戻る。
+        assert_eq!(name("C:\\d\\a.b1", Some("vim")).as_deref(), Some("Vim"));
+        assert_eq!(name("C:\\d\\a.b1", Some("open")).as_deref(), Some("open"));
+        assert_eq!(name("C:\\d\\a.b1", Some("Gone")).as_deref(), Some("cmd"));
+        // 内蔵の方法がない一覧は、先頭の外部アプリケーション。
+        assert_eq!(name("C:\\d\\a.b2", None).as_deref(), Some("Vim"));
+        assert_eq!(name("C:\\d\\a.b2", Some("Gone")).as_deref(), Some("Vim"));
+        // 内蔵の既定（`exe`）は、1 つだけの内蔵の方法。
+        assert_eq!(name("C:\\d\\a.exe", None).as_deref(), Some("open"));
     }
 
     /// 混ぜた一覧の、診断と無効化。 見つからない名前だけを除き、内蔵の方法は残す。 `args_input = false` は、方法を使わない（actions/6.25、6.14）。
@@ -674,9 +706,9 @@ mod tests {
         assert_eq!(labels(&p, "C:\\d\\a.exe"), l(&["cmd"]));
     }
 
-    /// 方法の選択（actions/6.17、6.20）: 名前で選ぶ。 大文字と小文字を区別しない。 一致しない・なしは先頭。 方法がなければ `None`。
+    /// 方法の選択（actions/6.17、6.20）: 名前で選ぶ。 大文字と小文字を区別しない。 一致しない・なしは既定の方法（外部アプリケーションだけの一覧では先頭）。 方法がなければ `None`。
     #[test]
-    fn actions_6_20_pick_selects_by_name_and_falls_back_to_the_first() {
+    fn actions_6_20_pick_selects_by_name_and_falls_back_to_the_default() {
         let (p, _) = read(
             "[[args_ext]]\next = \"txt\"\nuse = \"external\"\nexternal_name = [\"Notepad\", \"Vim\", \"Emacs\"]\n",
         );

@@ -14,7 +14,7 @@
     a  内蔵の既定だけ（exe、com、lnk、bat、cmd が入る。 txt、md は入らない）
     b  既定の上書き（exe と lnk は入らない。 md は open で入る。 txt は外部アプリケーション EchoArgs で入る）
     c  txt だけの索引と、EchoArgs（args = ["{1}", "{path}", "{2:quote}"]）。 受け取った引数を ECHOARGS_OUT に書く
-    e  d に、予約名 open の外部アプリケーションを足す（警告 external.name_reserved が 1 件。 方法は d と同じ）
+    e  d に、予約名 open の外部アプリケーションを足す（警告 external.name_reserved が 1 件。 方法は d と同じ）。 さらに、.exe を external_name = ["EchoArgs", "open"] にする（既定の方法の確認）
     d  c に、2 つ目の方法 EchoArgsTwo（args = ["second", "{path}", "{1}"]）を足す。 external_name = ["EchoArgs", "EchoArgsTwo"]
 
   撮影（<名前>.png）と判定（Tab の前 0、後 1。 入るなら入力欄にラベル Args: が出て、入力欄が変わる）:
@@ -44,6 +44,7 @@
     AR-RESERVED-WARN [[external]] の name が open（予約名）の定義は、再読み込みで、警告 external.name_reserved が 1 件出る（要件 3.15）
     AR-RESERVED-KEEP 上の再読み込みの後も、混在した一覧（.log の open、EchoArgs）が変わらない（要件 6.25）
     AR-METHOD-NTOG   通常の一覧から Ctrl+Tab、↓、Ctrl+Tab（一番最初の通常の一覧に戻る）、Tab、入力 u、Enter  → u、<パス>（先頭の方法。 要件 6.19）
+    AR-DEFAULT-BUILTIN 外部アプリケーションが先頭で、open が 2 番目の一覧（.exe の furler_arg_ea.exe。 echoargs の複製）で、Tab、入力 dflt、Enter  → dflt（既定は内蔵の open。 対象が、入力した引数だけで起動する。 先頭の EchoArgs なら、dflt、<パス> の 2 つ。 要件 6.12）
 
   実行の前に、通知領域のアイコンから Furler を終了する。 実行中（約 1 分）は、マウスとキーボードに触れない。
   結果は dist\verify\actions_args\<日時>[_<Label>]\ に出る。
@@ -393,6 +394,7 @@ try {
   # ---- 予約名の外部アプリケーション（ケース e）。 再読み込みで、警告がログに 1 件出て、混在した一覧は変わらない ----
   $reservedWarn = -1
   $reservedKeep = $false
+  $defaultRuns = @()
   if ($modOk) {
     Write-Info '[E] 予約名の外部アプリケーション'
     if (Test-Path -LiteralPath $echoOut) { Remove-Item -LiteralPath $echoOut }
@@ -413,6 +415,21 @@ try {
     [FurlerUi]::Press([uint16]0x0D, [uint16]0)
     $reservedKeep = Wait-Until { @(Get-EchoRuns $echoOut).Count -ge 1 } 8000
     Start-Sleep -Milliseconds $SettleMs
+
+    # 既定の方法: .exe の一覧は [EchoArgs, open]（外部アプリケーションが先頭）。 Tab で引数入力モードに入り、入力 dflt、Enter。
+    # 既定が内蔵の open なら、対象（echoargs の複製）が、入力した引数だけで起動する（出力は dflt の 1 行）。 先頭の EchoArgs なら、dflt とパスの 2 行になる。
+    # どちらも echoargs だけが起動するため、Enter を送ってよい。 起動しなければ、出力の件数が増えず、失敗になる。
+    Reset-Window
+    Clear-Query
+    Send-Text 'furler_arg_ea'
+    Start-Sleep -Milliseconds $SettleMs
+    Send-Key $VK.Tab
+    Start-Sleep -Milliseconds $SettleMs
+    Send-Text 'dflt'
+    [FurlerUi]::Press([uint16]0x0D, [uint16]0)
+    [void](Wait-Until { @(Get-EchoRuns $echoOut).Count -ge 2 } 8000)
+    Start-Sleep -Milliseconds $SettleMs
+    $defaultRuns = @(Get-EchoRuns $echoOut)
   }
 
   # ---- 項目の判定 ----
@@ -472,9 +489,12 @@ try {
     $keepRuns = @(Get-EchoRuns $echoOut)
     $keepGot = @(if ($keepRuns.Count -ge 1) { @($keepRuns[0]) } else { @() })
     Test-Check 'AR-RESERVED-KEEP' "$req/6.25" '予約名の定義を無視した後も、混在した一覧は変わらず、2 番目の EchoArgs が実行される' $mixPath ($keepGot -join ' | ') (($keepGot.Count -eq 1) -and ($keepGot[0] -ceq $mixPath))
+    # 1 件目は、上の予約名の確認（AR-RESERVED-KEEP）の起動。 2 件目が、既定の方法の確認の起動。
+    $gotDefault = @(if ($defaultRuns.Count -ge 2) { @($defaultRuns[1]) } else { @() })
+    Test-Check 'AR-DEFAULT-BUILTIN' "$req/6.12" '外部アプリケーションが先頭で、open が 2 番目の一覧でも、Tab で入った引数入力モードの Enter は、既定の open で実行する（対象が、入力した引数 dflt だけで起動する。 EchoArgs なら、dflt とパスの 2 つ）' 'dflt' ($gotDefault -join ' | ') (($defaultRuns.Count -eq 2) -and ($gotDefault.Count -eq 1) -and ($gotDefault[0] -ceq 'dflt'))
     Test-Check 'AR-METHOD-NORUN' "$req/6.18 $req/6.19" '確定、取り消し、クリック、方法が 1 つの対象での Ctrl+Tab では、起動しない（起動は、実行した 11 回だけ）' '11' "$($runsD.Count)" ($runsD.Count -eq 11)
   } else {
-    foreach ($id in 'AR-METHOD-LIST', 'AR-METHOD-LABEL', 'AR-METHOD-PICK', 'AR-METHOD-ESC', 'AR-METHOD-KEEP', 'AR-METHOD-RELOAD', 'AR-METHOD-CLICK', 'AR-METHOD-ONE', 'AR-METHOD-NRUN', 'AR-METHOD-NESC', 'AR-METHOD-NTAB', 'AR-METHOD-NTESC', 'AR-METHOD-NTOG', 'AR-MIX-ORDER', 'AR-RESERVED-WARN', 'AR-RESERVED-KEEP', 'AR-METHOD-NORUN') {
+    foreach ($id in 'AR-METHOD-LIST', 'AR-METHOD-LABEL', 'AR-METHOD-PICK', 'AR-METHOD-ESC', 'AR-METHOD-KEEP', 'AR-METHOD-RELOAD', 'AR-METHOD-CLICK', 'AR-METHOD-ONE', 'AR-METHOD-NRUN', 'AR-METHOD-NESC', 'AR-METHOD-NTAB', 'AR-METHOD-NTESC', 'AR-METHOD-NTOG', 'AR-MIX-ORDER', 'AR-RESERVED-WARN', 'AR-RESERVED-KEEP', 'AR-DEFAULT-BUILTIN', 'AR-METHOD-NORUN') {
       Add-Check $id "$req/6.17" '方法の選択（Ctrl+Tab）' 'Ctrl の送信が効く環境で確かめる' 'Ctrl の送信が効かず、確かめていない' 'MANUAL'
     }
   }

@@ -295,7 +295,7 @@ include = ["*.lnk", "*.url"]
 # ext = ["bat", "cmd"]
 # use = "cmd"                             # cmd: like open, but refuse characters that cmd.exe interprets (& | < > ^ % !)
 #
-# Start with an [[external]] application (a list: the first one is the default).
+# Start with an [[external]] application (a list: the first built-in method is the default; with none, the first one).
 # Press Ctrl+Tab on an item to choose one of its methods from a list (start_external_launcher): Enter runs it, Tab adds arguments.
 # [[args_ext]]
 # ext = ["txt", "log"]

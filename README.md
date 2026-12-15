@@ -856,12 +856,12 @@ A type error or a color format error makes only that item unspecified, with a wa
 
 There are four operations that open a target with an external application or with a file association. The definition of how to start goes in `[[external]]`, and the mapping to extensions goes in `[[args_ext]]` (see "Argument input targets").
 
-| Operation                   | Behavior                                                                                    | Settings used                     | Arguments                                   |
-|-----------------------------|---------------------------------------------------------------------------------------------|-----------------------------------|---------------------------------------------|
-| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                             | none                              | none                                        |
-| A key in `[keys.external]`  | Opens the selected targets (several are allowed) with that external application             | `[[external]]`, `[keys.external]` | Only the `args` format                      |
-| `Tab` (argument input mode) | Runs with the method for the extension (the first is the default), with the typed arguments | `[[args_ext]]`, `[[external]]`    | The typed text (`{args}`, `{1}`, and so on) |
-| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                                  | `[[args_ext]]`, `[[external]]`    | none (you can add them with `Tab`)          |
+| Operation                   | Behavior                                                                        | Settings used                     | Arguments                                   |
+|-----------------------------|---------------------------------------------------------------------------------|-----------------------------------|---------------------------------------------|
+| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                 | none                              | none                                        |
+| A key in `[keys.external]`  | Opens the selected targets (several are allowed) with that external application | `[[external]]`, `[keys.external]` | Only the `args` format                      |
+| `Tab` (argument input mode) | Runs with the default method for the extension, with the typed arguments        | `[[args_ext]]`, `[[external]]`    | The typed text (`{args}`, `{1}`, and so on) |
+| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                      | `[[args_ext]]`, `[[external]]`    | none (you can add them with `Tab`)          |
 
 The keys of `[[external]]` are as follows.
 
@@ -931,7 +931,7 @@ use = "cmd"
 
 - Write `ext` without a dot (`"txt"`). Case is ignored. Furler matches it against the last extension of the file name. Folders and files with no extension are not targets
 - `use` can be omitted when `args_input = false`
-- `external_name` is case-insensitive. The first element of the array is the default method (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.external]`
+- `external_name` is case-insensitive. The first built-in method in the array is the default method; if there is none, the first element is (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.external]`
 - For an extension with `args_input` set to `false`, pressing `Tab` does not enter the argument input mode and shows that it cannot take arguments
 
 The values of `use` are as follows.
@@ -971,7 +971,7 @@ ext = "ps1"
 use = "external"
 external_name = "PowerShell"
 
-# With several methods, write an array (the first is the default). You can change the combination for each extension.
+# With several methods, write an array (the first built-in method is the default; with none, the first one). You can change the combination for each extension.
 [[args_ext]]
 ext = ["txt", "log"]
 use = "external"
@@ -986,16 +986,16 @@ args_input = false
 
 #### Number and order of methods
 
-The list of methods for each extension is decided by `[[args_ext]]`. The first is the default method, and `Enter` in the argument input mode (`Tab`) runs the first method.
+The list of methods for each extension is decided by `[[args_ext]]`. The default method is the first built-in method (`open` or `cmd`) in the list. If the list has no built-in method, it is the first method. `Enter` in the argument input mode (`Tab`) runs the default method.
 
 - The built-in defaults are `open` for `exe`, `com`, and `lnk`, and `cmd` for `bat` and `cmd`. Each has one method
 - A definition for the same extension replaces the built-in default. If you write `external_name = ["Bz"]` for `ext = "exe"`, the only method for `exe` is `Bz`, and `open` is not kept
-- If you write `open` or `cmd` in `external_name`, you can mix the built-in methods into the same list as external applications (`open` runs through the file association with arguments, and `cmd` runs while rejecting special characters). The order is the order written, and the first is the default. You can also put `open` second and make an external application the default
+- If you write `open` or `cmd` in `external_name`, you can mix the built-in methods into the same list as external applications (`open` runs through the file association with arguments, and `cmd` runs while rejecting special characters). The order is the order written. The first built-in method is the default, even if an external application is written before it. An external application is the default only when the list has no built-in method; otherwise, choose it with `C-Tab`
 - `open` and `cmd` are reserved names that point to the built-in methods, so you cannot use them as the `name` of an `[[external]]` (Furler disables such a definition with a warning)
 - If you write the same method twice, Furler ignores the later one (without a warning)
 
 ```toml
-# An example that assigns the built-in open and two external applications to exe (the first, open, is the default. C-Tab lets you choose from open, Bz, and Vim).
+# An example that assigns the built-in open and two external applications to exe (open is the default. C-Tab lets you choose from open, Bz, and Vim).
 # Enclose a path that contains backslashes in single quotes (the settings file cannot be read with double quotes).
 [[external]]
 name = "Bz"
@@ -1044,8 +1044,8 @@ If you press `C-Tab` and then `Tab` from the normal list, Furler enters the argu
 
 #### How long the chosen method is kept
 
-- The method you choose in the argument input mode is kept only while you stay in that mode. It is kept even if you change the target by pressing `Tab` on another row (if the new extension has no method with the same name, the first method is used)
-- It returns to the first method when you leave the mode, close the window, or reload the settings
+- The method you choose in the argument input mode is kept only while you stay in that mode. It is kept even if you change the target by pressing `Tab` on another row (if the new extension has no method with the same name, the default method is used)
+- It returns to the default method when you leave the mode, close the window, or reload the settings
 - A method run immediately from `C-Tab` is not kept. Furler does not remember the last method you chose
 
 

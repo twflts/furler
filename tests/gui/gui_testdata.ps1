@@ -75,7 +75,7 @@ function Initialize-GuiTestData([string]$ProjectDir) {
 #   menu     furler_menu_a1〜a4.lnk（メモ帳へ）と、furler_menu_a5、a6.url（スタート メニューの代わり）
 #   kinds    ファイルとフォルダーを、名前の順に交互に 12 件と、フォルダー furler_k_b2 へのジャンクション furler_k_appli_junction
 #   args     furler_arg_exe.exe（メモ帳の複製）、furler_arg_bat.bat、furler_arg_cmd.cmd、furler_arg_lnk.lnk（メモ帳へ）、
-#            furler_arg_txt.txt、furler_arg_two.txt（方法の選択で、対象を替える確認用）、furler_arg_mix.log（内蔵の方法と外部アプリケーションの混在の確認用）、furler_arg_md.md（引数入力のモードに入れる拡張子の確認。 actions 6。 verify_actions_args.ps1）
+#            furler_arg_txt.txt、furler_arg_two.txt（方法の選択で、対象を替える確認用）、furler_arg_mix.log（内蔵の方法と外部アプリケーションの混在の確認用）、furler_arg_md.md（引数入力のモードに入れる拡張子の確認。 actions 6。 verify_actions_args.ps1）、furler_arg_ea.exe（echoargs の複製。 既定の方法の確認用）
 #   apps2\furler_locked  読めないフォルダー（走査の警告 scan.access_denied の試験用。 Lock-GuiFolder で読めなくする。
 #                        インデックス Extra（apps）は、これを走査しない）
 # 検索語 a、furler_runapp、appli は、このデータの名前に一致する。
@@ -169,13 +169,17 @@ function New-GuiUiData {
   Set-Content -LiteralPath (Join-Path $argsDir 'furler_arg_two.txt') -Value 'x'
   Set-Content -LiteralPath (Join-Path $argsDir 'furler_arg_mix.log') -Value 'x'
   Set-Content -LiteralPath (Join-Path $argsDir 'furler_arg_md.md') -Value 'x'
+  # 既定の方法の確認用（actions 6.12）: echoargs の複製。 open で実行すると、echoargs が、入力した引数だけを書く（外部アプリケーションなら、書式の引数も付く）。
+  if ($env:FURLER_TEST_BIN -and (Test-Path -LiteralPath (Join-Path $env:FURLER_TEST_BIN 'echoargs.exe'))) {
+    Copy-Item -LiteralPath (Join-Path $env:FURLER_TEST_BIN 'echoargs.exe') -Destination (Join-Path $argsDir 'furler_arg_ea.exe') -Force
+  }
   $junction = Join-Path $kinds 'furler_k_appli_junction'
   if (-not (Test-Path -LiteralPath $junction)) {
     [void](New-Item -ItemType Junction -Path $junction -Target (Join-Path $kinds 'furler_k_b2'))
   }
 }
 
-# UI の試験データが揃っていなければ作る（apps に 13 件の exe、menu に 6 件、kinds に 13 件、args に 8 件あれば、何もしない）。
+# UI の試験データが揃っていなければ作る（apps に 13 件の exe、menu に 6 件、kinds に 13 件、args に 9 件あれば、何もしない）。
 # 各 verify_ui_*.ps1 と verify_actions_args.ps1 は、Initialize-UiVerify から、これを呼ぶ（手で作る必要はない）。
 function Initialize-GuiUiData {
   $ui = Get-GuiUiRoot
@@ -183,7 +187,7 @@ function Initialize-GuiUiData {
   $menu = @(Get-ChildItem -LiteralPath (Join-Path $ui 'menu') -File -ErrorAction SilentlyContinue).Count
   $kinds = @(Get-ChildItem -LiteralPath (Join-Path $ui 'kinds') -Force -ErrorAction SilentlyContinue).Count
   $argsCount = @(Get-ChildItem -LiteralPath (Join-Path $ui 'args') -File -ErrorAction SilentlyContinue).Count
-  if (($apps -ne 13) -or ($menu -ne 6) -or ($kinds -ne 13) -or ($argsCount -ne 8)) { New-GuiUiData }
+  if (($apps -ne 13) -or ($menu -ne 6) -or ($kinds -ne 13) -or ($argsCount -ne 9)) { New-GuiUiData }
 }
 
 # ---------------------------------------------------------------------------

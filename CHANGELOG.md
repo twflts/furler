@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to Furler are recorded in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+
+## [0.1.1] - 2026-12-15
+
+### Changed
+
+- The argument input mode (`Tab`) now starts with the built-in method (`open` or `cmd`) of the extension. Before, it started with the first method in `external_name` of `[[args_ext]]`, so an external application written first was used even when you did not choose it.
+    - The default method is the first built-in method in the list. If the list has no built-in method (external applications only), it is the first method, as before.
+    - To use an external application, choose it with `Ctrl+Tab` (External Launcher). The order of the list and the rows shown by `Ctrl+Tab` do not change.
+    - If you wrote `external_name = ["Editor", "open"]`, `Tab` now runs `open`. To keep the old behavior, write the external application as the only method, or choose it with `Ctrl+Tab`.
+- The README (English and Japanese) and the comments in the default settings file describe the default method.
+
+
+## [0.1.0] - 2026-12-11
+
+First public release. See [README.md](README.md).
+
+
+[0.1.1]: https://github.com/twflts/furler/compare/0.1...0.1.1
+[0.1.0]: https://github.com/twflts/furler/releases/tag/0.1

@@ -56,7 +56,7 @@ Linux のシェル（WSL2 など）では、`bash build/podman_build.sh` の `im
 
 - 実行ファイルは署名していない。 利用者の環境で警告が出ることを、配布の案内と README に書く
 - zip の検査は、構成、`furler.exe` と `tools\` の実行ファイルが取り込む DLL、`README.md` と `README_ja.md` の必須の項目だけを確かめる。 動作は、手順 5 と 6 で確かめる
-- 版の表記は、zip が `Cargo.toml` の `version`（例: `0.1.0`）、Git のタグは、公開の際に決める（例: `0.1`）。 食い違いを避けるには、タグを `Cargo.toml` の版に合わせる（`0.1.0`）か、リリースの説明に zip の名前を書く
+- 版の表記は、zip が `Cargo.toml` の `version`（例: `0.1.0`）、Git のタグは、公開の際に決める。 0.1 は、タグ `0.1` と zip の版 `0.1.0` が食い違った。 0.1.1 以降は、タグを `Cargo.toml` の版に合わせる（`0.1.1`）
 - zip は、`dist\release` に作られ、Git の管理の対象外である。 公開するときは、GitHub のリリースに、この zip を添付する
 - `build\Containerfile` の `FROM` に、ダイジェスト（`@sha256`）を併記すると、ビルドのスクリプトが版の読み取りに失敗する。 併記する場合は、`podman_build.sh` と `build_run.ps1` を先に直す
 

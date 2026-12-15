@@ -203,7 +203,7 @@ sequenceDiagram
 - 6.9（V1）: `[[args_ext]]` の読み込み、既定の上書きと、方法ごとの計画。 確認: T-args-policy、T-plan
 - 6.10（V1）: `cmd` の特殊文字の拒否（`PlanError::CmdMeta`）。 確認: T-plan
 - 6.11（V1）: `external` の方法の書式と、`exe` の不存在（`ExternalMissing`）。 確認: T-plan
-- 6.12（V1）: 先頭の方法を使い、2 件目以降も検査する。 確認: T-args-policy、T-plan
+- 6.12（V1）: 既定の方法（最初の内蔵の方法。 なければ先頭）を使い、2 件目以降も検査する。 確認: T-args-policy、T-plan
 - 6.17〜6.22（V1、V2）: 方法の一覧、確定、取り消し、選んだ方法の範囲、効果なしの条件、再読み込み。 確認: T-args-policy（`pick`、`list_row`）、T-list（`with_count`）、T-controller（遷移）、実機の表示と操作
 - 6.25（V1、V2）: `external_name` の `open`、`cmd`（内蔵の方法）の混在。 確認: T-args-policy（`resolve_externals`）、実機の操作
 - 6.13（V1）: 設定の誤りの警告。 確認: T-args-policy
@@ -392,7 +392,7 @@ pub fn path_text(paths: &[AbsPath]) -> String;     // 1 件ごとに \r\n で区
     - `open`: 関連付けで、引数つきで実行する。 `.exe`、`.com`、`.lnk`、`.vbs`、`.py` など、関連付けの実行コマンドが引数を受け取る種類向け
     - `cmd`: `open` と同じ。 ただし、`cmd.exe` が解釈する種類（`.bat`、`.cmd`）向けに、特殊文字を含む引数と対象のパスを、実行せずに拒否する
     - `external`: `[[external]]` の定義で起動する。 `external_name` が必須
-- `external_name`: `use = "external"` のとき必須。 `[[external]]` の `name`（大文字と小文字を区別しない）。 文字列、または文字列の配列。 配列の先頭が、既定の方法。 要素に、内蔵の方法の名前 `open`、`cmd` を書ける（要件 6.25）。 `[[external]]` と同じ順序の一覧に、混ぜられる。 `args` に `{path}` を持つ定義で、`kinds` が `folders` でないものだけが使える（引数入力モードの対象は、フォルダーでないファイル）。 `use` が `external` 以外のときは、無視して警告する
+- `external_name`: `use = "external"` のとき必須。 `[[external]]` の `name`（大文字と小文字を区別しない）。 文字列、または文字列の配列。 配列の最初の内蔵の方法（`open`、`cmd`）が、既定の方法。 内蔵の方法がなければ、先頭が既定。 要素に、内蔵の方法の名前 `open`、`cmd` を書ける（要件 6.25）。 `[[external]]` と同じ順序の一覧に、混ぜられる。 `args` に `{path}` を持つ定義で、`kinds` が `folders` でないものだけが使える（引数入力モードの対象は、フォルダーでないファイル）。 `use` が `external` 以外のときは、無視して警告する
 
 
 #### 内蔵の既定と上書き
@@ -487,7 +487,7 @@ external_name = ["Notepad", "Vim", "Emacs"]   # 拡張子ごとに、組み合�
 ### 挙動
 
 - 引数入力のモードに入れる条件: 選択が 1 件で、フォルダーでなく、拡張子の定義が `args_input = true` で、1 件以上の方法がある。 なければ、入らずに、引数を渡せないことを示す
-- 使う方法: 引数入力のモードに入った時点は、`external_name` の先頭。 利用者が方法を選んだときは、選んだ方法（下の「方法の選択」）。 2 件目以降も、名前の解決と検証を行い、診断を出す（設定の誤りを、選ぶ操作の前に見つけるため）
+- 使う方法: 引数入力のモードに入った時点は、既定の方法（`external_name` の最初の内蔵の方法。 なければ先頭。 `ArgsPolicy::default_method`）。 利用者が方法を選んだときは、選んだ方法（下の「方法の選択」）。 2 件目以降も、名前の解決と検証を行い、診断を出す（設定の誤りを、選ぶ操作の前に見つけるため）
 - `open`: `file` = 対象のパス、`params` = 入力のまま（空なら NULL）、`dir` = 対象の親。 コマンド ラインは、32,766 文字まで（`CommandLineTooLong`）
 - `cmd`: 入力された引数に `& | < > ^ % !` のいずれかがある（引用符の中も）とき、`PlanError::CmdMeta` を返して実行しない。 対象のパスにも、`cmd_meta_in` の検査を行う。 コマンド ラインは、8,191 文字までとする（外部アプリケーションと同じ）
 - `external`: `plan_external` と同じ計画（`exe` の存在の確認、`kinds`、`cmd.exe` の特殊文字の検査、長さの上限）を作る。 `args` の中の、入力の埋め込み（`{args}`、`{N}`、`{N:quote}`）を展開する。 `exe` が `.bat`、`.cmd`、`cmd.exe` のときは、入力された引数の全体に、`cmd` と同じ検査を行う。 `{N}` の値に `"` があるときは、`PlanError::TypedArgInvalid` を返す
@@ -527,16 +527,16 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 
 要件 6.17〜6.22。 設定の形と `plan_args` の形は、変えない。 呼び出し側（`ui`）が、選んだ方法を渡す。
 
-- 選んだ方法の持ち方: `App` に `args_method: Option<String>`（選んだ方法の名前。 `None` は先頭）を持つ。 添字でなく名前で持つ理由は、設定の再読み込みで方法の並びが変わっても、名前で対応づけるためである（要件 6.22）
+- 選んだ方法の持ち方: `App` に `args_method: Option<String>`（選んだ方法の名前。 `None` は既定の方法）を持つ。 添字でなく名前で持つ理由は、設定の再読み込みで方法の並びが変わっても、名前で対応づけるためである（要件 6.22）
 - 方法の名前: `ArgsMethod::name()`（`Open` は `"open"`、`Cmd` は `"cmd"`、`External` は `[[external]]` の `name`）。 照合は、大文字と小文字を区別しない
-- 選択: `ArgsPolicy::pick(&self, target: &Target, name: Option<&str>) -> Option<&ArgsMethod>`。 `name` に一致する方法、なければ先頭、方法がなければ `None`。 `ExecuteArgs` が、`methods_of(..).first()` に代えて使う
+- 選択: `ArgsPolicy::pick(&self, target: &Target, name: Option<&str>) -> Option<&ArgsMethod>`。 `name` に一致する方法、なければ既定の方法（`default_method`）、方法がなければ `None`。 `default_method` は、一覧の最初の内蔵の方法（`Open`、`Cmd`）、なければ先頭。 `ExecuteArgs` が、`methods_of(..).first()` に代えて使う。 理由: 外部アプリケーションの設定が、内蔵の方法より前にあっても、Tab は外部アプリケーションに関係しない引数入力モードに入るため（利用者の要望、2026-12-15）
 - 一覧の行: `ArgsMethod::list_row(&self) -> (String, String)`（名前、実行ファイルのパス。 `Open` と `Cmd` は、実行ファイルを持たないため、パスは空）。 `ui` は、これを `ItemInfo { id: 行の番号, name, path, flags: 空, exact: None }` にして、候補の行と同じ書式で描く。 パスの親ディレクトリが `dir`、実行ファイルのアイコンが `icon` になる
 - 一覧の状態: `App` に `method_choice: Option<MethodChoice>`（`rows: Vec<ItemInfo>`、`list: ListModel`、`target`（方法を選ぶ対象）、`query_at_start`（通常のモードから入ったときの検索語））。 `ListModel` に、総数だけで作る `ListModel::with_count(rows, total, current)` を足す（移動、ページ、スクロールの実装を共有するため）。 現在の行の初期値は、現在の方法の位置
 - 効果の処理（`ui`）: `EnterMethodChoice` は、`App::launcher_target`（引数入力モードでは `args_target`、通常のモードでは、引数を渡せる選択の 1 件）の方法から `method_choice` を作る。 `ConfirmMethodChoice` は、`args_method` を、現在の行の名前にして、`method_choice` を捨てる。 `ExecuteMethodChoice`（通常のモードから入った場合の確定）は、現在の行の名前で `pick` した方法を、引数なし（空の文字列）で `plan_args` に渡して実行し、`args_method` は変えない。 `CancelMethodChoice` は、`method_choice` を捨て、通常のモードから入っていて検索語が変わっていれば、検索し直す。 `Move` は、`method_choice` があるとき、その `list` を動かす
 - 初期化: `LeaveArgsMode`、ウィンドウの表示、設定の再読み込みで、`args_method` と `method_choice` を捨てる（`App::clear_args_method`）。 対象を替えても、`args_method` は保つ。 新しい対象に同じ名前の方法がなければ、`pick` が先頭にする（要件 6.20）
 - 再読み込み: 既存の規則（通常のモード以外は、通常のモードに戻して、検索語を戻す）に従い、`args_method` と `method_choice` も捨てる（要件 6.22）
 - 異常系: 対象に方法がないとき（引数を渡せる 1 件が選択されていない、拡張子に方法がない）は、効果なし。 `Controller` が `ctx.args_method_count` で判定し、`ui` が理由を示す（`ui` 5.9）。 `exe` が存在しない方法も、一覧に出す（選んだ後、実行のときに、存在しないことを示す。 要件 6.11）。 方法が表示する行数より多いときは、スクロールする。 マウスのクリックとダブルクリックは、方法の一覧の間、無視する（キーだけで操作する）
-- 試験（V1）: `pick`（名前の一致、大文字小文字、一致なしは先頭、方法なしは `None`）、`list_row`、`ListModel::with_count`（移動とスクロール）、`Controller` の遷移（`keybindings-modes`）。 実機（V2）: 一覧の表示、確定、取り消し、方法ごとの起動
+- 試験（V1）: `pick`（名前の一致、大文字小文字、一致なしは既定の方法、方法なしは `None`）、`default_method`（最初の内蔵の方法、内蔵がなければ先頭）、`list_row`、`ListModel::with_count`（移動とスクロール）、`Controller` の遷移（`keybindings-modes`）。 実機（V2）: 一覧の表示、確定、取り消し、方法ごとの起動
 
 
 ### 拡張の余地
@@ -582,7 +582,7 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 
 ### 試験
 
-- V1（`furler-core`）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）。 設定の読み込み（内蔵の既定、既定の上書きと無効化、`args_input`、文字列と配列の両方、`ext` の複数、拡張子ごとに別の `external_name`、先頭の方法、後の定義による置き換え、`name = "open"` の外部アプリケーションが衝突しないこと、各異常、名前の解決）。 `plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）。 `cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さの上限）。 入力の分割（空白、引用符、`\"`、閉じない引用符、空）。 埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への既定の連結、要素の一部に書いた場合、`{N}` の `"`、`.bat` の `exe` での検査）
+- V1（`furler-core`）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）。 設定の読み込み（内蔵の既定、既定の上書きと無効化、`args_input`、文字列と配列の両方、`ext` の複数、拡張子ごとに別の `external_name`、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、`name = "open"` の外部アプリケーションが衝突しないこと、各異常、名前の解決）。 `plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）。 `cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さの上限）。 入力の分割（空白、引用符、`\"`、閉じない引用符、空）。 埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への既定の連結、要素の一部に書いた場合、`{N}` の `"`、`.bat` の `exe` での検査）
 - 変異テスト: `ArgsPolicy`、`plan_args`、入力の分割、設定の読み込みを対象にする。 サンドボックスで実行し、生存は 2 周まで
 - V2（実機）: `Tab` で、既定と設定の拡張子だけが引数入力のモードに入り、`args_input = false` の拡張子が入らないこと。 試験用の設定で、`.txt` を、`echoargs.exe` の `[[external]]` で、`{1}` と `{2:quote}` を使って起動し、受け取った引数を確かめる（GUI の試験データの方針: Enter を送ってよいのは、`echoargs.exe` などに限られる設定）。 `open` の引数の渡り方は、PoC-19 の結果で確認済み
 
@@ -628,7 +628,7 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 - T-external（3.1、3.9〜3.11）: 名前なし、重複、`exe` なし、環境変数が未定義、`args` の型の誤り、`{path}`、`{paths}`、未知の `{x}`、`Accepts` の判定、`exe` が存在しない場合の警告。 名前だけの `exe` の解決（`PATH` の順序、相対の項目とカレント ディレクトリの除外、`PATHEXT` の順、`.cmd` への解決、解決できない名前）
 - T-runmode（4.2〜4.4、4.6）: 空、空白だけ、環境変数（定義済み、未定義）、全体が存在するパス（空白を含む）、引用符の先頭、引用符が閉じない、先頭の語、URL、引数の空白の保存
 - T-plan（2.4〜2.6、3.2〜3.8、6.2〜6.4、6.10、6.11、6.15、6.16）: 件数 10 と 11、親のないパス、`{path}` に複数の対象、`{paths}`、`.bat` とメタ文字、`.cmd`、長さの超過、作業ディレクトリの既定、`plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）、`cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さ）、`external` の入力の埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への連結）と `exe` の不存在
-- T-args-policy（6.1、6.4、6.9、6.12〜6.14）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）、内蔵の既定、既定の上書きと無効化（`args_input`）、文字列と配列、拡張子ごとに別の一覧（`txt` と `md`）、先頭の方法、後の定義による置き換え、名前が `open` の外部アプリケーションが衝突しないこと、各設定の誤り、引数が入力のままであること
+- T-args-policy（6.1、6.4、6.9、6.12〜6.14）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）、内蔵の既定、既定の上書きと無効化（`args_input`）、文字列と配列、拡張子ごとに別の一覧（`txt` と `md`）、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、名前が `open` の外部アプリケーションが衝突しないこと、各設定の誤り、引数が入力のままであること
 - T-lnk（5.9）: 公式の実例と同じ配置、Unicode の優先、`LinkInfo` なし、`ForceNoLinkInfo`・`HasDarwinID`・`PreferEnvironmentPath`、非 ASCII・UNC・環境変数、壊れた入力で異常終了しないこと。
 - T-report（2.7、5.3、5.5〜5.8、6.6）: 成功と失敗の混在、1223、存在しない対象、履歴への通知が成功だけであること、引数が履歴に渡らないこと、エラーの分類
 - T-clip（6.7）: 1 件、複数件、区切りと末尾、サロゲート ペアの名前
