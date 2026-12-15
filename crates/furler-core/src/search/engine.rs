@@ -59,8 +59,6 @@ pub enum SearchOutcome {
         /// 理由。
         error: QueryError,
     },
-    /// 中断された（新しい要求が来た）。 エンジンは、通知しない。
-    Cancelled,
 }
 
 /// 表示用の項目の情報。

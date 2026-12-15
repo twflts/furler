@@ -410,7 +410,6 @@ fn search_5_2_old_results_never_arrive_after_newer_ones_and_the_last_request_win
         .map(|o| match o {
             SearchOutcome::Done(r) => r.seq,
             SearchOutcome::Invalid { seq, .. } => *seq,
-            SearchOutcome::Cancelled => 0,
         })
         .collect();
     assert!(seqs.windows(2).all(|w| w[0] < w[1]), "{seqs:?}");

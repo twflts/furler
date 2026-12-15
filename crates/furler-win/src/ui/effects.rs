@@ -212,7 +212,6 @@ pub fn on_result() {
                     a.error = Some(query_error_text(error).to_string());
                 }
             }
-            SearchOutcome::Cancelled => {}
         }
         before != a.error.is_some()
     });

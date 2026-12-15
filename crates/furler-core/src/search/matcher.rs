@@ -33,18 +33,21 @@ impl Matcher {
     /// 解釈済みの検索語から作る。
     ///
     /// # Errors
-    /// ワイルドカードまたは正規表現のパターンが、不正、または上限を超えたとき [`QueryError::InvalidPattern`]。
+    /// ワイルドカードまたは正規表現のパターンが、不正なとき [`QueryError::InvalidPattern`]。 文字数の上限を超えたとき [`QueryError::TooLong`]。
     pub fn build(q: &Query) -> Result<Self, QueryError> {
         if q.terms.is_empty() {
             return Ok(Self { kind: Kind::Empty });
         }
         match q.mode {
             Mode::Substring => {
-                let needles: Vec<Vec<u8>> = q
-                    .terms
-                    .iter()
-                    .map(|t| t.to_ascii_lowercase().into_bytes())
-                    .collect();
+                // 大文字小文字だけが違う語は、同じ語である（照合の回数を減らす。 順序は保つ。 全体レビュー SRCH-17）。
+                let mut needles: Vec<Vec<u8>> = Vec::with_capacity(q.terms.len());
+                for t in &q.terms {
+                    let lowered = t.to_ascii_lowercase().into_bytes();
+                    if !needles.contains(&lowered) {
+                        needles.push(lowered);
+                    }
+                }
                 let finders = needles
                     .iter()
                     .map(|n| Finder::new(n).into_owned())
@@ -115,6 +118,10 @@ impl Matcher {
     /// （バイトの長さが変わらないため、範囲は、`text` のものと同じである）。
     #[must_use]
     pub fn hit_ranges(&self, text: &str) -> Vec<Range<usize>> {
+        // 語がない検索は、小文字にした複製を作らず、空を返す。
+        if matches!(self.kind, Kind::Empty) {
+            return Vec::new();
+        }
         let lowered = text.to_ascii_lowercase();
         let mut ranges: Vec<Range<usize>> = match &self.kind {
             Kind::Empty => Vec::new(),
@@ -207,6 +214,18 @@ mod tests {
             build("(", Mode::Regex, &cfg),
             Err(QueryError::InvalidPattern)
         ));
+    }
+
+    /// 大文字小文字だけが違う語は、1 語にまとめる（全体レビュー SRCH-17）。
+    #[test]
+    fn search_1_5_terms_that_differ_only_in_ascii_case_are_one_needle() {
+        let x = m("FOO foo Bar", Mode::Substring);
+        assert_eq!(
+            x.substring_needles().unwrap(),
+            [b"foo".to_vec(), b"bar".to_vec()]
+        );
+        assert!(x.matches_text("a foo bar"));
+        assert_eq!(m("", Mode::Substring).hit_ranges("anything"), Vec::new());
     }
 
     #[test]
