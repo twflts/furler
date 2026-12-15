@@ -9,7 +9,7 @@ use super::config_read::{ConfigError, ConfigLoad, load};
 use super::default_config::create_if_missing;
 use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText};
 use super::log::LogWriter;
-use super::store::{Storage, StorageLayout, StorageState};
+use super::store::{Dir, Storage, StorageLayout, StorageState};
 use std::panic::Location;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -56,8 +56,9 @@ pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
     if state == StorageState::Writable {
         storage.cleanup_stale_tmp();
     }
-    // フォルダーを作れなかった（または使えない）場合、設定ファイルは存在し得ない。 読まずに、既定値にする（重複した警告を出さない）。
-    let config = if state == StorageState::Writable {
+    // 設定用フォルダーがなければ、設定ファイルは存在し得ない。 読まずに、既定値にする（重複した警告を出さない）。
+    // 設定用フォルダーが存在すれば、ローカル用フォルダーを作れなくても、設定ファイルを読む（`nfr/4.4`）。
+    let config = if storage.dir_path(Dir::Config).is_dir() {
         load(&storage, &mut bag)
     } else {
         ConfigLoad::Defaulted(ConfigError::Missing)
@@ -156,6 +157,34 @@ mod tests {
             ConfigLoad::Defaulted(ConfigError::Missing)
         ));
         assert!(s.log.is_some());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// 全体レビュー CFG-01: ローカル用フォルダーだけを作れなくても、存在する設定ファイルは読む。
+    #[test]
+    fn nfr_4_4_an_existing_config_is_read_even_when_the_local_folder_cannot_be_made() {
+        let root = tmp("localfail");
+        fs::create_dir_all(root.join("c")).unwrap();
+        fs::write(root.join("c").join(CONFIG_FILE), b"\n").unwrap();
+        let blocker = root.join("file");
+        fs::write(&blocker, b"x").unwrap();
+        let s = run(
+            Ok(StorageLayout {
+                config_dir: root.join("c"),
+                local_dir: blocker.join("l"),
+            }),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(s.storage_state, StorageState::ReadOnly);
+        assert_eq!(
+            s.diags.iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["storage.unavailable"]
+        );
+        assert!(
+            matches!(s.config, ConfigLoad::Loaded(_)),
+            "読める設定ファイルを、読み飛ばさない: {:?}",
+            s.config
+        );
         let _ = fs::remove_dir_all(root);
     }
 
