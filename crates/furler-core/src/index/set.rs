@@ -400,23 +400,34 @@ impl IndexSet {
     }
 
     /// 新しいデータを、ロックの外で作った後に、差し替える。 版を進め、保存が必要なことを記録する。
-    fn swap_in(&self, slot: &IndexSlot, mut fresh: IndexData, mark_dirty: bool) {
+    /// 合計の上限を超えるときは、差し替えずに、新しいデータを返す（`Err`。 大きいため、`Box`）。 上限の確認と、枠の差し替え（新しい枠の追加と、
+    /// 古い枠の返却）は、排他ロックの中で、1 回の比較交換（`CapCounter::try_replace`）で行う（確認と更新の間に、別のインデックスが
+    /// 枠を取って、上限を超えないように。 全体レビュー I3、I23、IDX-08）。 古いデータの解放は、ロックの外で行う。
+    fn swap_in(
+        &self,
+        slot: &IndexSlot,
+        mut fresh: IndexData,
+        mark_dirty: bool,
+    ) -> Result<(), Box<IndexData>> {
         fresh.shrink_to_fit();
-        // 新しい枠の追加と、古い枠の返却は、排他ロックの中で続けて行う（二重に数える時間を、最小にする。
-        // 全体レビュー I23）。 合計の上限は、呼び出し側が事前に確認する（I3）。 古いデータの解放は、ロックの外で行う。
         let old = {
             let mut data = lock_write(&slot.data);
+            if !self.cap.try_replace(data.live_items(), fresh.live_items()) {
+                drop(data);
+                return Err(Box::new(fresh));
+            }
             let previous_epoch = data.version().epoch;
             fresh.bump_epoch(previous_epoch);
-            fresh.rebind(Arc::clone(&self.cap));
+            fresh.attach_counted(Arc::clone(&self.cap));
             let mut old = std::mem::replace(&mut *data, fresh);
-            old.release_cap();
+            old.forget_counted();
             old
         };
         drop(old);
         if mark_dirty {
             Self::mark_dirty(slot);
         }
+        Ok(())
     }
 
     /// 差し替えで、このインデックスが使える件数（上限から、他のインデックスの合計を引いた値）。
@@ -433,13 +444,9 @@ impl IndexSet {
         let Some(slot) = self.slots.get(index) else {
             return false;
         };
-        if restored.live_items() > self.room_for(slot) {
-            return false;
-        }
         // 保存したばかりの内容のため、保存の期限は設定しない。 差し替えの後に、別のスレッドの `apply` が
         // 付けた印を消さないよう、ここで印を戻さない（全体レビュー I13）。
-        self.swap_in(slot, restored, false);
-        true
+        self.swap_in(slot, restored, false).is_ok()
     }
 
     /// 設定の再読み込みで、定義が変わらないインデックスのデータを、前の集まりから移す（`keybindings-modes/4.3`）。
@@ -454,13 +461,14 @@ impl IndexSet {
             &mut *lock_write(&src.data),
             IndexData::new(Arc::clone(&from.cap), path_target),
         );
-        if taken.live_items() > self.room_for(slot) {
-            *lock_write(&src.data) = taken;
-            return false;
-        }
         let dirty = lock_mutex(&src.dirty_since).is_some();
-        self.swap_in(slot, taken, dirty);
-        true
+        match self.swap_in(slot, taken, dirty) {
+            Ok(()) => true,
+            Err(taken) => {
+                *lock_write(&src.data) = *taken;
+                false
+            }
+        }
     }
 
     /// 再構築する。 新しいデータを、ロックの外で、私的な計数で作り、完了後に差し替える。
@@ -503,7 +511,12 @@ impl IndexSet {
         if outcome.cap_reached {
             bag.push(limit_warning(&slot.name));
         }
-        self.swap_in(slot, fresh, true);
+        // 作成の間に、別のインデックスが枠を取り、合計が上限を超えるときは、差し替えない（古いデータを残す）。
+        if self.swap_in(slot, fresh, true).is_err() {
+            outcome.cap_reached = true;
+            outcome.needs_diff_scan = false;
+            bag.push(limit_warning(&slot.name));
+        }
         outcome
     }
 

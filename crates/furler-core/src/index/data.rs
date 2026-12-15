@@ -114,6 +114,19 @@ impl IndexData {
         self.live_items = 0;
     }
 
+    /// 共有の計数が、このデータの件数を、すでに数えているとき（`CapCounter::try_replace` の後）の、付け替え。
+    /// 今の計数へ、枠を返し、`cap` へは、加えない。
+    pub fn attach_counted(&mut self, cap: Arc<CapCounter>) {
+        self.cap.release(self.live_items);
+        self.cap = cap;
+    }
+
+    /// 枠が、すでに返されているとき（`CapCounter::try_replace` の後）に、このデータの生存件数を 0 にする
+    /// （解放のとき、枠を、二重に返さない）。
+    pub fn forget_counted(&mut self) {
+        self.live_items = 0;
+    }
+
     /// 件数の計数を、別の計数に付け替える（再構築で、私的な計数で作ったデータを差し替えるとき）。
     pub fn rebind(&mut self, cap: Arc<CapCounter>) {
         self.cap.release(self.live_items);
