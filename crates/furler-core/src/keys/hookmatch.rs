@@ -130,6 +130,10 @@ impl HookMatcher {
     }
 }
 
+/// Furler が注入するマスク キーの、拡張情報（`dwExtraInfo`）の印（"FURL"）。 0 でない値にして、Emacs などの再送（拡張情報が 0）
+/// と区別する。
+pub const EXTRA_MASK: usize = 0x4655_524C;
+
 /// 再送の Win の押下から、再送のキーの押下までの時間の上限（ミリ秒）。 実機のログでは、1 ミリ秒だった。
 pub const RESEND_WINDOW_MS: u32 = 50;
 
@@ -197,6 +201,22 @@ impl ResendDetector {
         } else {
             false
         }
+    }
+
+    /// `observe` に、拡張情報の値そのものを渡す版。 Furler 自身が注入した入力（`EXTRA_MASK`。 マスク キー）は、再送の
+    /// 判定にも、状態にも使わない（使うと、直前の再送の記録が上書きされ、次の呼び出しが不発になる。 全体レビュー KEY-01）。
+    pub fn observe_input(
+        &mut self,
+        vk: u32,
+        down: bool,
+        injected: bool,
+        extra: usize,
+        time_ms: u32,
+    ) -> bool {
+        if injected && extra == EXTRA_MASK {
+            return false;
+        }
+        self.observe(vk, down, injected, extra == 0, time_ms)
     }
 
     /// 覚えている状態を、すべて捨てる（フックの設置と解除のとき）。
@@ -346,6 +366,25 @@ mod tests {
     }
 
     /// 再送とみなさない入力: 実際の入力、Win の押下がない、実際の Win、拡張情報つきの注入（AutoHotkey）、修飾キー、時刻の周回。
+    /// 全体レビュー KEY-01: Furler 自身のマスク キーの注入は、再送の記録を上書きしない。 次の呼び出しも、成立する。
+    #[test]
+    fn keybindings_modes_6_14_the_own_mask_key_does_not_disturb_the_resend_state() {
+        let mut d = ResendDetector::new();
+        // Emacs の再送: 注入された Win の押下、続けて、注入された呼び出しキーの押下。
+        assert!(!d.observe_input(LWIN, true, true, 0, 1_000));
+        assert!(d.observe_input(A, true, true, 0, 1_001));
+        // 成立の直後に、Furler がマスク キー（0xE8）の押下と離しを注入する（拡張情報は EXTRA_MASK）。
+        assert!(!d.observe_input(0xE8, true, true, EXTRA_MASK, 1_002));
+        assert!(!d.observe_input(0xE8, false, true, EXTRA_MASK, 1_003));
+        // 続く再送の離しは、再送として扱う（飲み込まれる）。
+        assert!(d.observe_input(A, false, true, 0, 1_100));
+        // 次の呼び出しも、同じように成立する。
+        assert!(!d.observe_input(LWIN, true, true, 0, 3_000));
+        assert!(d.observe_input(A, true, true, 0, 3_001));
+        // 拡張情報が EXTRA_MASK でも、注入でない入力（実際のキー）は、従来どおり判定する（再送ではない）。
+        assert!(!d.observe_input(B, true, false, EXTRA_MASK, 3_002));
+    }
+
     #[test]
     fn keybindings_modes_6_14_other_inputs_are_not_resends() {
         // 実際の A は、再送でない（Win の注入が先にあっても）。

@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A candidate whose icon cannot be fetched (for example, a file deleted just before) no longer makes the window repaint continuously. The default icon is used and the result is remembered until the next association change.
 - The status line now shows the indexing, scanning and rebuilding state within about one second while the window is open. Before, it was updated only once a minute, so it could stay empty during the initial index build or show `Scanning...` for up to a minute after the work finished.
 - The window thread now initializes COM (single-threaded apartment) as the Windows shell functions it calls require. This avoids possible failures of the system icon list or of opening the settings file on systems with shell extensions.
+- With `hook_keys`, Furler no longer loses the second call from a window whose keyboard hook re-sends the Win key and the call key (for example, Emacs started after Furler). Furler's own mask key was mistaken for part of the re-sent input and overwrote the detector state. It now carries a mark in `dwExtraInfo` and is ignored by the detector.
 
 
 ## [0.1.0] - 2026-12-11

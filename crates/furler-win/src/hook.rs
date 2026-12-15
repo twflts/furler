@@ -105,7 +105,7 @@ mod native {
     use super::HookApi;
     use furler_core::keys::chord::Mods;
     use furler_core::keys::hookmatch::{
-        HookKey, HookMatcher, KeyEvent, ModTracker, ResendDetector,
+        EXTRA_MASK, HookKey, HookMatcher, KeyEvent, ModTracker, ResendDetector,
     };
     use furler_core::keys::wintap::{GuardAction, WinTapGuard, WinTapMode};
     use std::sync::Mutex;
@@ -346,7 +346,8 @@ mod native {
                     wScan: 0,
                     dwFlags: flags,
                     time: 0,
-                    dwExtraInfo: 0,
+                    // Furler の注入の印。 再送の検出器が、自分の入力を、再送と取り違えないため（全体レビュー KEY-01）。
+                    dwExtraInfo: EXTRA_MASK,
                 },
             },
         };
@@ -372,13 +373,7 @@ mod native {
         // 他のフックが注入し直した Win と呼び出しキーは、実際の入力として判定する（`6.14`）。
         let resent = (down || matches!(message, WM_KEYUP | WM_SYSKEYUP))
             && RESEND.try_lock().is_ok_and(|mut d| {
-                d.observe(
-                    info.vkCode,
-                    down,
-                    injected,
-                    info.dwExtraInfo == 0,
-                    info.time,
-                )
+                d.observe_input(info.vkCode, down, injected, info.dwExtraInfo, info.time)
             });
         let (mut swallow, fired) = judge_key(info, message, resent);
         // Win の単独押しの再送（Emacs など）を、方式に従って、飲み込む、または、マスク キーで打ち消す。
