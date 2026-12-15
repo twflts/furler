@@ -687,7 +687,8 @@ unsafe extern "system" fn wnd_proc(
             let (id, notif) = ((wparam & 0xFFFF) as isize, ((wparam >> 16) & 0xFFFF) as u32);
             if id == ID_EDIT && notif == EN_CHANGE && !change_suppressed() {
                 effects::on_user_edit();
-                let decision = with_app(|a| a.ime.on_text_changed());
+                let text = edit_text();
+                let decision = with_app(|a| a.ime.on_text_changed(&text));
                 if decision == Some(UpdateDecision::Update) {
                     INPUT_SPAN.with(|s| *s.borrow_mut() = Some(trace::start(Kind::InputToUpdate)));
                     effects::research();
@@ -968,13 +969,15 @@ unsafe extern "system" fn edit_proc(
             }
         }
         WM_IME_STARTCOMPOSITION => {
-            with_app(|a| a.ime.on_start());
+            let text = edit_text();
+            with_app(|a| a.ime.on_start(&text));
         }
         WM_IME_ENDCOMPOSITION => {
             let r = super::edit_paint::dispatch(hwnd, msg, wparam, lparam, &|m, w, l| {
                 call_prev(hwnd, m, w, l)
             });
-            if with_app(|a| a.ime.on_end()) == Some(UpdateDecision::Update) {
+            let text = edit_text();
+            if with_app(|a| a.ime.on_end(&text)) == Some(UpdateDecision::Update) {
                 effects::research();
             }
             return r;
