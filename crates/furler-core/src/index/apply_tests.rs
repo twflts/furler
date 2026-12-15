@@ -334,6 +334,44 @@ fn index_4_9_renamed_directory_into_an_excluded_path_is_rejudged() {
     h.assert_consistent("rejudge");
 }
 
+/// 別の定義の根が、改名したディレクトリの配下にあるとき、その根の外になった項目を判定し直す（全体レビュー IDX-04）。
+#[test]
+fn index_4_9_renaming_a_parent_of_another_definitions_root_rejudges_its_items() {
+    let mut t = MemTree::new();
+    t.file("C:\\r\\sub\\inner\\a.txt");
+    t.file("C:\\r\\sub\\inner\\b.doc");
+    let d1 = def(MatchTarget::Name, &["*.doc"], &[], Options::default());
+    let d2 = Definition::new(
+        "C:\\r\\sub\\inner".to_string(),
+        MatchTarget::Name,
+        vec![w("*.txt")],
+        Vec::new(),
+        Options::default(),
+        "t definition 2".to_string(),
+    );
+    let mut h = Harness::new(vec![d1, d2], false, t);
+    assert_eq!(
+        path_set(&h.data),
+        BTreeSet::from([
+            "C:\\r\\sub\\inner\\a.txt".to_string(),
+            "C:\\r\\sub\\inner\\b.doc".to_string()
+        ])
+    );
+    h.tree.rename("C:\\r\\sub", "C:\\r\\sub2");
+    h.apply(&[ev_renamed(
+        "C:\\r\\sub",
+        "C:\\r\\sub2",
+        Some(EntryKind::Dir),
+        NONE,
+    )]);
+    // 改名の後、`a.txt` は、どちらの定義にも一致しない（`def2` の根は、`C:\r\sub\inner` のまま）。
+    assert_eq!(
+        path_set(&h.data),
+        BTreeSet::from(["C:\\r\\sub2\\inner\\b.doc".to_string()])
+    );
+    h.assert_consistent("rename above a definition root");
+}
+
 #[test]
 fn index_4_9_path_target_definition_rejudges_children_after_a_rename() {
     let mut t = MemTree::new();

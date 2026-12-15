@@ -2,7 +2,7 @@
 //!
 //! すべてのイベントは冪等で、順序の逆転に耐える。 判定は `Definition::judge` で、作成と同じ規則を使う。
 
-use super::build::ScopeListing;
+use super::build::{ScopeListing, is_same_or_ancestor};
 use super::data::{AddResult, IndexData, Version, split_path};
 use super::diag::IndexDiag;
 use super::event::{Attrs, ChangeEvent, EntryKind, EventPath, Probe};
@@ -359,9 +359,12 @@ fn rename_entry(
         register_item(data, cap, to, ItemFlags::from_entry(kind, attrs), out);
     }
     // 覆う定義の集合が変わる移動（定義をまたぐ移動）は、配下の項目の判定が変わるため、再列挙する（全体レビュー I5）。
-    let crosses_definitions = defs
-        .iter()
-        .any(|def| def.covers(&from.text) != def.covers(&to.text));
+    // 定義の根が、移動元か移動先の配下にある場合も、判定が変わる（根の外になる。 全体レビュー IDX-04）。
+    let crosses_definitions = defs.iter().any(|def| {
+        def.covers(&from.text) != def.covers(&to.text)
+            || is_same_or_ancestor(&from.text, def.root())
+            || is_same_or_ancestor(&to.text, def.root())
+    });
     if crosses_definitions
         || defs
             .iter()
