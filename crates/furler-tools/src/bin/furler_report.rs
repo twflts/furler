@@ -110,8 +110,13 @@ mod gather {
                 .ok()
                 .map(|p| (p, "%USERPROFILE%".to_string())),
             env_rule("USERPROFILE", "%USERPROFILE%"),
+            env_rule("OneDrive", "%OneDrive%"),
+            env_rule("OneDriveConsumer", "%OneDrive%"),
+            env_rule("OneDriveCommercial", "%OneDrive%"),
             env_rule("USERNAME", "<user>"),
             env_rule("COMPUTERNAME", "<computer>"),
+            env_rule("USERDOMAIN", "<domain>"),
+            env_rule("USERDNSDOMAIN", "<domain>"),
         ]
         .into_iter()
         .flatten()

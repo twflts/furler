@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Real-time watching now waits until the first read of every watched folder is issued before the startup differential scan begins (up to 5 seconds). Before, a change made in a folder the scan had already passed could be missed until the next rebuild.
 - A rename carried over between notification batches is now sent as a removal after 1 second even while other watches keep receiving notifications, a newly carried rename no longer inherits the old start time, and an overflow clears the time.
 - The README now says that real-time watching does not cover the inside of a followed link (`follow_links`).
+- `furler-report --full` no longer reads a saved file a second time without a size limit. Each file is read once, up to 257 MiB, and the summary and the path samples come from the same bytes.
+- `furler-report` hides the `[path: ...]` part of the log lines unless `--full` is given, folds non-ASCII case when it masks the user name (`Éric` and `éric`), also masks `USERDOMAIN`, `USERDNSDOMAIN` and the OneDrive folders, and replaces a name of three or more letters only when it is not part of a longer word (a user named `win` no longer turns `Windows` into `<user>dows`).
 
 
 ## [0.1.0] - 2026-12-11

@@ -525,7 +525,28 @@ fn render_log(out: &mut String, input: &ReportInput) {
     }
     let _ = writeln!(out, "\n### 末尾の {} 行まで", LOG_TAIL_LINES);
     for l in &log.tail {
-        let _ = writeln!(out, "{l}");
+        // パスの出力（`--full`）がないとき、ログの診断の `[path: ...]` も出力しない（利用者の指定したフォルダーの名前が、
+        // プロファイルの外にあっても、含まれるため。 全体レビュー CFG-03）。
+        if input.full {
+            let _ = writeln!(out, "{l}");
+        } else {
+            let _ = writeln!(out, "{}", mask_log_paths(l));
+        }
+    }
+}
+
+/// ログの 1 行の、診断のパス（` [path: ...]`）を伏せる。 パスに `]` を含み得るため、行の最後の `]` までを置き換える。
+#[must_use]
+pub fn mask_log_paths(line: &str) -> String {
+    const MARK: &str = "[path: ";
+    let Some(start) = line.find(MARK) else {
+        return line.to_string();
+    };
+    match line.rfind(']') {
+        Some(end) if end > start => {
+            format!("{}[path: <omitted>]{}", &line[..start], &line[end + 1..])
+        }
+        _ => format!("{}[path: <omitted>]", &line[..start]),
     }
 }
 
@@ -534,7 +555,7 @@ pub const USAGE: &str = "\
 使い方: furler-report [オプション]
   Furler の状態を、テキストで出力する（読み取りだけ。 ファイルを作らず、書き換えない）。
   既定では、ユーザー名、コンピューター名、ユーザー プロファイル配下のパスを置き換え、
-  インデックスの項目のパスと、履歴のパスを出力しない。
+  インデックスの項目のパスと、履歴のパスと、ログの診断のパス（`[path: ...]`）を出力しない。
 
   --full         インデックスの項目のパスと、履歴のパスを、ファイルごとに先頭の 20 件まで含める
                  （置き換えは、--full でも行う。 内容を確認してから、送ること）
@@ -996,6 +1017,32 @@ mod tests {
         assert_eq!(
             parse_report_args(&v(&["extra"])),
             Err("余分な引数: extra".to_string())
+        );
+    }
+
+    /// 全体レビュー CFG-03: パスの出力（`--full`）がないとき、ログの末尾の `[path: ...]` を伏せる。
+    #[test]
+    fn nfr_10_7_log_paths_are_omitted_unless_full() {
+        assert_eq!(
+            mask_log_paths(
+                r"2026-12-15 WARN scan.skipped_folder skipped [path: D:\SecretClient\HR]"
+            ),
+            "2026-12-15 WARN scan.skipped_folder skipped [path: <omitted>]"
+        );
+        // パスに `]` を含んでも、残らない。 後ろの文字は残す。
+        assert_eq!(
+            mask_log_paths(r"x [path: D:\a]b\c] tail"),
+            "x [path: <omitted>] tail"
+        );
+        // 印より前にだけ `]` がある行（`]` が印の前）は、行の最後まで伏せる。
+        assert_eq!(
+            mask_log_paths("a] b [path: D:\\x"),
+            "a] b [path: <omitted>]"
+        );
+        assert_eq!(mask_log_paths("no path here"), "no path here");
+        assert_eq!(
+            mask_log_paths("open [path: D:\\x"),
+            "open [path: <omitted>]"
         );
     }
 }

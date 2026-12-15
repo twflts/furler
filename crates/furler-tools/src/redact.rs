@@ -1,23 +1,35 @@
 //! 出力する文字列の、個人を特定できる部分の置き換え（`nfr/10.7`）。
 //!
-//! ユーザー名、コンピューター名、ユーザー プロファイル配下のパスを、固定の語に置き換える。 大文字と小文字（ASCII）を区別せず、
+//! ユーザー名、コンピューター名、ユーザー プロファイル配下のパスを、固定の語に置き換える。 大文字と小文字（Unicode の小文字化）を区別せず、
 //! `\` と `/` の違いを吸収する。 置き換えた文字列は、再び走査しない（1 回の走査で、長い語を優先する）。
-//! 短い語（2 バイト）は、前後が英数字、`_`、非 ASCII の文字でない位置だけを置き換える（無関係な語の一部を壊さないため）。
+//! 区切りを含まない語は、前後の文字の条件を満たす位置だけを置き換える（2 バイトの語は、前後が英数字、`_`、非 ASCII の文字でない位置。 3 バイト以上の語は、前後が ASCII の英字でない位置。 無関係な語の一部を壊さないため）。
 
-/// この長さ（バイト）以上の語は、一致した位置をそのまま置き換える。 これより短い語は、語の境界の位置だけを置き換える。
+/// この長さ（バイト）以上の語は、区切りを含めば、位置を問わず置き換える（区切りを含まなければ、前後が英字でない位置）。 これより短い語は、語の境界の位置だけを置き換える。
 pub const MIN_NEEDLE_BYTES: usize = 3;
 /// これより短い語（1 バイト）は、置き換えない（`a` のような語が、文章の中の無関係な位置に一致するため）。
 pub const MIN_WORD_NEEDLE_BYTES: usize = 2;
 
+/// 規則の一致の位置の条件。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Boundary {
+    /// 位置を問わず置き換える（区切りを含む、パスの規則）。
+    Any,
+    /// 前後が、英数字、`_`、非 ASCII の文字でない位置だけを置き換える（2 バイトの語。 無関係な語の一部を壊さないため）。
+    Word,
+    /// 前後が、ASCII の英字でない位置だけを置き換える（3 バイト以上の、区切りを含まない語。 ユーザー名、コンピューター名）。
+    /// `win` が、`Windows` の一部を置き換えない。 `alice2`、`alice_pc` のような、ユーザー名に続く数字と `_` は、置き換える。
+    Letter,
+}
+
 /// 置き換えの 1 つの規則。
 #[derive(Clone, Debug)]
 struct Rule {
-    /// 正規化した検索語。
-    needle: Vec<u8>,
+    /// 正規化した検索語（1 文字ずつ）。
+    needle: Vec<char>,
     /// 置き換え後の語。
     replacement: String,
-    /// 語の境界の位置だけを置き換える（短い語）。
-    whole_word: bool,
+    /// 一致する位置の条件。
+    boundary: Boundary,
 }
 
 /// 置き換えの規則の一覧。
@@ -27,22 +39,22 @@ pub struct Redactor {
     rules: Vec<Rule>,
 }
 
-/// 比較用に正規化する（ASCII の小文字、`/` を `\` に。 長さを変えない）。
-fn normalize(s: &str) -> Vec<u8> {
-    s.bytes()
-        .map(|b| {
-            if b == b'/' {
-                b'\\'
-            } else {
-                b.to_ascii_lowercase()
-            }
-        })
-        .collect()
+/// 1 文字を比較用に正規化する（小文字にする。 `/` を `\` に）。 文字数を変えない（大文字の小文字化で複数の文字になる場合は、
+/// 先頭の 1 文字）。 ASCII 以外の文字（`É` と `é`）も、同じ文字として扱う（全体レビュー CFG-03）。
+fn fold(c: char) -> char {
+    if c == '/' {
+        '\\'
+    } else {
+        c.to_lowercase().next().unwrap_or(c)
+    }
 }
 
-/// 語を構成するバイトか（ASCII の英数字、`_`、非 ASCII）。 正規化した（小文字の）バイトを受け取る。
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b >= 0x80
+fn normalize(s: &str) -> Vec<char> {
+    s.chars().map(fold).collect()
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()
 }
 
 impl Redactor {
@@ -51,30 +63,42 @@ impl Redactor {
     pub fn new(pairs: &[(String, String)]) -> Self {
         let mut rules: Vec<Rule> = pairs
             .iter()
-            .map(|(from, to)| (normalize(from.trim_end_matches(['\\', '/'])), to))
-            .filter(|(needle, _)| needle.len() >= MIN_WORD_NEEDLE_BYTES)
-            .map(|(needle, to)| Rule {
-                whole_word: needle.len() < MIN_NEEDLE_BYTES,
-                needle,
-                replacement: to.clone(),
+            .map(|(from, to)| (from.trim_end_matches(['\\', '/']), to))
+            .filter(|(from, _)| from.len() >= MIN_WORD_NEEDLE_BYTES)
+            .map(|(from, to)| {
+                let needle = normalize(from);
+                let boundary = if from.len() < MIN_NEEDLE_BYTES {
+                    Boundary::Word
+                } else if needle.contains(&'\\') {
+                    Boundary::Any
+                } else {
+                    Boundary::Letter
+                };
+                Rule {
+                    needle,
+                    replacement: to.clone(),
+                    boundary,
+                }
             })
             .collect();
         rules.sort_by_key(|r| std::cmp::Reverse(r.needle.len()));
         Self { rules }
     }
 
-    /// 位置 `at` に、規則が一致するか。
-    fn matches_at(norm: &[u8], at: usize, rule: &Rule) -> bool {
+    /// 位置 `at`（文字の添字）に、規則が一致するか。
+    fn matches_at(norm: &[char], at: usize, rule: &Rule) -> bool {
         if !norm[at..].starts_with(&rule.needle) {
             return false;
         }
-        if !rule.whole_word {
-            return true;
-        }
-        let before_ok = at == 0 || !is_word_byte(norm[at - 1]);
+        let blocked: fn(char) -> bool = match rule.boundary {
+            Boundary::Any => return true,
+            Boundary::Word => is_word_char,
+            Boundary::Letter => |c| c.is_ascii_alphabetic(),
+        };
+        let before_ok = at == 0 || !blocked(norm[at - 1]);
         let after_ok = norm
             .get(at + rule.needle.len())
-            .is_none_or(|&b| !is_word_byte(b));
+            .is_none_or(|&c| !blocked(c));
         before_ok && after_ok
     }
 
@@ -85,16 +109,19 @@ impl Redactor {
             return text.to_string();
         }
         let norm = normalize(text);
+        // 文字の添字から、元の文字列のバイト位置へ。
+        let mut offsets: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+        offsets.push(text.len());
         let mut out = String::with_capacity(text.len());
         let mut at = 0;
         let mut copied = 0;
         while at < norm.len() {
             match self.rules.iter().find(|r| Self::matches_at(&norm, at, r)) {
                 Some(rule) => {
-                    out.push_str(&text[copied..at]);
+                    out.push_str(&text[copied..offsets[at]]);
                     out.push_str(&rule.replacement);
                     at += rule.needle.len();
-                    copied = at;
+                    copied = offsets[at];
                 }
                 None => at += 1,
             }
@@ -155,9 +182,10 @@ mod tests {
         let r = rules(&[("", "<empty>"), ("a", "<short>"), (r"\", "<sep>")]);
         assert_eq!(r.apply("a a\\b"), "a a\\b");
         assert_eq!(Redactor::default().apply("keep"), "keep");
-        // 3 バイトの語は、位置を問わず置き換える。
+        // 3 バイト以上の、区切りを含まない語は、前後が英字でない位置を置き換える。
         let r = rules(&[("abc", "<x>")]);
-        assert_eq!(r.apply("zabcz"), "z<x>z");
+        assert_eq!(r.apply("zabcz"), "zabcz");
+        assert_eq!(r.apply("1abc2 abc_x (abc)"), "1<x>2 <x>_x (<x>)");
     }
 
     /// 2 バイトの語は、前後が語を構成する文字でない位置だけを置き換える（`H1` は、`H1`、`(h1)` を置き換え、`H10`、`xh1`、`h1x` は、そのまま）。
@@ -190,5 +218,29 @@ mod tests {
         );
         // 一致しない非 ASCII の文字列は、そのまま。
         assert_eq!(r.apply("ÀÉ"), "ÀÉ");
+    }
+
+    /// 全体レビュー CFG-03: 3 文字のユーザー名が、レポートの定型文（`Windows`、`ui.window.backdrop`）を壊さない。
+    #[test]
+    fn nfr_10_7_a_short_user_name_does_not_break_words_of_the_report() {
+        let r = rules(&[("win", "<user>")]);
+        assert_eq!(
+            r.apply("- OS: Windows 11 Pro、ui.window.backdrop、user win"),
+            "- OS: Windows 11 Pro、ui.window.backdrop、user <user>"
+        );
+        assert_eq!(r.apply(r"C:\Users\win\x"), r"C:\Users\<user>\x");
+    }
+
+    /// 全体レビュー CFG-03: ASCII 以外の大文字と小文字（`É` と `é`）を区別せず、置き換えの前後の文字を壊さない。
+    #[test]
+    fn nfr_10_7_non_ascii_case_is_folded_and_offsets_stay_correct() {
+        let r = rules(&[("Éric", "<user>"), (r"C:\Users\Éric", "%USERPROFILE%")]);
+        assert_eq!(
+            r.apply(r"日本 éRIC と C:\Users\éric\ö ÉRIC"),
+            r"日本 <user> と %USERPROFILE%\ö <user>"
+        );
+        // 文字数が変わる大文字（`İ`）でも、位置がずれない。
+        let r = rules(&[("abc", "<x>")]);
+        assert_eq!(r.apply("İ abc İ"), "İ <x> İ");
     }
 }
