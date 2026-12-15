@@ -807,7 +807,7 @@ The conditions of `when` are as follows. The rule applies only to an item that s
 | `pinned`  | Pinned                                              |
 | `index`   | Name of the index being searched (case-insensitive) |
 
-- `pattern` is case-insensitive (you cannot write `(?-i)` to turn case sensitivity back on)
+- `pattern` is case-insensitive (you cannot write `(?-i)` to turn case sensitivity back on, and the `x` flag such as `(?x)` is not accepted)
 - `"default"` for `color` cancels an earlier color specification
 
 For the name (`name`) and the parent directory (`dir`), all `match` values are available. However, `ext` and `stem` apply to the name only. The other elements (`mark`, `kind`, `text`) accept only `"all"`. One element can have up to 16 rules, and up to 4 of them can be regular-expression rules.

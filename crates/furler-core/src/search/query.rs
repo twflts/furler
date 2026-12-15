@@ -5,6 +5,7 @@
 
 use super::config::SearchConfig;
 use super::mode::Mode;
+use crate::rules::pattern::class_end;
 
 /// 検索語を、実行せずに拒否する理由。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,38 +48,6 @@ pub fn split_spaces(raw: &str) -> Vec<String> {
             .map(str::to_string)
             .collect(),
     )
-}
-
-/// `chars[open]` が `[` のとき、対応する `]` の位置。 閉じなければ `None`。
-/// `[` の直後の `]`（`^` があれば、その後）は、文字クラスの一部。 `\` の次の 1 文字は、閉じる記号にならない。
-/// 内側の `[`（入れ子の文字クラスと、`[:digit:]` の POSIX 文字クラス）は、対応する `]` までを、内側として数える。
-fn class_end(chars: &[char], open: usize) -> Option<usize> {
-    let mut i = open + 1;
-    if chars.get(i) == Some(&'^') {
-        i += 1;
-    }
-    if chars.get(i) == Some(&']') {
-        i += 1;
-    }
-    let mut depth = 1usize;
-    while let Some(&c) = chars.get(i) {
-        match c {
-            '\\' => i += 2,
-            '[' => {
-                depth += 1;
-                i += 1;
-            }
-            ']' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-                i += 1;
-            }
-            _ => i += 1,
-        }
-    }
-    None
 }
 
 /// 半角スペースで区切る。 `[ ]`（文字クラス）の内側のスペースは、区切りにしない。
@@ -309,16 +278,17 @@ mod tests {
         }
     }
 
-    /// POSIX 文字クラス（`[:digit:]`）と入れ子の文字クラスを、1 つの語として扱う（全体レビュー SRCH-04）。
+    /// POSIX 文字クラス（`[:digit:]`）を含む文字クラスを、1 つの語として扱う（全体レビュー SRCH-04）。
     #[test]
-    fn search_2_5_bracket_aware_split_keeps_nested_and_posix_classes_in_one_term() {
+    fn search_2_5_bracket_aware_split_keeps_posix_classes_in_one_term() {
         assert_eq!(
             split_spaces_bracket_aware("[[:digit:] a] foo"),
             vec!["[[:digit:] a]", "foo"]
         );
+        // POSIX 文字クラスでない `[:...:]` は、クラスを閉じる `]` を含み、スペースの前で語が終わる。
         assert_eq!(
-            split_spaces_bracket_aware("[a[b c]d] e"),
-            vec!["[a[b c]d]", "e"]
+            split_spaces_bracket_aware("[[:nope:] a] foo"),
+            vec!["[[:nope:]", "a]", "foo"]
         );
         // 閉じない `[` は、これまでどおり、その文字だけ。
         assert_eq!(split_spaces_bracket_aware("[a b"), vec!["[a", "b"]);

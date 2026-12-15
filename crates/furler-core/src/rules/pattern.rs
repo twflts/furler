@@ -188,7 +188,10 @@ fn build_regex(source: &str, limits: &PatternLimits) -> Result<Regex, PatternErr
         .map_err(|_| PatternError::Invalid)
 }
 
-/// インライン フラグで、大文字小文字の区別を戻す指定（`(?-i)`、`(?i-i)`、`(?-i:..)` など）を含むか。
+/// インライン フラグで、大文字小文字の区別を戻す指定（`(?-i)`、`(?i-i)`、`(?-i:..)` など）、または、空白と `#` のコメントを
+/// 解釈する `x` フラグ（`(?x)`、`(?ix:..)`）を含むか。
+///
+/// `x` フラグは、コメントの中の `[` や `(?-i)` を、字面の走査では、正しく追えないため、受け付けない（全体レビュー IDX-11）。
 ///
 /// `search` は、ASCII を小文字にした名前の領域を走査するため、区別を戻すと、同じパターンの結果が変わる。
 /// 構文の字面で検出する。 `\(` のようにエスケープされた括弧は、検出しない。
@@ -207,6 +210,7 @@ fn disables_case_insensitivity(source: &str) -> bool {
                     match f {
                         '-' => negated = true,
                         'i' if negated => return true,
+                        'x' if !negated => return true,
                         'i' | 'm' | 's' | 'U' | 'u' | 'x' | 'R' => {}
                         _ => break,
                     }
@@ -220,9 +224,38 @@ fn disables_case_insensitivity(source: &str) -> bool {
     false
 }
 
+/// POSIX 文字クラスの名前（`[:alpha:]` の `alpha`）。 `regex-lite` が受け付けるもの。
+const POSIX_CLASS_NAMES: [&str; 14] = [
+    "alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct",
+    "space", "upper", "word", "xdigit",
+];
+
+/// `chars[at]` が `[` のとき、そこから始まる POSIX 文字クラス（`[:alpha:]`、`[:^alpha:]`）の終わりの次の位置。 そうでなければ `None`。
+fn posix_class_end(chars: &[char], at: usize) -> Option<usize> {
+    if chars.get(at + 1) != Some(&':') {
+        return None;
+    }
+    let mut i = at + 2;
+    if chars.get(i) == Some(&'^') {
+        i += 1;
+    }
+    let start = i;
+    while chars.get(i).is_some_and(char::is_ascii_lowercase) {
+        i += 1;
+    }
+    let name: String = chars.get(start..i)?.iter().collect();
+    (chars.get(i) == Some(&':')
+        && chars.get(i + 1) == Some(&']')
+        && POSIX_CLASS_NAMES.contains(&name.as_str()))
+    .then_some(i + 2)
+}
+
 /// `chars[open]` が `[` のとき、対応する `]` の位置。 閉じなければ `None`。
 /// `[` の直後の `]`（`^` があれば、その後）は、文字クラスの一部。 `\` の次の 1 文字は、閉じる記号にならない。
-fn class_end(chars: &[char], open: usize) -> Option<usize> {
+/// 内側の POSIX 文字クラス（`[:digit:]`）は、1 つの要素として飛ばす（`regex-lite` が、この形だけを受け付けるため。
+/// 一般の入れ子の文字クラスは、`regex-lite` が拒否する。 全体レビュー IDX-11、SRCH-04）。
+#[must_use]
+pub fn class_end(chars: &[char], open: usize) -> Option<usize> {
     let mut i = open + 1;
     if chars.get(i) == Some(&'^') {
         i += 1;
@@ -233,6 +266,7 @@ fn class_end(chars: &[char], open: usize) -> Option<usize> {
     while let Some(&c) = chars.get(i) {
         match c {
             '\\' => i += 2,
+            '[' => i = posix_class_end(chars, i).unwrap_or(i + 1),
             ']' => return Some(i),
             _ => i += 1,
         }
@@ -266,6 +300,26 @@ mod tests {
         assert_eq!(rx("[a(?-i)").unwrap_err(), PatternError::Invalid);
     }
 
+    /// POSIX 文字クラスの後の `(?-i)` は、クラスの内側なら、フラグでない。 `x` フラグは、受け付けない（全体レビュー IDX-11）。
+    #[test]
+    fn path_rules_1_9_posix_classes_and_the_verbose_flag() {
+        assert!(rx("[[:alpha:](?-i)]").is_ok());
+        assert!(rx("[[:^digit:]a(?-i)]").is_ok());
+        // 名前が違う `[:...:]` は、POSIX 文字クラスでなく、クラスは、最初の `]` で閉じる。
+        assert_eq!(rx("[[:nope:](?-i)]").unwrap_err(), PatternError::Invalid);
+        assert_eq!(rx("[[:alpha:]](?-i)a").unwrap_err(), PatternError::Invalid);
+        // `x` フラグ: コメントで `[` を隠し、次の行の `(?-i)` を、クラスの内側に見せる細工が、すり抜けない。
+        assert_eq!(
+            rx("(?x)#[\n(?-i)FOO\n#]").unwrap_err(),
+            PatternError::Invalid
+        );
+        assert_eq!(rx("(?x)a b").unwrap_err(), PatternError::Invalid);
+        assert_eq!(rx("(?ix:a b)").unwrap_err(), PatternError::Invalid);
+        // `x` を打ち消す指定は、受け付ける。
+        assert!(rx("(?-x)a").is_ok());
+        assert!(rx("(?i-x)a").is_ok());
+    }
+
     /// 文字クラスの終わりの位置: 先頭の `]`（`^` の後を含む）と、`\` の次の文字は、閉じる記号にならない。
     #[test]
     fn path_rules_1_3_class_end_skips_a_leading_bracket_and_escaped_characters() {
@@ -276,6 +330,10 @@ mod tests {
             ("[^]a]", 0, Some(4)),
             ("[\\]]", 0, Some(3)),
             ("[a", 0, None),
+            ("[[:digit:]a]", 0, Some(11)),
+            ("[[:^digit:]]", 0, Some(11)),
+            ("[[:nope:]]", 0, Some(8)),
+            ("[a[b]c]d", 0, Some(4)),
         ] {
             let chars: Vec<char> = src.chars().collect();
             assert_eq!(class_end(&chars, open), want, "{src}");
