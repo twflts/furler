@@ -42,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `furler-report` drops the cut-off first line when it reads only the tail of a large log (it was counted as an unknown severity), reports a `config.toml` that cannot be read because of permissions as unreadable instead of missing, never reads more than the size limit, and shows control and bidirectional characters in log lines, file names and index names visibly so they cannot change the report structure.
 - `furler-inspect` treats `--help` or `-h` as a request for help only where an option is expected (so `--find --help` searches for the text `--help`), exits with 2 for wrong arguments and 1 for runtime failures (without printing the whole usage), and reports a history file shorter than its 20-byte header as corrupt instead of showing `0` values.
 - `furler-report.exe` and `furler-inspect.exe` now restrict the DLL search to System32 at start, like `furler.exe`, so a DLL placed next to them in the folder where the zip was extracted is not loaded.
+- External applications: `{args}` followed by other elements is refused when the typed text has an unclosed `"`, because it swallowed the next elements; for `.bat`, `.cmd`, `cmd.exe` and `.lnk` executables, a `"` in a `{N:quote}` value is refused (`cmd.exe` does not understand `\"`).
+- `cmd.exe` injection checks now also reject line breaks in typed arguments, treat executable names with trailing dots or spaces (`run.bat.`) as the script they resolve to, and treat a `.lnk` executable (including a shortcut that points to another shortcut) as possibly reaching `cmd.exe`.
 
 
 ## [0.1.0] - 2026-12-11

@@ -9,7 +9,7 @@ use super::external::{AcceptedKinds, Accepts, ExternalApp, exe_exists, is_bare_n
 use super::lnk;
 use super::quote::{
     CMD_COMMAND_LINE_MAX_UNITS, COMMAND_LINE_MAX_UNITS, argv_quote, cmd_meta_in, cmd_meta_in_typed,
-    split_typed_args, utf16_len,
+    has_unclosed_quote, split_typed_args, utf16_len,
 };
 use super::runmode::RunInput;
 use super::target::{AbsPath, Target};
@@ -107,19 +107,26 @@ pub fn plan_open(targets: &[Target]) -> Result<LaunchPlan, PlanError> {
     Ok(LaunchPlan { steps })
 }
 
+/// Win32 が、実行ファイル名から取り除く、末尾の空白とドット（`run.bat.` は `run.bat`）。 判定の前に、取り除く。
+fn trim_trailing_dots_and_spaces(exe: &str) -> &str {
+    exe.trim_end_matches([' ', '.'])
+}
+
 /// `.bat` と `.cmd`。 引数を、すべて引用符で囲む（`force`）。
 fn is_script(exe: &str) -> bool {
-    let lower = exe.to_ascii_lowercase();
+    let lower = trim_trailing_dots_and_spaces(exe).to_ascii_lowercase();
     lower.ends_with(".bat") || lower.ends_with(".cmd")
 }
 
 /// `cmd.exe` が、コマンド ラインを解釈する実行ファイルか。 スクリプトと、`cmd.exe`（`cmd` を含む）自体である。
 /// `cmd.exe` を直接指定した定義でも、対象のパスの `&` などが、別のコマンドとして解釈されるため、同じ検査をする。
 /// `cmd.exe` の引数は、`/c` のスイッチが引用符で囲まれると解釈されなくなるため、強制の引用は、`is_script` だけに使う。
+/// `.lnk` は、実行先が `.bat` でありうる（連鎖したショートカットを含む）ため、安全側に、真とする（全体レビュー ACT-03）。
 fn is_interpreted_by_cmd(exe: &str) -> bool {
     if is_script(exe) {
         return true;
     }
+    let exe = trim_trailing_dots_and_spaces(exe);
     let file = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
     if file.eq_ignore_ascii_case("cmd.exe") || file.eq_ignore_ascii_case("cmd") {
         return true;
@@ -127,7 +134,8 @@ fn is_interpreted_by_cmd(exe: &str) -> bool {
     // 絶対パスに解決できなかった名前（`App Paths` で解決される名前など）は、実体の拡張子が分からない。
     // `.exe` と `.com` と明示していない場合は、スクリプトでありうるとして、同じ検査をする。
     let lower = exe.to_ascii_lowercase();
-    is_bare_name(exe) && !(lower.ends_with(".exe") || lower.ends_with(".com"))
+    lower.ends_with(".lnk")
+        || (is_bare_name(exe) && !(lower.ends_with(".exe") || lower.ends_with(".com")))
 }
 
 /// 引数の書式の要素が、入力された引数の指定（要素の全体）のとき、その指定。
@@ -185,7 +193,7 @@ impl Typed {
     }
 
     /// 指定の位置の部分。 該当する入力がなければ `None`（その要素を省く）。
-    fn piece(&self, r: TypedRef) -> Result<Option<Piece>, PlanError> {
+    fn piece(&self, r: TypedRef, by_cmd: bool) -> Result<Option<Piece>, PlanError> {
         match r {
             TypedRef::All => Ok((!self.text.is_empty()).then(|| Piece::Raw(self.text.clone()))),
             TypedRef::Nth { index, quote } => {
@@ -193,6 +201,11 @@ impl Typed {
                     return Ok(None);
                 };
                 if quote {
+                    // `cmd.exe` は、C ランタイムの `\"` を解釈せず、`"` で引用符の開閉を切り替える。 後続の引数の境界と、
+                    // `, ; =` の保護が崩れるため、拒否する（全体レビュー ACT-02）。
+                    if by_cmd && value.contains('"') {
+                        return Err(PlanError::TypedArgInvalid);
+                    }
                     return Ok(Some(Piece::Arg(value.clone())));
                 }
                 // 引用符なしで差し込むと、`"` が、後ろの引数の区切りを壊す。 空の値は、差し込むものがない。
@@ -263,10 +276,15 @@ pub fn plan_external_with_args(
     {
         return Err(PlanError::CmdMeta(c));
     }
+    let by_cmd = is_interpreted_by_cmd(&app.exe);
     let mut pieces: Vec<Piece> = Vec::new();
-    for fmt in &app.args {
+    for (i, fmt) in app.args.iter().enumerate() {
         if let Some(r) = TypedRef::parse(fmt) {
-            pieces.extend(typed.piece(r)?);
+            // `{args}` の後ろに要素が続くとき、閉じていない `"` は、後続の引数の境界を壊す（全体レビュー ACT-02）。
+            if r == TypedRef::All && i + 1 < app.args.len() && has_unclosed_quote(&typed.text) {
+                return Err(PlanError::TypedArgInvalid);
+            }
+            pieces.extend(typed.piece(r, by_cmd)?);
         } else if fmt == "{paths}" {
             pieces.extend(
                 targets
@@ -281,7 +299,7 @@ pub fn plan_external_with_args(
     }
     // 書式に入力の指定がなければ、入力を、書式の後ろに、入力のまま続ける。
     if !app.args.iter().any(|f| TypedRef::parse(f).is_some()) {
-        pieces.extend(typed.piece(TypedRef::All)?);
+        pieces.extend(typed.piece(TypedRef::All, by_cmd)?);
     }
     let params = pieces
         .iter()
@@ -574,6 +592,97 @@ mod tests {
         // 実行ファイルが `cmd.exe` で解釈されないときは、検査しない（`&` は、そのまま渡る）。
         let exe = app("C:\\Prog\\ed.exe", &["{path}"]);
         assert!(plan_external_with_args(&exe, &target, "x&y", &fs()).is_ok());
+    }
+
+    /// 全体レビュー ACT-02: `{args}` の後ろに要素が続くとき、閉じていない `"` は、後続の引数の境界を壊すため、拒否する。
+    /// 後ろに要素がなければ、末尾までを 1 つにまとめるだけなので、そのまま渡す。
+    #[test]
+    fn actions_6_16_an_unclosed_quote_in_args_is_rejected_when_elements_follow() {
+        let followed = app("C:\\Prog\\ed.exe", &["{args}", "--", "{path}"]);
+        let target = [t("C:\\d\\a.txt")];
+        assert_eq!(
+            plan_external_with_args(&followed, &target, r#"-c "echo hi"#, &fs()),
+            Err(PlanError::TypedArgInvalid)
+        );
+        assert!(plan_external_with_args(&followed, &target, r#"-c "echo hi""#, &fs()).is_ok());
+        // `\"` は、引用符の文字（閉じていない引用ではない）。
+        assert!(plan_external_with_args(&followed, &target, r#"a\"b"#, &fs()).is_ok());
+        // 後ろに要素がない `{args}` は、そのまま渡す。
+        let last = app("C:\\Prog\\ed.exe", &["{path}", "{args}"]);
+        assert!(plan_external_with_args(&last, &target, r#"-c "echo hi"#, &fs()).is_ok());
+        // 書式に入力の指定がなく、末尾に続ける場合も、そのまま渡す。
+        let plain = app("C:\\Prog\\ed.exe", &["{path}"]);
+        assert!(plan_external_with_args(&plain, &target, r#"-c "echo hi"#, &fs()).is_ok());
+    }
+
+    /// 全体レビュー ACT-02: `cmd.exe` が解釈する実行ファイルでは、`{N:quote}` の値の `"` を拒否する
+    /// （`cmd.exe` は、C ランタイムの `\"` を解釈せず、引用符の開閉が崩れる）。 それ以外の実行ファイルは、`\"` で渡す。
+    #[test]
+    fn actions_6_16_a_quote_in_a_quoted_value_is_rejected_for_cmd_executables() {
+        let target = [t("C:\\d\\a.txt")];
+        let bat = app("C:\\Prog\\run.bat", &["{1:quote}", "{path}"]);
+        assert_eq!(
+            plan_external_with_args(&bat, &target, r#"a\"b"#, &fs()),
+            Err(PlanError::TypedArgInvalid)
+        );
+        assert!(plan_external_with_args(&bat, &target, "a b", &fs()).is_ok());
+        let exe = app("C:\\Prog\\ed.exe", &["{1:quote}"]);
+        assert!(plan_external_with_args(&exe, &target, r#"a\"b"#, &fs()).is_ok());
+    }
+
+    /// 全体レビュー ACT-03: 改行、末尾の空白とドットのある実行ファイル、`.lnk` の実行ファイルも、`cmd.exe` の検査の対象にする。
+    #[test]
+    fn actions_6_10_cmd_checks_cover_newlines_trailing_dots_and_lnk_executables() {
+        let odd_fs = || {
+            SetFs(
+                [
+                    "C:\\Prog\\run.bat.",
+                    "C:\\Prog\\run.bat ",
+                    "C:\\Prog\\run.cmd. .",
+                    "C:\\Prog\\CMD.EXE.",
+                    "C:\\Prog\\tool.lnk",
+                    "C:\\Prog\\ed.exe.",
+                    "C:\\Prog\\run.bat",
+                ]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            )
+        };
+        let target = [t("C:\\d\\a.txt")];
+        let bat = app("C:\\Prog\\run.bat", &["{path}"]);
+        for nl in ["a\nb", "a\rb"] {
+            assert!(
+                matches!(
+                    plan_external_with_args(&bat, &target, nl, &odd_fs()),
+                    Err(PlanError::CmdMeta(_))
+                ),
+                "{nl:?}"
+            );
+        }
+        // Win32 は、実行ファイル名の末尾の空白とドットを取り除く（`run.bat.` は `run.bat`）。
+        for exe in [
+            "C:\\Prog\\run.bat.",
+            "C:\\Prog\\run.bat ",
+            "C:\\Prog\\run.cmd. .",
+            "C:\\Prog\\CMD.EXE.",
+        ] {
+            let a = app(exe, &["{path}"]);
+            assert_eq!(
+                plan_external_with_args(&a, &target, "x&y", &odd_fs()),
+                Err(PlanError::CmdMeta('&')),
+                "{exe}"
+            );
+        }
+        // `.lnk` の実行ファイルは、実行先が分からないため、`cmd.exe` が解釈するものとして検査する。
+        let lnk = app("C:\\Prog\\tool.lnk", &["{path}"]);
+        assert_eq!(
+            plan_external_with_args(&lnk, &target, "x&y", &odd_fs()),
+            Err(PlanError::CmdMeta('&'))
+        );
+        // `.exe` は、そのまま。
+        let exe = app("C:\\Prog\\ed.exe.", &["{path}"]);
+        assert!(plan_external_with_args(&exe, &target, "x&y", &odd_fs()).is_ok());
     }
 
     /// 入力の分だけ、コマンド ラインの長さの上限を超える（actions/3.6）。

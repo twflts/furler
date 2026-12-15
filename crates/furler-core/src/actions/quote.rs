@@ -57,7 +57,7 @@ pub fn cmd_meta_in(path: &str) -> Option<char> {
     path.chars().find(|c| {
         matches!(
             c,
-            '&' | '|' | '<' | '>' | '^' | '(' | ')' | '%' | '!' | '@' | '"'
+            '&' | '|' | '<' | '>' | '^' | '(' | ')' | '%' | '!' | '@' | '"' | '\r' | '\n'
         )
     })
 }
@@ -124,8 +124,30 @@ pub fn split_typed_args(text: &str) -> Vec<String> {
 /// `( ) @ , ; =` と、対にならない `"` は、そのまま渡る（拒否しない）。 `"` は、`& | < > ^ % !` を拒否するため、injection の経路にならない。
 #[must_use]
 pub fn cmd_meta_in_typed(text: &str) -> Option<char> {
+    // 改行は、`cmd.exe` が、コマンドの終わりとして解釈する（全体レビュー ACT-03）。
     text.chars()
-        .find(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '!'))
+        .find(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '!' | '\r' | '\n'))
+}
+
+/// 入力に、閉じていない `"` があるか。 `split_typed_args` と同じ規則（偶数個の `\` の後の `"` が、囲みの開始と終了）。
+/// `{args}` の後ろに要素が続くと、閉じていない引用符が、後続の引数を巻き込む。
+#[must_use]
+pub fn has_unclosed_quote(text: &str) -> bool {
+    let mut in_quotes = false;
+    let mut backslashes = 0usize;
+    for c in text.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                if backslashes % 2 == 0 {
+                    in_quotes = !in_quotes;
+                }
+                backslashes = 0;
+            }
+            _ => backslashes = 0,
+        }
+    }
+    in_quotes
 }
 
 #[cfg(test)]
