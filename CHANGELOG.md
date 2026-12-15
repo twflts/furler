@@ -75,6 +75,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A warning of a different kind is no longer lost when more than 1000 warnings of one kind (for example, many unknown settings) came first.
 - Log rotation retries a rename that fails because another program briefly holds the file. Creating the default settings file no longer leaves `config.toml.tmp` behind: an existing file is detected first, and a leftover from an interrupted creation is removed at the next start.
 - Hook hotkeys (`hook_keys`) no longer fire from a modifier whose release was missed: a pressed hotkey does not revive an expired modifier record, and a hotkey that matches the real modifier state wins over one that needs a stale modifier, whatever the order in the list.
+- With `win_tap_guard` on, a missed release of the real Win key after a hotkey no longer makes a later, lone Win key press be swallowed (the Start menu is opened normally).
 
 
 ## [0.1.0] - 2026-12-11

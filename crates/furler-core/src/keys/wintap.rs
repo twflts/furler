@@ -110,7 +110,14 @@ impl WinTapGuard {
                 self.swallowing_up = false;
                 GuardAction::Pass
             }
-            (false, true) => GuardAction::Pass,
+            // 新しい実際の押下: 前の押下の状態（離しを取り逃がして残ったもの）を捨てる。 離しの取りこぼしで、後の単独の
+            // Win の押下が、再送と取り違えられない（全体レビュー KEY-05）。
+            (false, true) => {
+                self.fired_in_hold = false;
+                self.armed_at = None;
+                self.swallowing_up = false;
+                GuardAction::Pass
+            }
             // 再送された押下: 待っている間に届いたものだけを対象にする。
             (true, true) => {
                 let in_window = self
@@ -305,5 +312,31 @@ mod tests {
         assert_eq!(g.on_win_event(LWIN, true, false, 9_000), GuardAction::Pass);
         assert_eq!(g.on_win_event(LWIN, false, false, 9_100), GuardAction::Pass);
         assert_eq!(g.on_win_event(LWIN, false, true, 9_101), GuardAction::Pass);
+    }
+
+    /// 実際の Win の離しを取り逃がしても、後の単独の押しと離しは、再送の待ちにならない（全体レビュー KEY-05）。
+    #[test]
+    fn keybindings_modes_6_13_a_missed_win_release_does_not_make_a_later_lone_tap_armed() {
+        let mut g = WinTapGuard::new(WinTapMode::Swallow);
+        g.on_fire_with_win(); // Win+A が成立。 実際の離しは、取り逃がす。
+        assert_eq!(g.on_win_event(LWIN, true, false, 60_000), GuardAction::Pass);
+        assert_eq!(
+            g.on_win_event(LWIN, false, false, 60_050),
+            GuardAction::Pass
+        );
+        // 単独の押しの直後に届いた、注入された押下は、再送でないため、渡す。
+        assert_eq!(g.on_win_event(LWIN, true, true, 60_060), GuardAction::Pass);
+    }
+
+    /// 飲み込んだ再送の離しの待ちも、新しい実際の押下で、捨てる。
+    #[test]
+    fn keybindings_modes_6_13_a_new_real_press_clears_the_wait_for_a_resent_release() {
+        let mut g = armed(WinTapMode::Swallow);
+        assert_eq!(
+            g.on_win_event(LWIN, true, true, 1_000),
+            GuardAction::Swallow
+        );
+        assert_eq!(g.on_win_event(LWIN, true, false, 5_000), GuardAction::Pass);
+        assert_eq!(g.on_win_event(LWIN, false, true, 5_010), GuardAction::Pass);
     }
 }
