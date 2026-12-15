@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The README (English and Japanese) and the comments in the default settings file describe the default method.
 
 
+### Fixed
+
+- The differential scan at startup no longer lists a definition whose root is excluded by `index_exclude`. Before, it could log needless `scan.access_denied` warnings for such a folder.
+
+
 ## [0.1.0] - 2026-12-11
 
 First public release. See [README.md](README.md).

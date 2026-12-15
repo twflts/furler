@@ -216,6 +216,24 @@ fn watcher_scanner_4_2_access_denied_and_vanished_directories_are_skipped_and_co
     );
 }
 
+/// 全体レビュー WATCH-03: 共通の除外で根ごと除外された定義は、差分走査でも列挙しない（`path-rules/10.5`）。
+#[test]
+fn path_rules_10_5_a_root_excluded_definition_is_not_listed_by_the_diff_walk() {
+    let before = tree(&["C:\\r\\a.txt"]);
+    let mut after = before.clone();
+    after.fail_listing("C:\\r", ListError::AccessDenied);
+    let excluded = def(&[], &[], Options::default()).with_global_exclude(vec![w("C:\\r")]);
+    assert!(excluded.is_root_excluded());
+    let set = set_with(vec![excluded], false);
+    let run = diff_and_apply(&set, &before, &after);
+    assert_eq!(
+        (run.stats.dirs, run.stats.denied),
+        (0, 0),
+        "根を列挙しない（警告も出さない）"
+    );
+    assert!(run.events.is_empty());
+}
+
 #[test]
 fn watcher_scanner_3_2_an_item_that_vanished_before_the_event_is_not_emitted() {
     // 列挙には出るが、出す直前の確認で、存在しない（並行して消えた）。

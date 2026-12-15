@@ -69,6 +69,10 @@ pub fn diff_walk(
     let mut emitted: HashSet<String> = HashSet::new();
     let mut raw: Vec<RawEntry> = Vec::new();
     for def in defs {
+        // 共通の除外で根ごと除外された定義は、列挙しない（`index::build` と同じ。 `path-rules/10.5`）。
+        if def.is_root_excluded() {
+            continue;
+        }
         let recurse = def.options().recurse;
         let follow = def.options().follow_links;
         let mut stack = vec![def.root().to_string()];
