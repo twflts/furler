@@ -68,6 +68,7 @@ exclude_re = [
     'watch/scan\.rs:\d+:\d+: replace > with >= in ScanQueue::insert',        # 同じ強さの待機中の要求は、末尾の重複の判定でも捨てられる
     'watch/scan\.rs:\d+:\d+: replace < with <= in ScanQueue::insert',        # 同じ強さの待機中の作成を除いて、新しい作成を足しても、結果（期限は早い方）が同じ
     # ---- B. 結果は同じで、性能、ロックの単位、確保の回数だけが変わる ----
+    'index/data\.rs:\d+:\d+: replace match guard !\*slot with true in IndexData::retire_unlisted_empty_dirs',  # 既に印のある祖先を、再び辿るだけ（結果は同じで、走査が増える）
     'index/snapshot\.rs:319:\d+: replace \* with (\+|/)',                      # PREALLOC_MAX（確保の容量だけ）
     'index/set\.rs:\d+:\d+: replace \|\| with && in IndexSet::compact_if_needed',  # 競合の時機だけ
     # IndexSet::apply の区切り（1 回の排他ロックで適用する件数と時間）だけ。 同じ行の検出される変異を除外しないよう、1 つずつ書く

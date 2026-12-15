@@ -7,6 +7,7 @@ use super::cap::CapCounter;
 use super::flags::ItemFlags;
 use super::lookup::{Lookup, key_hash};
 use super::names::{Bitmap, NameStore};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// 親のないディレクトリ（ドライブの根）の親の番号。
@@ -390,6 +391,44 @@ impl IndexData {
             }
         }
         removed
+    }
+
+    /// `root` の節の配下で、`keep` にも項目にも関わらない（`keep` にない、かつ、配下に生存する項目がない）生存ディレクトリの
+    /// 節を削除する（`root` 自身は残す）。 列挙の結果にないディレクトリの節が、項目を失った後も残り続けるのを防ぐ。
+    /// `keep` の節と、その祖先の節は、残す。 削除した節の数を返す（全体レビュー IDX-12）。
+    pub fn retire_unlisted_empty_dirs(&mut self, root: u32, keep: &HashSet<u32>) -> u64 {
+        let mut occupied = vec![false; self.dir_parent.len()];
+        let mut mark_upward = |data: &Self, start: u32| {
+            let mut cur = Some(start);
+            while let Some(d) = cur {
+                match occupied.get_mut(d as usize) {
+                    Some(slot) if !*slot => *slot = true,
+                    _ => break,
+                }
+                cur = data.dir_parent(d);
+            }
+        };
+        for id in self.alive_items() {
+            if let Some(d) = self.item_dir(id) {
+                mark_upward(self, d);
+            }
+        }
+        for &d in keep {
+            mark_upward(self, d);
+        }
+        let mut retired = 0;
+        for d in 0..self.dir_parent.len() as u32 {
+            if d != root
+                && self.dir_is_alive(d)
+                && self.is_under(d, root)
+                && !occupied.get(d as usize).copied().unwrap_or(true)
+            {
+                self.dir_alive.set(d as usize, false);
+                self.live_dirs = self.live_dirs.saturating_sub(1);
+                retired += 1;
+            }
+        }
+        retired
     }
 
     /// ディレクトリの名前の変更と移動。 配下の項目は、番号で節を参照するため、更新は節 1 つで済む。
@@ -1112,5 +1151,38 @@ mod tests {
         let at = |n: &str| c.item_flags(c.find_item_by_path(&format!("C:\\r\\{n}")).unwrap());
         assert_eq!((at("a"), at("b")), (folder, folder));
         assert_eq!(c.live_items(), 2);
+    }
+
+    /// 列挙の結果にない、項目のないディレクトリの節だけを削除する（全体レビュー IDX-12）。
+    #[test]
+    fn index_4_7_retire_unlisted_empty_dirs_keeps_listed_occupied_and_root_dirs() {
+        let mut d = IndexData::new(Arc::new(CapCounter::standard()), true);
+        add(&mut d, "C:\\r\\keep\\k.txt");
+        add(&mut d, "C:\\r\\gone\\deep\\g.txt");
+        add(&mut d, "C:\\r\\event\\new.txt");
+        let root = d.find_dir("C:\\r").unwrap();
+        let (keep, gone, deep, event) = (
+            d.find_dir("C:\\r\\keep").unwrap(),
+            d.find_dir("C:\\r\\gone").unwrap(),
+            d.find_dir("C:\\r\\gone\\deep").unwrap(),
+            d.find_dir("C:\\r\\event").unwrap(),
+        );
+        // 項目が、先に消えている（列挙の結果にない）。
+        let g = d.find_item_by_path("C:\\r\\gone\\deep\\g.txt").unwrap();
+        d.remove_item(g);
+        let live = d.live_dirs();
+        let listed: HashSet<u32> = [root, keep].into_iter().collect();
+        assert_eq!(d.retire_unlisted_empty_dirs(root, &listed), 2);
+        assert_eq!(d.live_dirs(), live - 2);
+        assert!(!d.is_dir_alive(gone) && !d.is_dir_alive(deep));
+        assert!(d.is_dir_alive(keep), "列挙の結果にある");
+        assert!(
+            d.is_dir_alive(event),
+            "項目がある（列挙の後に、イベントで加わった）"
+        );
+        assert!(d.is_dir_alive(root), "範囲の根は、残す");
+        assert_eq!(d.retire_unlisted_empty_dirs(root, &listed), 0);
+        // 圧縮の後、削除した節は、残らない。
+        assert_eq!(d.compacted().live_dirs(), d.live_dirs());
     }
 }

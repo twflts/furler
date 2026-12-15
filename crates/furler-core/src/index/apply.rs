@@ -390,11 +390,13 @@ pub fn reconcile_scope(
     out: &mut ApplyOutcome,
 ) -> (u64, u64) {
     let mut keep: HashMap<u32, HashSet<Vec<u8>>> = HashMap::new();
+    let mut listed_dirs: HashSet<u32> = HashSet::new();
     let (mut added, mut removed) = (0u64, 0u64);
     for d in &listing.dirs {
         let Some(dir_id) = data.ensure_dir(&d.path, None) else {
             continue;
         };
+        listed_dirs.insert(dir_id);
         for e in &d.entries {
             if replace {
                 keep.entry(dir_id)
@@ -441,6 +443,11 @@ pub fn reconcile_scope(
             if data.remove_item(id) {
                 removed += 1;
             }
+        }
+        // 列挙の結果にない、項目のないディレクトリの節も、削除する（残ると、メモリとスナップショットに溜まり、差分走査が、
+        // 消えたディレクトリを毎回訪ねる。 全体レビュー IDX-12）。
+        if let Some(root) = data.find_dir(scope) {
+            removed += data.retire_unlisted_empty_dirs(root, &listed_dirs);
         }
     }
     (added, removed)

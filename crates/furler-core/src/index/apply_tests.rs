@@ -802,6 +802,39 @@ fn index_4_3_rename_to_a_path_that_is_not_absolute_is_ignored() {
     );
 }
 
+/// 範囲を置き換える列挙で、消えたディレクトリの節も、残らない（全体レビュー IDX-12）。
+#[test]
+fn index_4_7_reconcile_replace_retires_the_nodes_of_removed_directories() {
+    let mut t = MemTree::new();
+    t.file("C:\\r\\d\\gone\\deep\\a.txt");
+    t.file("C:\\r\\d\\keep\\b.txt");
+    let mut h = Harness::new(
+        vec![def(MatchTarget::Name, &[], &[], Options::default())],
+        false,
+        t,
+    );
+    let before = h.data.live_dirs();
+    h.tree.remove("C:\\r\\d\\gone\\deep\\a.txt");
+    h.tree.remove("C:\\r\\d\\gone\\deep");
+    h.tree.remove("C:\\r\\d\\gone");
+    let listed_at = h.data.version();
+    let listing = enumerate_scope(&mut h.tree, &h.defs, "C:\\r\\d");
+    let mut out = ApplyOutcome::default();
+    reconcile_scope(
+        &mut h.data,
+        &h.cap,
+        "C:\\r\\d",
+        true,
+        listed_at,
+        &listing,
+        &mut out,
+    );
+    assert_eq!(h.data.live_dirs(), before - 2);
+    assert!(h.data.find_dir("C:\\r\\d\\gone").is_none());
+    assert!(h.data.find_dir("C:\\r\\d\\keep").is_some());
+    h.assert_consistent("retire dirs");
+}
+
 #[test]
 fn index_4_7_reconcile_returns_the_numbers_of_added_and_removed_items() {
     let mut t = MemTree::new();

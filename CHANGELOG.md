@@ -66,6 +66,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A snapshot (`idx_*.snap`) is rejected when the name of a root directory is not a drive (`C:`). A crafted file could use a name such as `//evil/share` or `..` to build a network-like or traversing path.
 - A pending full build or rebuild of an index now absorbs a differential scan and a range scan of the same index (and a rebuild absorbs a full build), so a build is not followed by needless scans. The record of overflow rescans no longer grows.
 - Renaming a folder that contains the root of another index definition now re-judges the items below it. Before, an item that no definition matched anymore stayed in the index.
+- A folder that was deleted no longer leaves its (empty) entry in the index after a rescan of its parent. The leftover entries grew the memory and the snapshot, and each differential scan visited the deleted folders again. The index is also compacted after a rescan when many items were removed.
 
 
 ## [0.1.0] - 2026-12-11

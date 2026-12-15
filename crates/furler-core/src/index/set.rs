@@ -580,6 +580,8 @@ impl IndexSet {
         if added + removed > 0 {
             Self::mark_dirty(slot);
         }
+        // 削除で、生存しない項目が増えたら、圧縮する（`apply` と同じ。 全体レビュー IDX-12）。
+        self.compact_if_needed(slot);
         out.rescan_needed
     }
 
