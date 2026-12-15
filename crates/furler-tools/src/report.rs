@@ -3,7 +3,7 @@
 //! 収集（OS と保存先の読み取り）は、バイナリが行い、この module は、収集した値を整形する純粋な関数だけを持つ。
 //! 設定の解釈（[`collect_config`]）と、ログの集計（[`collect_log`]）は、OS を呼ばない。
 
-use crate::inspect::{FileKind, FileSummary, Verdict, jst};
+use crate::inspect::{FileKind, FileSummary, Verdict, jst, safe};
 use crate::redact::Redactor;
 use furler_core::appconfig::{ReadEnv, settings_from_load};
 use furler_core::common::config_read::{ConfigError, ConfigLoad, parse};
@@ -311,14 +311,14 @@ pub fn notes(input: &ReportInput) -> Vec<String> {
         match &f.verdict {
             Verdict::Invalid(e) => n.push(format!(
                 "{} の検証に失敗している（{e}）。 Furler は、{}",
-                f.name,
+                safe(&f.name),
                 if f.kind == Some(FileKind::History) {
                     "履歴を空にして起動する"
                 } else {
                     "このファイルを使わず、作り直す"
                 }
             )),
-            Verdict::Skipped(e) => n.push(format!("{} を読まなかった（{e}）", f.name)),
+            Verdict::Skipped(e) => n.push(format!("{} を読まなかった（{e}）", safe(&f.name))),
             Verdict::Valid => {}
         }
     }
@@ -326,7 +326,7 @@ pub fn notes(input: &ReportInput) -> Vec<String> {
         if !input.files.iter().any(|f| f.name == i.snapshot_file) {
             n.push(format!(
                 "インデックス「{}」のスナップショットがない（初回の作成の前、または作成に失敗している）",
-                i.name
+                safe(&i.name)
             ));
         }
     }
@@ -441,12 +441,12 @@ fn render_config(out: &mut String, input: &ReportInput) {
     } else {
         let _ = writeln!(out, "- 読み取りの警告: {} 件", c.warnings.len());
         for w in &c.warnings {
-            let _ = writeln!(out, "    - {w}");
+            let _ = writeln!(out, "    - {}", safe(w));
         }
     }
     let _ = writeln!(out, "\n### 主な設定");
     for (k, v) in &c.summary {
-        let _ = writeln!(out, "- {k}: {v}");
+        let _ = writeln!(out, "- {}: {}", safe(k), safe(v));
     }
     let _ = writeln!(out, "\n### インデックス");
     if c.indexes.is_empty() {
@@ -456,7 +456,10 @@ fn render_config(out: &mut String, input: &ReportInput) {
         let _ = writeln!(
             out,
             "- {}: 検索の対象 {}、定義 {} 個、スナップショット {}",
-            i.name, i.target, i.definitions, i.snapshot_file
+            safe(&i.name),
+            safe(&i.target),
+            i.definitions,
+            safe(&i.snapshot_file)
         );
     }
 }
@@ -475,7 +478,7 @@ fn render_files(out: &mut String, input: &ReportInput) {
         let _ = writeln!(
             out,
             "- {}: {}、{} バイト、更新 {}、版 {}、項目 {}、{verdict}",
-            f.name,
+            safe(&f.name),
             kind_label(f.kind),
             f.bytes,
             f.modified
@@ -520,7 +523,7 @@ fn render_log(out: &mut String, input: &ReportInput) {
     } else {
         let _ = writeln!(out, "- 警告とエラーの識別子ごとの行数:");
         for (k, v) in &log.by_id {
-            let _ = writeln!(out, "    - {k}: {v}");
+            let _ = writeln!(out, "    - {}: {v}", safe(k));
         }
     }
     let _ = writeln!(out, "\n### 末尾の {} 行まで", LOG_TAIL_LINES);
@@ -528,11 +531,21 @@ fn render_log(out: &mut String, input: &ReportInput) {
         // パスの出力（`--full`）がないとき、ログの診断の `[path: ...]` も出力しない（利用者の指定したフォルダーの名前が、
         // プロファイルの外にあっても、含まれるため。 全体レビュー CFG-03）。
         if input.full {
-            let _ = writeln!(out, "{l}");
+            let _ = writeln!(out, "{}", safe(l));
         } else {
-            let _ = writeln!(out, "{}", mask_log_paths(l));
+            let _ = writeln!(out, "{}", safe(&mask_log_paths(l)));
         }
     }
+}
+
+/// 末尾だけを読んだログ（`truncated` が真）の、先頭の途中で切れた行を捨てる。 捨てないと、断片の行が「不明」の重大度として
+/// 数えられ、行数が合わない（全体レビュー CFG-08）。 改行がなければ、全体が断片のため、空にする。
+#[must_use]
+pub fn drop_partial_first_line(text: &str, truncated: bool) -> &str {
+    if !truncated {
+        return text;
+    }
+    text.split_once('\n').map_or("", |(_, rest)| rest)
 }
 
 /// ログの 1 行の、診断のパス（` [path: ...]`）を伏せる。 パスに `]` を含み得るため、行の最後の `]` までを置き換える。
@@ -1044,5 +1057,41 @@ mod tests {
             mask_log_paths("open [path: D:\\x"),
             "open [path: <omitted>]"
         );
+    }
+
+    /// 全体レビュー CFG-08: 末尾だけを読んだログは、先頭の断片の行を捨てる。
+    #[test]
+    fn nfr_10_6_a_truncated_log_drops_its_partial_first_line() {
+        assert_eq!(drop_partial_first_line("tial line\nA\nB\n", true), "A\nB\n");
+        assert_eq!(drop_partial_first_line("whole\nA\n", false), "whole\nA\n");
+        assert_eq!(drop_partial_first_line("no newline", true), "");
+        assert_eq!(drop_partial_first_line("", true), "");
+        // 捨てた後の集計は、不明の重大度を数えない。
+        let f = collect_log(drop_partial_first_line("ial\n2026 INFO a.b x\n", true), 99);
+        assert_eq!(f.lines, 1);
+        assert!(!f.by_severity.contains_key("不明"), "{:?}", f.by_severity);
+    }
+
+    /// 全体レビュー CFG-08: 利用者の文字列（ログの行、ファイル名）の制御文字と書字方向の制御は、可視化し、構造を壊さない。
+    #[test]
+    fn nfr_10_6_control_characters_in_user_strings_are_made_visible() {
+        let mut i = input(facts(None));
+        i.log = Some(LogFacts {
+            bytes: 10,
+            lines: 1,
+            tail: vec!["x \u{202E}evil\n## 偽の見出し\u{1b}[31m".to_string()],
+            ..LogFacts::default()
+        });
+        i.files = vec![crate::inspect::summarize("idx_a\nb.snap", b"", None)];
+        let text = render(&i, &Redactor::default());
+        assert!(
+            !text.contains('\u{202E}') && !text.contains('\u{1b}'),
+            "{text}"
+        );
+        assert!(
+            !text.lines().any(|l| l.starts_with("## 偽の見出し")),
+            "{text}"
+        );
+        assert!(!text.lines().any(|l| l.starts_with("b.snap")), "{text}");
     }
 }

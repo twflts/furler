@@ -22,12 +22,22 @@ fn local_dir() -> Result<std::path::PathBuf, String> {
     Err("保存先の自動検出は、Windows だけで使える。 ファイルを指定する".to_string())
 }
 
-fn run(args: &[String]) -> Result<(), String> {
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+/// 終了コード: 引数の誤りは 2、実行時の失敗は 1（`furler-report` と同じ）。
+enum Failure {
+    Usage(String),
+    Runtime(String),
+}
+
+fn run(args: &[String]) -> Result<(), Failure> {
+    let o = parse_args(args).map_err(Failure::Usage)?;
+    if o.help {
         print!("{USAGE}");
         return Ok(());
     }
-    let o = parse_args(args)?;
+    run_options(&o).map_err(Failure::Runtime)
+}
+
+fn run_options(o: &furler_tools::inspect::Options) -> Result<(), String> {
     let text = if o.path.is_empty() {
         let dir = local_dir()?;
         render_summaries("%LOCALAPPDATA%\\Furler", &summarize_storage(&dir))
@@ -49,7 +59,7 @@ fn run(args: &[String]) -> Result<(), String> {
             ));
         }
         let bytes = std::fs::read(&o.path).map_err(|e| format!("読めない: {e}"))?;
-        inspect_bytes(&o.path, &bytes, &o)?
+        inspect_bytes(&o.path, &bytes, o)?
     };
     match &o.out {
         Some(path) => std::fs::write(path, text.as_bytes()).map_err(|e| format!("書けない: {e}")),
@@ -64,8 +74,13 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
+        // 引数の誤りだけ、使い方を添える（実行時の失敗に、使い方の全文を出さない）。
+        Err(Failure::Usage(e)) => {
             eprintln!("エラー: {e}\n\n{USAGE}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Runtime(e)) => {
+            eprintln!("エラー: {e}");
             ExitCode::from(1)
         }
     }

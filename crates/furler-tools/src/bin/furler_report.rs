@@ -17,6 +17,7 @@ mod gather {
     use furler_tools::redact::Redactor;
     use furler_tools::report::{
         ConfigState, OsFacts, ReportInput, SAMPLE_PATHS, collect_config, collect_log,
+        drop_partial_first_line,
     };
     use furler_win::env_lookup::get_env;
     use std::io::{Read, Seek, SeekFrom};
@@ -45,7 +46,9 @@ mod gather {
         f.seek(SeekFrom::Start(len.saturating_sub(max))).ok()?;
         let mut buf = Vec::new();
         f.take(max).read_to_end(&mut buf).ok()?;
-        Some((String::from_utf8_lossy(&buf).into_owned(), len))
+        let text = String::from_utf8_lossy(&buf);
+        // 末尾だけを読んだときは、先頭の、途中で切れた行を捨てる。
+        Some((drop_partial_first_line(&text, len > max).to_string(), len))
     }
 
     pub fn run(full: bool, with_log: bool) -> Result<(ReportInput, Redactor), String> {
@@ -58,14 +61,27 @@ mod gather {
         };
         // 設定。
         let config_path = layout.config_dir.join("config.toml");
-        let config_len = std::fs::metadata(&config_path).ok().map(|m| m.len());
+        let meta = std::fs::metadata(&config_path);
+        let config_len = meta.as_ref().ok().map(std::fs::Metadata::len);
+        // ファイルがない（`NotFound`）と、権限などで調べられない（それ以外）を区別する。
+        let meta_failed = matches!(&meta, Err(e) if e.kind() != std::io::ErrorKind::NotFound);
         let raw = match config_len {
-            Some(n) if n <= CONFIG_MAX_BYTES => std::fs::read(&config_path).ok(),
+            // 確認の後に大きくなっても、上限を超えて読まない。
+            Some(n) if n <= CONFIG_MAX_BYTES => {
+                std::fs::File::open(&config_path).ok().and_then(|f| {
+                    let mut buf = Vec::new();
+                    f.take(CONFIG_MAX_BYTES + 1).read_to_end(&mut buf).ok()?;
+                    (buf.len() as u64 <= CONFIG_MAX_BYTES).then_some(buf)
+                })
+            }
             _ => None,
         };
         let mut config = collect_config(raw.as_deref(), &env);
         config.bytes = config_len;
         config.modified = modified_secs(&config_path);
+        if meta_failed {
+            config.state = ConfigState::Defaulted("Unreadable".to_string());
+        }
         if let Some(n) = config_len {
             if n > CONFIG_MAX_BYTES {
                 config.state = ConfigState::Defaulted(format!("TooLarge {{ bytes: {n} }}"));

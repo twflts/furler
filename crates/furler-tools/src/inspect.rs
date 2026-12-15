@@ -58,6 +58,8 @@ pub struct Options {
     pub top_dirs: bool,
     /// 拡張子ごとの件数。
     pub ext: bool,
+    /// 使い方の表示（`--help`、`-h`。 オプションの位置にあるときだけ。 `--find` の値などは含まない）。
+    pub help: bool,
 }
 
 /// 引数を解析する。
@@ -85,6 +87,7 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             "--dirs" => o.dirs = true,
             "--top-dirs" => o.top_dirs = true,
             "--ext" => o.ext = true,
+            "--help" | "-h" => o.help = true,
             s if s.starts_with("--") => return Err(format!("未知のオプション: {s}")),
             s if o.path.is_empty() => o.path = s.to_string(),
             s => return Err(format!("余分な引数: {s}")),
@@ -310,9 +313,20 @@ fn print_index(data: &IndexData, o: &Options, out: &mut String) {
     }
 }
 
+/// 履歴のヘッダーの大きさ（バイト）。
+const HISTORY_HEADER_LEN: usize = 20;
+
 fn inspect_history(bytes: &[u8], o: &Options, out: &mut String) {
     let _ = writeln!(out, "種類: 履歴（FHST）");
     let _ = writeln!(out, "ファイルの大きさ: {} バイト", bytes.len());
+    if bytes.len() < HISTORY_HEADER_LEN {
+        // 存在しない欄を、`0` と表示しない（全体レビュー CFG-09）。
+        let _ = writeln!(
+            out,
+            "ヘッダー（{HISTORY_HEADER_LEN} バイト）に足りない。 破損している"
+        );
+        return;
+    }
     let _ = writeln!(out, "\n## ヘッダー（20 バイト）");
     let _ = writeln!(
         out,
@@ -556,19 +570,23 @@ fn summarize_and_sample(
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_secs()).ok());
-    // 確認の後に大きくなったファイルも、上限を超えて読まない（上限 + 1 バイトまで）。
-    let mut bytes = Vec::new();
-    let read = std::fs::File::open(path).and_then(|f| {
-        std::io::Read::read_to_end(&mut std::io::Read::take(f, max_bytes + 1), &mut bytes)
-    });
+    // 確認の後に大きくなったファイルも、上限を超えて読まない。
+    let read = std::fs::File::open(path).and_then(|f| read_bounded(f, max_bytes));
     match read {
-        Ok(_) if bytes.len() as u64 > max_bytes => skipped(meta.len(), "大きすぎる".to_string()),
-        Ok(_) => {
+        Ok(None) => skipped(meta.len(), "大きすぎる".to_string()),
+        Ok(Some(bytes)) => {
             let samples = sample_limit.map_or_else(Vec::new, |n| sample_paths(&bytes, n));
             (summarize(&name, &bytes, modified), samples)
         }
         Err(e) => skipped(meta.len(), format!("読めない（{:?}）", e.kind())),
     }
+}
+
+/// 上限（`max_bytes`）までを読む。 上限を超える内容は、超えた分を読まず、`None`（大きすぎる）。
+fn read_bounded(r: impl std::io::Read, max_bytes: u64) -> std::io::Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(r, max_bytes + 1), &mut bytes)?;
+    Ok((bytes.len() as u64 <= max_bytes).then_some(bytes))
 }
 
 /// 保存ファイルの要約と、ファイルごとのパスの見本（名前、パスの一覧）。 `sample_limit` が `None` なら、見本は空。
@@ -937,5 +955,85 @@ pub(crate) mod tests {
         let (_, none) = summarize_storage_limited(&dir, n, None);
         assert!(none.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 全体レビュー CFG-09: `--help` は、オプションの位置にあるときだけ使い方を求める。 `--find` の値は、検索語として扱う。
+    #[test]
+    fn nfr_10_5_help_is_an_option_but_not_a_value() {
+        let v = |a: &[&str]| a.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        assert!(parse_args(&v(&["--help"])).expect("help").help);
+        assert!(parse_args(&v(&["-h"])).expect("help").help);
+        assert!(
+            parse_args(&v(&["f.snap", "--list", "-h"]))
+                .expect("help")
+                .help
+        );
+        let o = parse_args(&v(&["f.snap", "--find", "--help"])).expect("find");
+        assert!(!o.help);
+        assert_eq!(o.find.as_deref(), Some("--help"));
+        let o = parse_args(&v(&["f.snap", "--out", "-h"])).expect("out");
+        assert!(!o.help);
+        assert_eq!(o.out.as_deref(), Some("-h"));
+        assert!(!parse_args(&v(&["f.snap"])).expect("plain").help);
+    }
+
+    /// 全体レビュー CFG-09: ヘッダーに足りない履歴は、存在しない欄を `0` と表示せず、破損と表示する。
+    #[test]
+    fn nfr_10_5_a_truncated_history_is_reported_as_corrupt() {
+        let o = Options::default();
+        for bytes in [&b"FHST"[..], &history_bytes()[..HISTORY_HEADER_LEN - 1]] {
+            let mut out = String::new();
+            inspect_history(bytes, &o, &mut out);
+            assert!(out.contains("ヘッダー（20 バイト）に足りない"), "{out}");
+            assert!(!out.contains("件数（宣言）"), "{out}");
+        }
+        // ちょうどの長さからは、通常の表示（ヘッダーの欄を出す）。
+        let full = history_bytes();
+        let mut out = String::new();
+        inspect_history(&full[..HISTORY_HEADER_LEN], &o, &mut out);
+        assert!(out.contains("件数（宣言）"), "{out}");
+    }
+
+    /// 全体レビュー CFG-02: 上限ちょうどは読み、1 バイトでも超えれば、上限 + 1 バイトまでで読むのをやめる。
+    #[test]
+    fn nfr_10_5_read_bounded_stops_one_byte_past_the_limit() {
+        let data = vec![7u8; 10];
+        assert_eq!(
+            read_bounded(&data[..], 10).expect("読む"),
+            Some(data.clone())
+        );
+        assert_eq!(read_bounded(&data[..], 9).expect("読む"), None);
+        // 実際に読んだ量が、上限 + 1 バイトである（無制限に読まない）。
+        let mut r = &data[..];
+        let _ = read_bounded(&mut r, 3).expect("読む");
+        assert_eq!(r.len(), 10 - 4);
+    }
+
+    /// 公開の入口は、既定の上限で、要約と見本を返す。
+    #[test]
+    fn nfr_10_5_summarize_storage_with_samples_uses_the_default_limit() {
+        let dir = std::env::temp_dir().join(format!("furler-tools-public-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("作成");
+        std::fs::write(dir.join("history.bin"), history_bytes()).expect("書き込み");
+        let (sums, samples) = summarize_storage_with_samples(&dir, Some(3));
+        assert_eq!(sums.len(), 1);
+        assert_eq!(sums[0].verdict, Verdict::Valid);
+        assert!(!samples[0].1.is_empty(), "{samples:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 履歴のヘッダーの CRC は、正しければ「一致」、壊れていれば「不一致」と表示する。
+    #[test]
+    fn nfr_10_5_history_header_crc_is_reported() {
+        let o = Options::default();
+        let mut out = String::new();
+        inspect_history(&history_bytes(), &o, &mut out);
+        assert!(out.contains("（計算値と一致）"), "{out}");
+        let mut bad = history_bytes();
+        bad[16] ^= 0xFF;
+        let mut out = String::new();
+        inspect_history(&bad, &o, &mut out);
+        assert!(out.contains("（計算値と不一致）"), "{out}");
     }
 }
