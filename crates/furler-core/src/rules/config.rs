@@ -355,6 +355,14 @@ pub fn read_paths(
             }
         };
         let text = normalize_path_wildcard(&expanded);
+        // `\\?\` の `?` を、ワイルドカードと取り違えないため、判定の前に接頭辞を除く。
+        let text = match strip_verbatim_prefix(&text) {
+            Ok(rest) => rest.to_string(),
+            Err(kind) => {
+                warn(bag, kind, &key);
+                continue;
+            }
+        };
         let label = format!("{label_prefix} paths {}", j + 1);
         let built = if text.contains(['*', '?']) {
             wildcard_definition(&text, &label, probe)
@@ -367,6 +375,17 @@ pub fn read_paths(
         }
     }
     out
+}
+
+/// `\\?\` の接頭辞を除く（通常の形に扱える）。 `\\?\UNC\` は、ネットワークである。
+fn strip_verbatim_prefix(text: &str) -> Result<&str, RulesDiag> {
+    let Some(rest) = text.strip_prefix("\\\\?\\") else {
+        return Ok(text);
+    };
+    if rest.get(..4).is_some_and(|h| h.eq_ignore_ascii_case("UNC\\")) {
+        return Err(RulesDiag::PathsNetwork);
+    }
+    Ok(rest)
 }
 
 /// ディレクトリを、正準化し、存在とネットワークを確認し、長い名前に展開する（`paths` の要素用）。
@@ -415,9 +434,17 @@ fn path_definition(
                 parent.to_string()
             };
             let root = probe_directory(&parent, probe)?;
-            let pattern =
-                Pattern::compile(PatternKind::Wildcard, &canonical, &PatternLimits::default())
-                    .map_err(|_| RulesDiag::PathsInvalid)?;
+            // 照合のパターンは、正準化し、長い名前に展開した根と、ファイル名で作る（根と、パターンの固定部を、そろえる）。
+            let file_name = canonical
+                .rsplit_once('\\')
+                .map(|(_, f)| f)
+                .ok_or(RulesDiag::PathsInvalid)?;
+            let pattern = Pattern::compile(
+                PatternKind::Wildcard,
+                &join_root(&root, file_name),
+                &PatternLimits::default(),
+            )
+            .map_err(|_| RulesDiag::PathsInvalid)?;
             Ok(Definition::new(
                 root,
                 MatchTarget::Path,
@@ -454,8 +481,15 @@ fn wildcard_definition(
         root_text.to_string()
     };
     let root = probe_directory(&root_text, probe)?;
-    let pattern = Pattern::compile(PatternKind::Wildcard, text, &PatternLimits::default())
-        .map_err(|_| RulesDiag::PathsInvalid)?;
+    // 照合のパターンは、正準化し、長い名前に展開した根と、最初のワイルドカードを含む要素から後ろで作る。 `.`、`..`、連続した
+    // `\`、8.3 の短い名前の固定部を、根と同じ形にそろえるため（そろえないと、根の配下の項目が、どれも一致しない）。
+    let rest = text.get(cut + 1..).ok_or(RulesDiag::PathsInvalid)?;
+    let pattern = Pattern::compile(
+        PatternKind::Wildcard,
+        &join_root(&root, rest),
+        &PatternLimits::default(),
+    )
+    .map_err(|_| RulesDiag::PathsInvalid)?;
     Ok(Definition::new(
         root,
         MatchTarget::Path,
@@ -464,6 +498,15 @@ fn wildcard_definition(
         Options::default(),
         label.to_string(),
     ))
+}
+
+/// 根（`C:\\` か、末尾に `\\` のないパス）と、相対の部分を、`\\` で結ぶ。
+fn join_root(root: &str, rest: &str) -> String {
+    if root.ends_with('\\') {
+        format!("{root}{rest}")
+    } else {
+        format!("{root}\\{rest}")
+    }
 }
 
 fn read_options(sec: &Section, bag: &mut DiagBag) -> Options {
@@ -1148,6 +1191,74 @@ dir = 3
         assert_eq!(judge_file(&d[0], "C:\\Tools\\x.dll"), Judge::Skip);
         assert_eq!(judge_file(&d[1], "C:\\a\\bz\\c"), Judge::Include);
         assert_eq!(judge_file(&d[1], "C:\\a\\bzz\\c"), Judge::Skip);
+    }
+
+    /// 8.3 の短い名前の固定部を、長い名前に展開する代用品（`C:\\PROGRA~1` → `C:\\Program Files`）。
+    struct ShortNameProbe;
+
+    impl RootProbe for ShortNameProbe {
+        fn probe(&self, canonical: &str) -> RootStatus {
+            let long = |c: &str| {
+                if c.eq_ignore_ascii_case("C:\\PROGRA~1") {
+                    "C:\\Program Files".to_string()
+                } else {
+                    c.to_string()
+                }
+            };
+            match canonical {
+                c if c.to_ascii_lowercase().ends_with(".exe") => RootStatus::NotDirectory,
+                c => RootStatus::Ok { long_path: long(c) },
+            }
+        }
+    }
+
+    fn read_paths_short(text: &str) -> (Vec<Definition>, DiagBag) {
+        let doc = load(text);
+        let mut bag = DiagBag::new();
+        let defs = read_paths(&doc.root(), "Work", &env, &ShortNameProbe, &mut bag);
+        (defs, bag)
+    }
+
+    /// 全体レビュー IDX-01: 根を正準化（`.`、`..`、連続した `\`）した結果と、照合のパターンを、そろえる（0 件一致にしない）。
+    #[test]
+    fn path_rules_11_4_a_non_canonical_wildcard_matches_under_its_canonical_root() {
+        for text in [
+            "paths = ['C:\\Tools\\.\\*.exe']\n",
+            "paths = ['C:\\Tools\\sub\\..\\*.exe']\n",
+            "paths = ['C:\\Tools\\\\*.exe']\n",
+        ] {
+            let (d, bag) = read_paths_short(text);
+            assert!(bag.all().is_empty(), "{text}: {:?}", ids(&bag));
+            assert_eq!(d[0].root(), "C:\\Tools", "{text}");
+            assert_eq!(judge_file(&d[0], "C:\\Tools\\a.exe"), Judge::Include, "{text}");
+            assert_eq!(judge_file(&d[0], "C:\\Tools\\a.dll"), Judge::Skip, "{text}");
+        }
+    }
+
+    /// 全体レビュー IDX-01: 固定部の 8.3 の短い名前（`%TEMP%` の展開など）を、長い名前に展開した根と、パターンをそろえる。
+    #[test]
+    fn path_rules_11_4_a_short_name_in_the_fixed_part_matches_under_the_long_root() {
+        let (d, bag) = read_paths_short("paths = ['C:\\PROGRA~1\\*.exe']\n");
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert_eq!(d[0].root(), "C:\\Program Files");
+        assert_eq!(judge_file(&d[0], "C:\\Program Files\\a.exe"), Judge::Include);
+        // ファイルの指定: 親の短い名前を展開した根と、パターンをそろえる。
+        let (d, bag) = read_paths_short("paths = ['C:\\PROGRA~1\\app.exe']\n");
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert_eq!(judge_file(&d[0], "C:\\Program Files\\app.exe"), Judge::Include);
+    }
+
+    /// 全体レビュー IDX-02: `\\?\` 接頭辞の `?` を、ワイルドカードとして扱わない。
+    #[test]
+    fn path_rules_11_4_the_verbatim_prefix_is_not_a_wildcard() {
+        let (d, bag) = read_paths_short("paths = ['\\\\?\\C:\\Tools', '\\\\?\\C:\\Tools\\*.exe']\n");
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].root(), "C:\\Tools");
+        assert_eq!(judge_file(&d[1], "C:\\Tools\\a.exe"), Judge::Include);
+        let (d, bag) = read_paths_short("paths = ['\\\\?\\UNC\\srv\\share\\*.txt']\n");
+        assert!(d.is_empty());
+        assert_eq!(ids(&bag), vec!["rules.paths_network"]);
     }
 
     #[test]
