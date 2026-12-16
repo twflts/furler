@@ -107,7 +107,7 @@ impl Tray {
 
     /// メニューを出し、選ばれた項目を返す。 メニューの前に前面にし、後に `WM_NULL` を送る（メニューが閉じない問題への対応）。
     #[must_use]
-    pub fn show_menu(&self) -> Option<MenuCommand> {
+    pub fn show_menu(hwnd: HWND) -> Option<MenuCommand> {
         // SAFETY: メニューは、この関数の中で作り、破棄する。 文字列は、呼び出しの間、生きている。
         unsafe {
             let menu = CreatePopupMenu();
@@ -119,18 +119,18 @@ impl Tray {
             }
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&raw mut pt);
-            SetForegroundWindow(self.hwnd);
+            SetForegroundWindow(hwnd);
             let cmd = TrackPopupMenu(
                 menu,
                 TPM_RETURNCMD | TPM_RIGHTBUTTON,
                 pt.x,
                 pt.y,
                 0,
-                self.hwnd,
+                hwnd,
                 std::ptr::null(),
             );
             DestroyMenu(menu);
-            PostMessageW(self.hwnd, WM_NULL, 0, 0);
+            PostMessageW(hwnd, WM_NULL, 0, 0);
             MENU.iter()
                 .find(|(id, _, _)| *id as i32 == cmd)
                 .map(|(_, _, c)| *c)

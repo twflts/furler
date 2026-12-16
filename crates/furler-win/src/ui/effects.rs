@@ -945,6 +945,7 @@ fn save_history_final(svc: Option<&Services>) {
     if let Some(s) = svc {
         let mut bag = DiagBag::new();
         history::save_if_requested(&s.history, &mut lock_storage(&s.storage), &mut bag);
+        s.write_log(&bag.take());
     }
 }
 

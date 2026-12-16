@@ -88,6 +88,7 @@ Route an operating-system abort of a watched folder's read to the retry and exis
 Scan a carried-over index on reload when a watch was in retry, gone or disabled state, and start the new watcher before cleaning orphan snapshots (WATCH-13).
 Name the affected index in the watcher warnings (`watch.disabled`, `watch.root_gone`, `watch.root_back`), and document that attribute changes are applied by the next differential scan (WATCH-18).
 Stop waiting for the keyboard hook thread when `WM_QUIT` cannot be posted, and install the hook again when its thread has ended (KEY-11).
+Write the diagnostics of the final save and of the last moments of a reload to the log, and treat the tray menu as modal while it is shown (WIN-17).
 
 
 ## [0.1.0] - 2026-12-11

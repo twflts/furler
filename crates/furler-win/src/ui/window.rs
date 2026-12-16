@@ -911,8 +911,11 @@ fn edit_colors(hdc: HDC, fg: Rgb, bg: Rgb, brush: HBRUSH) -> LRESULT {
 
 fn tray_menu() -> Option<MenuCommand> {
     // メニューの表示は、入れ子のメッセージ処理を行う。 状態を借りている間に呼ばない。
-    let tray = with_app(|a| Tray::new(a.hwnd))?;
-    tray.show_menu()
+    // 表示している間は、モーダルとして扱い、ホットキーでウィンドウを隠さない（`ui/design` のモーダルの定義。 WIN-17）。
+    let (hwnd, was_modal) = with_app(|a| (a.hwnd, std::mem::replace(&mut a.modal, true)))?;
+    let cmd = Tray::show_menu(hwnd);
+    with_app(|a| a.modal = was_modal);
+    cmd
 }
 
 fn run_menu(cmd: MenuCommand) {

@@ -18,7 +18,7 @@ use furler_core::watch::scan::ScanRequest;
 use furler_core::watch::worker::StartMode;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
@@ -145,6 +145,15 @@ impl Services {
         if save {
             save_all(&mut lock_storage(&self.storage), &self.set, bag);
         }
+        // 終了時の診断（保存の失敗、停止の直前に背景が送った診断）を、ログに残す。 画面は、もうない（WIN-17）。
+        let mut last = self.drain_diags();
+        last.extend(bag.take());
+        self.write_log(&last);
+    }
+
+    /// 診断を、ログに追記する。
+    pub fn write_log(&self, diags: &[Diag]) {
+        self.log.append_all(SystemTime::now(), diags);
     }
 
     /// 設定の再読み込みで、サービスを作り直す。 定義が変わらないインデックス（`keep`）のデータは、保存も復元もせず、
@@ -169,6 +178,10 @@ impl Services {
         }
         if let Some(w) = self.watch.take() {
             w.stop();
+        }
+        // 停止の直前に、背景が送った診断を取り出す（作り直すと、受け口ごと失われる。 WIN-17）。
+        for d in self.drain_diags() {
+            bag.push(d);
         }
         Self::start_carrying(
             settings,
