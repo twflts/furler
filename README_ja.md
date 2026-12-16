@@ -453,7 +453,7 @@ defaults = "basic"
 | 余白（`padding`、`gap`）         | `12`、`8`               | `8`、`4`                  | `"modern"` は、4 の倍数。 値は、項目ごとに変えられる                      |
 | 配色                             | OS の色から求める       | OS の色と組み込みのダーク | 下の「配色」                                                              |
 | 選択した行                       | 薄い塗りと、左端の棒    | 従来の選択の色            | 下の「選択した行」                                                        |
-| ポインタの下の行                 | 薄い色で塗る            | 塗らない                  | `[ui.list] hover`。 色は `[ui.list.colors] hover`                         |
+| ポインタの下の行                 | 薄い色で塗る            | 塗らない                  | `[ui.list] hover`。 色は `[ui.list.colors] hover_background`              |
 | 入力ボックスの下端の線           | 太さ 2 のアクセントの線 | なし                      | `[ui.input] focus_line = false` で止める。 色は `[ui.input.colors] focus` |
 | フォント                         | Segoe UI Variable 系    | OS のフォント             | 下の「フォント」                                                          |
 
@@ -500,11 +500,11 @@ defaults = "basic"
 | `[ui.list] background_opacity`                               | 一覧の中             | 全体の既定                                                      |
 | `[ui.status] background_opacity`                             | 状態の行の中         | 全体の既定                                                      |
 | `[ui.input]`、`[ui.list]`、`[ui.status]` の `margin_opacity` | 各区画のマージン     | `[ui.backdrop] margin_opacity`                                  |
-| `[ui.list] selected_background_opacity`                      | 選択した行           | `100`（`modern` は、`background_opacity` を書いたとき、その値） |
+| `[ui.list.selection] background_opacity`                     | 選択した行           | `100`（`modern` は、`background_opacity` を書いたとき、その値） |
 
 - スタイルの既定は、入力ボックスの中が `100`、マージンが `0` である。 一覧と状態の行の中は、`"modern"` が、素材と `"transparent"` を使うとき、ライト `50`、ダーク `30`（背景の色の薄い層）、`"classic"` は、素材のとき `0`（素材だけ）、`"transparent"` のとき、`"modern"` と同じ `50`、`30` である
 - 背景の色を書き、不透明度を書かない領域は、従来どおり、その色で不透明に塗る（全体の背景の色は、マージンも不透明にする）。 色と不透明度を両方書くと、その色が半透明になる
-- `selected_background_opacity = 0` にすると、選択した行は、文字の色（`selected_foreground`）でしか見分けられない
+- `[ui.list.selection] background_opacity = 0` にすると、選択した行は、文字の色（`[ui.list.selection]` の `foreground`）でしか見分けられない
 - タイトルバー（`title_bar = true`）の素材は、Windows が描くため、不透明度の対象外である
 - 背景の素材を使わない間（`type = "none"`、`"layered"`、または Windows が対応しない）に不透明度を書くと、使われないことを、1 回だけ警告する
 - すべての部分を `100` にすると、素材が見えないことを、1 回だけ警告する
@@ -557,23 +557,21 @@ cjk_face = ["Yu Gothic UI"]      # 日本語の文字だけ、別のフォント
 
 `[ui.colors]` に、全体の色を指定する。 領域ごとの指定は、`[ui.input.colors]`、`[ui.list.colors]`、`[ui.status.colors]` に書く。 値は、`"#RRGGBB"`（16 進数。 大文字と小文字を区別しない）で書く。 `#RGB` と、`#` のない形は、誤りになる。
 
-| キー                  | 内容                       | 指定できる場所                 |
-|-----------------------|----------------------------|--------------------------------|
-| `background`          | 背景                       | 全体、入力ボックス、一覧、状態 |
-| `foreground`          | 文字                       | 全体、入力ボックス、一覧、状態 |
-| `selected_background` | 選択した候補の背景         | 全体、一覧                     |
-| `selected_foreground` | 選択した候補の文字         | 全体、一覧                     |
-| `dim`                 | パスなどの目立たせない文字 | 全体、一覧、状態               |
-| `accent`              | 強調                       | 全体、一覧、状態               |
-| `mark`                | 記号とエラー               | 全体、一覧、状態               |
-| `border`              | 枠                         | 全体、入力ボックス             |
-| `label`               | 入力ボックスのラベル       | 入力ボックス                   |
-| `caret`               | 入力欄のカーソル           | 入力ボックス                   |
-| `indicator`           | 選択した行の左端の棒の色   | 一覧                           |
-| `focus`               | 入力ボックスの下端の線の色 | 入力ボックス                   |
-| `hover`               | ポインタの下の行の背景     | 一覧                           |
+| キー               | 内容                       | 指定できる場所                 |
+|--------------------|----------------------------|--------------------------------|
+| `background`       | 背景                       | 全体、入力ボックス、一覧、状態 |
+| `foreground`       | 文字                       | 全体、入力ボックス、一覧、状態 |
+| `dim`              | パスなどの目立たせない文字 | 全体、一覧、状態               |
+| `accent`           | 強調                       | 全体、一覧、状態               |
+| `mark`             | 記号とエラー               | 全体、一覧、状態               |
+| `border`           | 枠                         | 全体、入力ボックス             |
+| `label`            | 入力ボックスのラベル       | 入力ボックス                   |
+| `caret`            | 入力欄のカーソル           | 入力ボックス                   |
+| `focus`            | 入力ボックスの下端の線の色 | 入力ボックス                   |
+| `hover_background` | ポインタの下の行の背景     | 一覧                           |
 
 - 入力ボックスの背景は、一覧の背景と別に指定できる
+- 選択した行の色は、`[ui.list.selection]`（`background`、`foreground`、`indicator_color`）に指定する（「Windows の色に合わせる」）
 - `caret` を省略すると、背景の素材か `[ui.backdrop] type = "transparent"` を使う間は、入力欄の文字の色で描く。 素材を使わない間は、Windows のカーソル（背景の色を反転した色）のままにする
 - 領域に指定がない色は、全体の指定、スタイルとテーマ（`theme`）の色の順に、項目ごとに引き継ぐ
 - ハイ コントラストが有効な間は、色の指定を使わず、OS の色を使う（フォントと余白の指定は使う）
@@ -582,7 +580,9 @@ cjk_face = ["Yu Gothic UI"]      # 日本語の文字だけ、別のフォント
 [ui.colors]
 background = "#202020"
 foreground = "#E0E0E0"
-selected_background = "#264F78"
+
+[ui.list.selection]
+background = "#264F78"
 
 [ui.input.colors]
 background = "#303030"
@@ -605,27 +605,26 @@ background = "#303030"
 - 設定アプリで色を変えると、再起動せずに反映する
 - ハイ コントラストが有効な間は、名前も割合も使わず、OS の色を使う
 
-選択した行の背景は、アクセント カラーをそのまま塗ると、強すぎる。 `[ui.list] selected_background_strength`（0〜100）で、選択した行の背景を、一覧の背景に混ぜる割合（%）を指定する。 100 は、混ぜない。 指定がないときは、背景が Windows の色の名前なら 20、それ以外は 100 である。
+選択した行の背景は、アクセント カラーをそのまま塗ると、強すぎる。 `[ui.list.selection] background_strength`（0〜100）で、選択した行の背景を、一覧の背景に混ぜる割合（%）を指定する。 100 は、混ぜない。 指定がないときは、背景が Windows の色の名前なら 20、それ以外は 100 である。
 
-- `selected_foreground` を省略した場合、背景が `windows_accent`、`windows_accent_base`、`windows_highlight` なら、文字は、既定の色のままにする。 ただし、背景との対比が 4.5 未満なら、黒と白のうち、読みやすい方にする。 `selected_foreground = "auto"` で、同じ規則を、`"#RRGGBB"` の背景にも使える
-- `[ui.list] selection_indicator`（`"bar"` または `"none"`）で、選択した行の左端の縦の棒（Windows 11 の一覧に近い見た目）を選ぶ。 指定がなければ、`"modern"` は棒を描き、`"classic"` は描かない。 色は `[ui.list.colors] indicator`（省略すると、`"modern"` は Windows のアクセント カラー、`accent` を書いたときは、その色）、幅は `selection_indicator_width`（1〜8。 96 DPI の画素。 既定 3）である。 棒は、不透明に描き、文字の位置を変えない
+- `[ui.list.selection] foreground` を省略した場合、背景が `windows_accent`、`windows_accent_base`、`windows_highlight` なら、文字は、既定の色のままにする。 ただし、背景との対比が 4.5 未満なら、黒と白のうち、読みやすい方にする。 `foreground = "auto"` で、同じ規則を、`"#RRGGBB"` の背景にも使える
+- `[ui.list.selection] indicator`（`"bar"` または `"none"`）で、選択した行の左端の縦の棒（Windows 11 の一覧に近い見た目）を選ぶ。 指定がなければ、`"modern"` は棒を描き、`"classic"` は描かない。 色は `[ui.list.selection] indicator_color`（省略すると、`"modern"` は Windows のアクセント カラー、`accent` を書いたときは、その色）、幅は `indicator_width`（1〜8。 96 DPI の画素。 既定 3）である。 棒は、不透明に描き、文字の位置を変えない
 
 ```toml
 # アクセント カラーの薄い塗り（割合は 20）
-[ui.list.colors]
-selected_background = "windows_accent"
+[ui.list.selection]
+background = "windows_accent"
 
 # アクセント カラーそのものの塗り（文字は、読みやすい色になる）
-[ui.list]
-selected_background_strength = 100
+[ui.list.selection]
+background_strength = 100
 
 # Windows 11 の一覧に近い見た目（`"modern"` の既定。 `"classic"` で同じ見た目にする例。 ダークは "#FFFFFF" と 6）
-[ui.list]
-selected_background_strength = 4
-selection_indicator = "bar"
-[ui.list.colors]
-selected_background = "#000000"
-indicator = "windows_accent"
+[ui.list.selection]
+background = "#000000"
+background_strength = 4
+indicator = "bar"
+indicator_color = "windows_accent"
 ```
 
 上の 3 つの例は、別々の設定である（同じ表を重ねて書かない）。

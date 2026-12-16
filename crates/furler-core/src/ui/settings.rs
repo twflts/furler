@@ -843,34 +843,29 @@ fn read_color_value(
 struct ColorKeys {
     /// `border`（全体だけ）。
     border: bool,
-    /// `indicator`、`hover`（候補の一覧だけ。 `ui/15.7`、`16.4`）。
-    indicator: bool,
-    /// `selected_background`、`selected_foreground`（選択がある領域だけ。 状態の行には選択がない）。
-    selection: bool,
+    /// `hover_background`（ポインタの下の行の背景。 候補の一覧だけ。 `ui/16.4`）。
+    hover: bool,
 }
 
 impl ColorKeys {
-    /// 全体（`[ui.colors]`）。 選択と枠を読む。
+    /// 全体（`[ui.colors]`）。 枠を読む。 選択の色は、`[ui.list.selection]` が持つ。
     const GLOBAL: Self = Self {
         border: true,
-        indicator: false,
-        selection: true,
+        hover: false,
     };
-    /// 候補の一覧。 選択と指標を読む。
+    /// 候補の一覧。 ポインタの下の行の背景を読む。
     const LIST: Self = Self {
         border: false,
-        indicator: true,
-        selection: true,
+        hover: true,
     };
-    /// 状態の行。 選択はない。
+    /// 状態の行。
     const STATUS: Self = Self {
         border: false,
-        indicator: false,
-        selection: false,
+        hover: false,
     };
 }
 
-/// 色の表（背景、文字、`dim`、`accent`、`mark`。 `keys` の範囲で、`border`、`indicator`、選択の 2 項目も）を読む。
+/// 色の表（背景、文字、`dim`、`accent`、`mark`。 `keys` の範囲で、`border`、`hover_background` も）を読む。
 fn read_user_colors(c: &Section<'_>, path: &str, keys: ColorKeys, bag: &mut DiagBag) -> UserColors {
     let mut u = UserColors::default();
     let r = &mut u.refs;
@@ -881,33 +876,34 @@ fn read_user_colors(c: &Section<'_>, path: &str, keys: ColorKeys, bag: &mut Diag
         ("accent", &mut u.accent, &mut r.accent),
         ("mark", &mut u.mark, &mut r.mark),
     ];
-    if keys.selection {
-        items.push((
-            "selected_background",
-            &mut u.selected_background,
-            &mut r.selected_background,
-        ));
-    }
     if keys.border {
         items.push(("border", &mut u.border, &mut r.border));
     }
-    if keys.indicator {
-        items.push(("indicator", &mut u.indicator, &mut r.indicator));
-        items.push(("hover", &mut u.hover, &mut r.hover));
+    if keys.hover {
+        items.push(("hover_background", &mut u.hover, &mut r.hover));
     }
     for (key, slot, name) in items {
         let read = read_color_value(c, path, key, false, bag);
         *slot = read.rgb;
         *name = read.named;
     }
-    if keys.selection {
-        // `selected_foreground` だけが、`auto` を受け付ける。
-        let fg = read_color_value(c, path, "selected_foreground", true, bag);
-        u.selected_foreground = fg.rgb;
-        u.refs.selected_foreground = fg.named;
-        u.selected_foreground_auto = fg.auto;
-    }
     u
+}
+
+/// `[ui.list.selection]` の色（`background`、`foreground`、`indicator_color`）を、一覧の色に重ねる。
+/// `foreground` だけが、`auto` を受け付ける。 選択を持つ領域は、一覧だけである。
+fn read_selection_colors(sel: &Section<'_>, colors: &mut UserColors, bag: &mut DiagBag) {
+    let path = "ui.list.selection";
+    let bg = read_color_value(sel, path, "background", false, bag);
+    colors.selected_background = bg.rgb;
+    colors.refs.selected_background = bg.named;
+    let fg = read_color_value(sel, path, "foreground", true, bag);
+    colors.selected_foreground = fg.rgb;
+    colors.refs.selected_foreground = fg.named;
+    colors.selected_foreground_auto = fg.auto;
+    let ind = read_color_value(sel, path, "indicator_color", false, bag);
+    colors.indicator = ind.rgb;
+    colors.refs.indicator = ind.named;
 }
 
 fn read_input_colors(c: &Section<'_>, bag: &mut DiagBag) -> InputUserColors {
@@ -1087,30 +1083,33 @@ fn read_list(l: &Section<'_>, d: &ListSettings, bag: &mut DiagBag) -> ListSettin
         }
         None => FontConfig::default(),
     };
+    let mut colors = l
+        .subsection("colors", bag)
+        .map(|c| read_user_colors(&c, "ui.list.colors", ColorKeys::LIST, bag))
+        .unwrap_or_default();
+    let sel = l.subsection_or_empty("selection", bag);
+    read_selection_colors(&sel, &mut colors, bag);
     ListSettings {
         row_padding: read_px(l, "row_padding", ROW_PADDING_MAX, bag),
         line_spacing: read_px(l, "line_spacing", LINE_SPACING_MAX, bag),
         row_height: read_size(l, "row_height", ROW_HEIGHT_RANGE, bag),
         font,
         same_as_input,
-        colors: l
-            .subsection("colors", bag)
-            .map(|c| read_user_colors(&c, "ui.list.colors", ColorKeys::LIST, bag))
-            .unwrap_or_default(),
+        colors,
         background_opacity: read_opacity(l, "background_opacity", bag),
         margin_opacity: read_opacity(l, "margin_opacity", bag),
-        selected_background_opacity: read_opacity(l, "selected_background_opacity", bag),
-        selected_background_strength: read_opacity(l, "selected_background_strength", bag),
+        selected_background_opacity: read_opacity(&sel, "background_opacity", bag),
+        selected_background_strength: read_opacity(&sel, "background_strength", bag),
         selection_indicator: read_named(
-            l,
-            "selection_indicator",
-            "ui.list.selection_indicator",
+            &sel,
+            "indicator",
+            "ui.list.selection.indicator",
             SelectionIndicator::from_name,
             bag,
         ),
         hover: l.get_opt_bool("hover", bag),
-        selection_indicator_width: l
-            .get_opt_int("selection_indicator_width", INDICATOR_WIDTH_RANGE, bag)
+        selection_indicator_width: sel
+            .get_opt_int("indicator_width", INDICATOR_WIDTH_RANGE, bag)
             .and_then(|v| u8::try_from(v).ok()),
     }
 }
@@ -1341,12 +1340,15 @@ mod tests {
     #[test]
     fn ui_7_5_colors_are_parsed_per_item_and_invalid_ones_are_skipped() {
         let (s, ids) = read(
-            "[ui.colors]\nbackground = \"#202020\"\nforeground = \"#fff\"\nselected_background = \"#264F78\"\nselected_foreground = 3\n",
+            "[ui.colors]\nbackground = \"#202020\"\nforeground = \"#fff\"\n[ui.list.selection]\nbackground = \"#264F78\"\nforeground = 3\n",
         );
         assert_eq!(s.colors.background, Some(Rgb(0x20, 0x20, 0x20)));
         assert_eq!(s.colors.foreground, None);
-        assert_eq!(s.colors.selected_background, Some(Rgb(0x26, 0x4F, 0x78)));
-        assert_eq!(s.colors.selected_foreground, None);
+        assert_eq!(
+            s.list.colors.selected_background,
+            Some(Rgb(0x26, 0x4F, 0x78))
+        );
+        assert_eq!(s.list.colors.selected_foreground, None);
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&"ui.color_invalid"));
     }
@@ -1357,8 +1359,8 @@ mod tests {
         use crate::ui::wincolor::WindowsColor::{Accent, AccentBase, Highlight, HighlightText};
         let (s, ids) = read(
             "[ui.colors]\naccent = \"Windows_Accent_Base\"\nborder = \"windows_highlight\"\n\
-             [ui.list.colors]\nselected_background = \"windows_accent\"\nselected_foreground = \"auto\"\n\
-             indicator = \"windows_accent\"\n\
+             [ui.list.selection]\nbackground = \"windows_accent\"\nforeground = \"auto\"\n\
+             indicator_color = \"windows_accent\"\n\
              [ui.status.colors]\nmark = \"windows_highlight_text\"\n\
              [ui.input.colors]\ncaret = \"windows_accent\"\nlabel = \"#102030\"\n",
         );
@@ -1380,85 +1382,94 @@ mod tests {
     #[test]
     fn ui_15_11_auto_elsewhere_and_unknown_names_are_invalid_per_item() {
         let (s, ids) = read(
-            "[ui.list.colors]\nselected_background = \"auto\"\nforeground = \"windows_foo\"\nselected_foreground = \"#202020\"\n\
-             [ui.colors]\nselected_foreground = \"Auto\"\nbackground = \"windows_accent \"\n",
+            "[ui.list.colors]\nforeground = \"windows_foo\"\n\
+             [ui.list.selection]\nbackground = \"auto\"\nforeground = \"Auto\"\n\
+             [ui.colors]\nbackground = \"windows_accent \"\n",
         );
         assert_eq!(ids, vec!["ui.color_invalid"; 3]);
         assert_eq!(s.list.colors.selected_background, None);
         assert_eq!(s.list.colors.refs.selected_background, None);
         assert_eq!(s.list.colors.foreground, None);
-        assert_eq!(
-            s.list.colors.selected_foreground,
-            Some(Rgb(0x20, 0x20, 0x20))
+        assert!(
+            s.list.colors.selected_foreground_auto,
+            "選択の `auto` は有効"
         );
-        assert!(s.colors.selected_foreground_auto, "全体の `auto` は有効");
         assert_eq!(s.colors.background, None);
         assert_eq!(s.colors.refs.background, None);
     }
 
-    /// `indicator` は `[ui.list.colors]` だけ。 全体と状態では、未知のキーとして警告される。
+    /// `indicator_color` は `[ui.list.selection]` だけ。 旧い場所（`indicator`）は、未知のキーとして警告される（旧い版の
+    /// キーは、`config_legacy` が案内する）。
     #[test]
-    fn ui_15_7_the_indicator_color_belongs_to_the_list_only() {
-        let (s, _, unknown) = read_checked("[ui.list.colors]\nindicator = \"#FF0000\"\n");
+    fn ui_15_7_the_indicator_color_belongs_to_the_list_selection_only() {
+        let (s, _, unknown) = read_checked("[ui.list.selection]\nindicator_color = \"#FF0000\"\n");
         assert!(unknown.is_empty(), "{unknown:?}");
         assert_eq!(s.list.colors.indicator, Some(Rgb(0xFF, 0, 0)));
         let (s, _, unknown) = read_checked(
-            "[ui.colors]\nindicator = \"#FF0000\"\n[ui.status.colors]\nindicator = \"#FF0000\"\n",
+            "[ui.list.colors]\nindicator = \"#FF0000\"\n[ui.colors]\nindicator_color = \"#FF0000\"\n\
+             [ui.status.colors]\nindicator_color = \"#FF0000\"\n",
         );
-        assert_eq!(unknown.len(), 2, "{unknown:?}");
+        assert_eq!(unknown.len(), 3, "{unknown:?}");
         assert_eq!(
-            (s.colors.indicator, s.status.colors.indicator),
-            (None, None)
+            (
+                s.colors.indicator,
+                s.list.colors.indicator,
+                s.status.colors.indicator
+            ),
+            (None, None, None)
         );
     }
 
-    /// 状態の行には選択がない。 `selected_background` と `selected_foreground` は、状態の表では未知のキーとして警告され、
-    /// 全体と一覧の表は、読む（`ui/15.11`）。
+    /// 選択の色（`background`、`foreground`）は、`[ui.list.selection]` だけが読む。 全体、一覧の色、状態の色の表では、
+    /// 未知のキーとして警告される（`config-redesign/9.8`）。
     #[test]
-    fn ui_15_11_the_status_colors_do_not_read_the_selection_keys() {
-        let (s, _, unknown) = read_checked(
-            "[ui.status.colors]\nforeground = \"#101010\"\nselected_background = \"#FF0000\"\nselected_foreground = \"#00FF00\"\n",
-        );
-        assert_eq!(
-            unknown,
-            vec![
-                "config.unknown_key:ui.status.colors.selected_background".to_string(),
-                "config.unknown_key:ui.status.colors.selected_foreground".to_string(),
-            ]
-        );
-        assert_eq!(s.status.colors.foreground, Some(Rgb(0x10, 0x10, 0x10)));
-        assert_eq!(s.status.colors.selected_background, None);
-        assert_eq!(s.status.colors.selected_foreground, None);
-        let (s, _, unknown) = read_checked(
-            "[ui.colors]\nselected_background = \"#FF0000\"\nselected_foreground = \"#00FF00\"\n\
-             [ui.list.colors]\nselected_background = \"#0000FF\"\nselected_foreground = \"auto\"\n",
-        );
+    fn config_redesign_9_8_the_selection_colors_belong_to_the_list_selection_only() {
+        let (s, _, unknown) =
+            read_checked("[ui.list.selection]\nbackground = \"#0000FF\"\nforeground = \"auto\"\n");
         assert!(unknown.is_empty(), "{unknown:?}");
-        assert_eq!(s.colors.selected_background, Some(Rgb(0xFF, 0, 0)));
-        assert_eq!(s.colors.selected_foreground, Some(Rgb(0, 0xFF, 0)));
         assert_eq!(s.list.colors.selected_background, Some(Rgb(0, 0, 0xFF)));
         assert!(s.list.colors.selected_foreground_auto);
+        assert_eq!(s.colors.selected_background, None);
+        let (s, _, unknown) = read_checked(
+            "[ui.colors]\nselected_background = \"#FF0000\"\n\
+             [ui.list.colors]\nselected_foreground = \"#00FF00\"\n\
+             [ui.status.colors]\nselected_background = \"#FF0000\"\n",
+        );
+        assert_eq!(unknown.len(), 3, "{unknown:?}");
+        assert_eq!(s.colors.selected_background, None);
+        assert_eq!(s.list.colors.selected_foreground, None);
+        assert_eq!(s.status.colors.selected_background, None);
     }
 
-    /// `hover` は `[ui.list.colors]` だけ。 色と名前を受け付け、全体と状態では、未知のキーとして警告される（`ui/16.4`）。
+    /// `hover_background` は `[ui.list.colors]` だけ。 色と名前を受け付け、全体と状態では、未知のキーとして警告される
+    /// （`ui/16.4`）。 旧い `hover`（色）は、読まない。 `[ui.list] hover`（真偽値）とは別のキーである。
     #[test]
     fn ui_16_4_the_hover_color_belongs_to_the_list_colors_only() {
-        let (s, _, unknown) = read_checked("[ui.list.colors]\nhover = \"#102030\"\n");
+        let (s, _, unknown) = read_checked("[ui.list.colors]\nhover_background = \"#102030\"\n");
         assert!(unknown.is_empty(), "{unknown:?}");
         assert_eq!(s.list.colors.hover, Some(Rgb(0x10, 0x20, 0x30)));
-        let (s, _, unknown) = read_checked("[ui.list.colors]\nhover = \"windows_accent\"\n");
+        let (s, _, unknown) =
+            read_checked("[ui.list.colors]\nhover_background = \"windows_accent\"\n");
         assert!(unknown.is_empty(), "{unknown:?}");
         assert_eq!(s.list.colors.hover, None);
         assert_eq!(s.list.colors.refs.hover, Some(WindowsColor::Accent));
         let (s, _, unknown) = read_checked(
-            "[ui.colors]\nhover = \"#102030\"\n[ui.status.colors]\nhover = \"#102030\"\n",
+            "[ui.colors]\nhover_background = \"#102030\"\n[ui.status.colors]\nhover_background = \"#102030\"\n",
         );
         assert_eq!(unknown.len(), 2, "{unknown:?}");
         assert_eq!((s.colors.hover, s.status.colors.hover), (None, None));
         // 不正な値は、その項目だけ指定なし。
-        let (s, ids) = read("[ui.list.colors]\nhover = \"not-a-color\"\n");
+        let (s, ids) = read("[ui.list.colors]\nhover_background = \"not-a-color\"\n");
         assert_eq!(s.list.colors.hover, None);
         assert_eq!(ids, vec!["ui.color_invalid"]);
+        // 旧い `hover`（色）は、読まれず、未知のキーである。 真偽値の `[ui.list] hover` は、読む。
+        let (s, _, unknown) =
+            read_checked("[ui.list.colors]\nhover = \"#102030\"\n[ui.list]\nhover = true\n");
+        assert_eq!(
+            unknown,
+            vec!["config.unknown_key:ui.list.colors.hover".to_string()]
+        );
+        assert_eq!((s.list.colors.hover, s.list.hover), (None, Some(true)));
     }
 
     /// ホバーの塗りと入力ボックスの線: 既定はスタイルで決まり、明示の指定が優先する。 型の誤りは、指定なしにして警告する
@@ -1531,7 +1542,7 @@ mod tests {
     #[test]
     fn ui_15_11_strength_and_indicator_settings_are_read_and_validated_per_item() {
         let (s, ids) = read(
-            "[ui.list]\nselected_background_strength = 35\nselection_indicator = \"Bar\"\nselection_indicator_width = 5\n",
+            "[ui.list.selection]\nbackground_strength = 35\nindicator = \"Bar\"\nindicator_width = 5\n",
         );
         assert!(ids.is_empty());
         assert_eq!(s.list.selected_background_strength, Some(35));
@@ -1549,11 +1560,11 @@ mod tests {
         );
         let (c, _) = read("[ui]\nstyle = \"classic\"\n");
         assert_eq!(c.indicator_width(), None, "`classic` の既定は棒なし");
-        let (n, _) = read("[ui.list]\nselection_indicator = \"none\"\n");
+        let (n, _) = read("[ui.list.selection]\nindicator = \"none\"\n");
         assert_eq!(n.indicator_width(), None, "明示の `none` は棒なし");
-        let (cb, _) = read("[ui]\nstyle = \"classic\"\n[ui.list]\nselection_indicator = \"bar\"\n");
+        let (cb, _) = read("[ui]\nstyle = \"classic\"\n[ui.list.selection]\nindicator = \"bar\"\n");
         assert_eq!(cb.indicator_width(), Some(INDICATOR_WIDTH_DEFAULT));
-        let (b, _) = read("[ui.list]\nselection_indicator = \"bar\"\n");
+        let (b, _) = read("[ui.list.selection]\nindicator = \"bar\"\n");
         assert_eq!(
             b.indicator_width(),
             Some(INDICATOR_WIDTH_DEFAULT),
@@ -1561,30 +1572,30 @@ mod tests {
         );
         for (bound, want) in [("0", Some(0)), ("100", Some(100))] {
             let (s, ids) = read(&format!(
-                "[ui.list]\nselected_background_strength = {bound}\n"
+                "[ui.list.selection]\nbackground_strength = {bound}\n"
             ));
             assert_eq!(s.list.selected_background_strength, want);
             assert!(ids.is_empty());
         }
         for bad in ["101", "-1", "50.5", "\"20\"", "true"] {
             let (s, ids) = read(&format!(
-                "[ui.list]\nselected_background_strength = {bad}\n"
+                "[ui.list.selection]\nbackground_strength = {bad}\n"
             ));
             assert_eq!(s.list.selected_background_strength, None, "{bad}");
             assert_eq!(ids, vec!["config.invalid_value"], "{bad}");
         }
         for (v, want) in [("1", Some(1)), ("8", Some(8))] {
-            let (s, ids) = read(&format!("[ui.list]\nselection_indicator_width = {v}\n"));
+            let (s, ids) = read(&format!("[ui.list.selection]\nindicator_width = {v}\n"));
             assert_eq!(s.list.selection_indicator_width, want);
             assert!(ids.is_empty());
         }
         for bad in ["0", "9", "3.5", "\"3\""] {
-            let (s, ids) = read(&format!("[ui.list]\nselection_indicator_width = {bad}\n"));
+            let (s, ids) = read(&format!("[ui.list.selection]\nindicator_width = {bad}\n"));
             assert_eq!(s.list.selection_indicator_width, None, "{bad}");
             assert_eq!(ids, vec!["config.invalid_value"], "{bad}");
         }
         for bad in ["\"line\"", "1", "\"\""] {
-            let (s, ids) = read(&format!("[ui.list]\nselection_indicator = {bad}\n"));
+            let (s, ids) = read(&format!("[ui.list.selection]\nindicator = {bad}\n"));
             assert_eq!(s.list.selection_indicator, None, "{bad}");
             assert_eq!(ids, vec!["config.invalid_value"], "{bad}");
         }
@@ -2044,7 +2055,7 @@ mod tests {
         let (s, _, ids) = read_checked(
             "[ui.colors]\ndim = \"#111111\"\naccent = \"#222222\"\nmark = \"#333333\"\nborder = \"#444444\"\n\
              [ui.input.colors]\nbackground = \"#2B2B2B\"\nforeground = \"#EEEEEE\"\nborder = \"#555555\"\nlabel = \"#00FF00\"\n\
-             [ui.list.colors]\nbackground = \"#101010\"\nselected_background = \"#202020\"\n\
+             [ui.list.colors]\nbackground = \"#101010\"\n[ui.list.selection]\nbackground = \"#202020\"\n\
              [ui.status.colors]\nforeground = \"#303030\"\n",
         );
         assert_eq!(s.colors.border, Some(Rgb(0x44, 0x44, 0x44)));
@@ -2086,7 +2097,7 @@ mod tests {
             ("input", "margin_opacity", |o| o.input_margin),
             ("list", "background_opacity", |o| o.list),
             ("list", "margin_opacity", |o| o.list_margin),
-            ("list", "selected_background_opacity", |o| o.selected),
+            ("list.selection", "background_opacity", |o| o.selected),
             ("status", "background_opacity", |o| o.status),
             ("status", "margin_opacity", |o| o.status_margin),
         ];
@@ -2711,5 +2722,32 @@ mod tests {
         );
         let (off, _) = read("[ui.status]\ndefault_decoration = false\n");
         assert_eq!(notice(&off), Rgb(1, 1, 1));
+    }
+
+    /// config-redesign/2.1、9.8: 選択行の旧い 10 個のキーは、読まれず、移行の案内になる。 `[ui.list] hover`（真偽値）は、旧キーでない。
+    #[test]
+    fn config_redesign_9_8_the_old_selection_keys_are_migrated_not_read() {
+        use crate::common::config_legacy::report_legacy;
+        let mut bag = DiagBag::new();
+        let text = "[ui.colors]\nselected_background = \"#111111\"\nselected_foreground = \"#222222\"\n\
+                    [ui.list]\nhover = true\nselected_background_opacity = 5\nselected_background_strength = 6\nselection_indicator = \"bar\"\nselection_indicator_width = 7\n\
+                    [ui.list.colors]\nselected_background = \"#333333\"\nselected_foreground = \"#444444\"\nindicator = \"#555555\"\nhover = \"#666666\"\n";
+        let ConfigLoad::Loaded(doc) = parse(text.as_bytes(), &mut bag) else {
+            panic!("parse")
+        };
+        report_legacy(&doc, &mut bag);
+        let s = read_ui(&doc, &|_| None, &mut bag);
+        doc.report_unknown(&mut bag);
+        let ids: Vec<&str> = bag.all().iter().map(|d| d.id).collect();
+        assert_eq!(ids, vec!["config.migrated_key"; 10], "{ids:?}");
+        let d = UiSettings::default();
+        assert_eq!(
+            s.list,
+            ListSettings {
+                hover: Some(true),
+                ..d.list
+            }
+        );
+        assert_eq!(s.colors, d.colors);
     }
 }

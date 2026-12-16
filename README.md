@@ -454,7 +454,7 @@ The "some folders cannot be read" warning does not show folder paths. The log ke
 | Padding (`padding`, `gap`)     | `12`, `8`                  | `8`, `4`                         | `"modern"` uses multiples of 4. You can change each value                                |
 | Colors                         | Derived from the OS colors | OS colors and a built-in dark    | "Colors" below                                                                           |
 | Selected row                   | Light fill and a left bar  | The conventional selection color | "Selected row" below                                                                     |
-| Row under the pointer          | Filled with a light color  | Not filled                       | `[ui.list] hover`. The color is `[ui.list.colors] hover`                                 |
+| Row under the pointer          | Filled with a light color  | Not filled                       | `[ui.list] hover`. The color is `[ui.list.colors] hover_background`                      |
 | Line under the input box       | Accent line, thickness 2   | None                             | Turn it off with `[ui.input] focus_line = false`. The color is `[ui.input.colors] focus` |
 | Font                           | Segoe UI Variable family   | OS font                          | "Fonts" below                                                                            |
 
@@ -499,11 +499,11 @@ While a background material or `"transparent"` (`[ui.backdrop] type`) is in use,
 | `[ui.list] background_opacity`                               | Inside the list              | The overall default                                                     |
 | `[ui.status] background_opacity`                             | Inside the status row        | The overall default                                                     |
 | `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.backdrop] margin_opacity`                                          |
-| `[ui.list] selected_background_opacity`                      | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
+| `[ui.list.selection] background_opacity`                     | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
 
 - The style defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row: `"modern"`, when it uses a material or `"transparent"`, uses `50` for light and `30` for dark (a light layer of the background color). `"classic"` uses `0` (only the material) for a material, and the same `50` and `30` as `"modern"` for `"transparent"`
 - An area for which you write a background color but no opacity is painted opaque with that color, as before (the overall background color makes the margins opaque too). If you write both a color and an opacity, that color becomes semi-transparent
-- With `selected_background_opacity = 0`, you can tell the selected row only by its text color (`selected_foreground`)
+- With `[ui.list.selection] background_opacity = 0`, you can tell the selected row only by its text color (`foreground` of `[ui.list.selection]`)
 - Windows draws the material of the title bar (`title_bar = true`), so opacity does not apply to it
 - If you write an opacity while no background material is in use (`type = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
 - If you set every part to `100`, Furler warns once that the material is not visible
@@ -556,23 +556,21 @@ cjk_face = ["Yu Gothic UI"]      # A different font for Japanese characters only
 
 `[ui.colors]` specifies the overall colors. Per-area settings go in `[ui.input.colors]`, `[ui.list.colors]`, and `[ui.status.colors]`. Write a value as `"#RRGGBB"` (hexadecimal; case is ignored). `#RGB` and a form without `#` are errors.
 
-| Key                   | Description                                      | Where you can specify it             |
-|-----------------------|--------------------------------------------------|--------------------------------------|
-| `background`          | Background                                       | Overall, input box, list, status row |
-| `foreground`          | Text                                             | Overall, input box, list, status row |
-| `selected_background` | Background of the selected result                | Overall, list                        |
-| `selected_foreground` | Text of the selected result                      | Overall, list                        |
-| `dim`                 | Inconspicuous text such as paths                 | Overall, list, status row            |
-| `accent`              | Emphasis                                         | Overall, list, status row            |
-| `mark`                | Marks and errors                                 | Overall, list, status row            |
-| `border`              | Border                                           | Overall, input box                   |
-| `label`               | Label of the input box                           | Input box                            |
-| `caret`               | Caret of the input box                           | Input box                            |
-| `indicator`           | Color of the bar at the left of the selected row | List                                 |
-| `focus`               | Color of the line under the input box            | Input box                            |
-| `hover`               | Background of the row under the pointer          | List                                 |
+| Key                | Description                             | Where you can specify it             |
+|--------------------|-----------------------------------------|--------------------------------------|
+| `background`       | Background                              | Overall, input box, list, status row |
+| `foreground`       | Text                                    | Overall, input box, list, status row |
+| `dim`              | Inconspicuous text such as paths        | Overall, list, status row            |
+| `accent`           | Emphasis                                | Overall, list, status row            |
+| `mark`             | Marks and errors                        | Overall, list, status row            |
+| `border`           | Border                                  | Overall, input box                   |
+| `label`            | Label of the input box                  | Input box                            |
+| `caret`            | Caret of the input box                  | Input box                            |
+| `focus`            | Color of the line under the input box   | Input box                            |
+| `hover_background` | Background of the row under the pointer | List                                 |
 
 - You can specify the background of the input box separately from the background of the list
+- The colors of the selected row are in `[ui.list.selection]` (`background`, `foreground`, `indicator_color`; see "Matching Windows colors")
 - If you omit `caret`, the caret is drawn in the text color of the input box while a background material or `backdrop = "transparent"` is in use. While no material is in use, it stays the Windows caret (the inverse of the background color)
 - Colors you do not specify for an area are inherited, item by item, from the overall setting and then from the colors of the style and theme (`theme`)
 - While high contrast is on, Furler ignores color settings and uses the OS colors (font and padding settings still apply)
@@ -581,7 +579,9 @@ cjk_face = ["Yu Gothic UI"]      # A different font for Japanese characters only
 [ui.colors]
 background = "#202020"
 foreground = "#E0E0E0"
-selected_background = "#264F78"
+
+[ui.list.selection]
+background = "#264F78"
 
 [ui.input.colors]
 background = "#303030"
@@ -604,27 +604,26 @@ Instead of `"#RRGGBB"`, a color item can take the name of a Windows color. Names
 - A color change in the Settings app is applied without a restart
 - While high contrast is on, Furler uses the OS colors, not the names or the ratio
 
-Filling the selected row with the accent color as it is would be too strong. `[ui.list] selected_background_strength` (0 to 100) specifies the percentage (%) of the selected-row background that is mixed into the list background. 100 means no mixing. If you do not specify it, the value is 20 when the background is a Windows color name and 100 otherwise.
+Filling the selected row with the accent color as it is would be too strong. `[ui.list.selection] background_strength` (0 to 100) specifies the percentage (%) of the selected-row background that is mixed into the list background. 100 means no mixing. If you do not specify it, the value is 20 when the background is a Windows color name and 100 otherwise.
 
-- If you omit `selected_foreground` and the background is `windows_accent`, `windows_accent_base`, or `windows_highlight`, the text keeps its default color. If the contrast against the background is below 4.5, Furler uses whichever of black and white is easier to read. `selected_foreground = "auto"` applies the same rule to a `"#RRGGBB"` background
-- `[ui.list] selection_indicator` (`"bar"` or `"none"`) selects the vertical bar at the left edge of the selected row (a look close to the Windows 11 list). If you do not specify it, `"modern"` draws the bar and `"classic"` does not. The color is `[ui.list.colors] indicator` (if omitted, the Windows accent color for `"modern"`, or the color of `accent` if you wrote it), and the width is `selection_indicator_width` (1 to 8; pixels at 96 DPI; default 3). The bar is drawn opaque and does not move the text
+- If you omit `[ui.list.selection] foreground` and the background is `windows_accent`, `windows_accent_base`, or `windows_highlight`, the text keeps its default color. If the contrast against the background is below 4.5, Furler uses whichever of black and white is easier to read. `foreground = "auto"` applies the same rule to a `"#RRGGBB"` background
+- `[ui.list.selection] indicator` (`"bar"` or `"none"`) selects the vertical bar at the left edge of the selected row (a look close to the Windows 11 list). If you do not specify it, `"modern"` draws the bar and `"classic"` does not. The color is `[ui.list.selection] indicator_color` (if omitted, the Windows accent color for `"modern"`, or the color of `accent` if you wrote it), and the width is `indicator_width` (1 to 8; pixels at 96 DPI; default 3). The bar is drawn opaque and does not move the text
 
 ```toml
 # A light fill with the accent color (the ratio is 20)
-[ui.list.colors]
-selected_background = "windows_accent"
+[ui.list.selection]
+background = "windows_accent"
 
 # A fill with the accent color itself (the text gets a readable color)
-[ui.list]
-selected_background_strength = 100
+[ui.list.selection]
+background_strength = 100
 
 # A look close to the Windows 11 list (the default of `"modern"`. An example that gives `"classic"` the same look. For dark, use "#FFFFFF" and 6)
-[ui.list]
-selected_background_strength = 4
-selection_indicator = "bar"
-[ui.list.colors]
-selected_background = "#000000"
-indicator = "windows_accent"
+[ui.list.selection]
+background = "#000000"
+background_strength = 4
+indicator = "bar"
+indicator_color = "windows_accent"
 ```
 
 The three examples above are separate settings (do not write the same tables on top of each other).

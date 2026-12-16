@@ -165,8 +165,6 @@ include = ["*.lnk", "*.url"]
 # [ui.colors]                             # "#RRGGBB"
 # background = "#202020"
 # foreground = "#E0E0E0"
-# selected_background = "#264F78"
-# selected_foreground = "#FFFFFF"
 # dim = "#9A9A9A"                         # paths and other secondary text
 # accent = "#4FC1FF"                      # emphasis, the label of the input box
 # mark = "#FFB454"                        # visible marks and errors
@@ -179,8 +177,8 @@ include = ["*.lnk", "*.url"]
 #   "windows_highlight"       the Win32 text selection color (it does not follow the accent color)
 #   "windows_highlight_text"  the text color on "windows_highlight"
 # selected_foreground also accepts "auto": the default color, or black or white when the default is hard to read.
-# Example (a soft accent fill and a bar): in [ui.list], set selection_indicator to "bar"; in [ui.list.colors],
-# set selected_background and indicator to "windows_accent".
+# Example (a soft accent fill and a bar): in [ui.list.selection], set indicator to "bar", and background and
+# indicator_color to "windows_accent".
 #
 # [ui.window]
 # padding = 12                            # edge to contents, including the border (0-64)
@@ -244,20 +242,23 @@ include = ["*.lnk", "*.url"]
 #                                         # a height too small for the text and icon is raised, with a warning
 # background_opacity = 0                  # the results and the line under the input box (0-100)
 # margin_opacity = 0                      # the margin around the results (0-100)
-# selected_background_opacity = 100       # the selected result (0-100). Default 100; "modern" uses background_opacity of
-#                                         # [ui.list] (or [ui.window]) when you write it.
-#                                         # With 0, only selected_foreground shows the selection
-# selected_background_strength = 100      # 0-100: how much of the selected row color is mixed into the list background.
-#                                         # Default: 20 when selected_background is a Windows color name, otherwise 100
-# selection_indicator = "bar"             # "none" or "bar" (a bar at the left edge of the selected result;
-#                                         # "modern": "bar", "classic": "none"). The bar color is [ui.list.colors] indicator
-#                                         # (default: the Windows accent color, then accent)
 # hover = true                            # fill the result under the pointer ("modern": true, "classic": false)
-# selection_indicator_width = 3           # width of the bar (1-8 pixels at 96 DPI)
+# [ui.list.selection]                     # the selected result
+# background = "#264F78"                  # color of the selected row ("#RRGGBB" or a Windows color name)
+# foreground = "#FFFFFF"                  # text color of the selected row; "auto": the default color, or black or white when it is hard to read
+# background_opacity = 100                # 0-100. Default 100; "modern" uses background_opacity of
+#                                         # [ui.list] (or [ui.backdrop]) when you write it.
+#                                         # With 0, only the foreground shows the selection
+# background_strength = 100               # 0-100: how much of the selected row color is mixed into the list background.
+#                                         # Default: 20 when background is a Windows color name, otherwise 100
+# indicator = "bar"                       # "none" or "bar" (a bar at the left edge of the selected result;
+#                                         # "modern": "bar", "classic": "none")
+# indicator_width = 3                     # width of the bar (1-8 pixels at 96 DPI)
+# indicator_color = "#4FC1FF"             # color of the bar (default: the Windows accent color, then accent)
 # [ui.list.font]                          # face, cjk_face, size, same_as_input
 # same_as_input = false                   # true: face and size follow the input box
-# [ui.list.colors]                        # background, foreground, selected_background, selected_foreground, dim, accent, mark, indicator, hover
-# hover = "#EDEDED"                       # the result under the pointer (default: a faint black or white over the list background)
+# [ui.list.colors]                        # background, foreground, dim, accent, mark, hover_background
+# hover_background = "#EDEDED"            # the result under the pointer (default: a faint black or white over the list background)
 # dim = "#808080"
 #
 # [ui.status]

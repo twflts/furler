@@ -64,6 +64,41 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     ),
     legacy("ui.window.margin_opacity", "ui.backdrop.margin_opacity"),
     legacy("ui.window.window_opacity", "ui.backdrop.window_opacity"),
+    // 選択行（`[ui.list.selection]`）
+    legacy(
+        "ui.colors.selected_background",
+        "ui.list.selection.background",
+    ),
+    legacy(
+        "ui.colors.selected_foreground",
+        "ui.list.selection.foreground",
+    ),
+    legacy(
+        "ui.list.colors.selected_background",
+        "ui.list.selection.background",
+    ),
+    legacy(
+        "ui.list.colors.selected_foreground",
+        "ui.list.selection.foreground",
+    ),
+    legacy(
+        "ui.list.colors.indicator",
+        "ui.list.selection.indicator_color",
+    ),
+    legacy(
+        "ui.list.selected_background_opacity",
+        "ui.list.selection.background_opacity",
+    ),
+    legacy(
+        "ui.list.selected_background_strength",
+        "ui.list.selection.background_strength",
+    ),
+    legacy("ui.list.selection_indicator", "ui.list.selection.indicator"),
+    legacy(
+        "ui.list.selection_indicator_width",
+        "ui.list.selection.indicator_width",
+    ),
+    legacy("ui.list.colors.hover", "ui.list.colors.hover_background"),
     // 行の書式と装飾（`[ui.row]` は、`[ui.list]` と `[ui.status]` に分かれた）
     legacy(
         "ui.row.defaults",
