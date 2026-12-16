@@ -326,6 +326,39 @@ mod tests {
         ]
     }
 
+    /// config-redesign/12.3: README（英語と日本語）の、すべての TOML の例は、構文の誤り、旧キー、未知のキー、不正な値の
+    /// 診断なしで読める。 断片の例は、ほかの断片の定義（インデックス、外部アプリケーション）を参照できないため、
+    /// 参照の解決の診断は、数えない。
+    #[test]
+    fn config_redesign_12_3_every_toml_example_in_the_readmes_reads_without_old_or_unknown_keys() {
+        const FORBIDDEN: [&str; 4] = [
+            "config.syntax",
+            "config.migrated_key",
+            "config.unknown_key",
+            "config.invalid_value",
+        ];
+        for (text, _) in readmes() {
+            let mut count = 0;
+            for block in text.split("```toml\n").skip(1) {
+                let body = block.split("```").next().unwrap_or("");
+                // 同じ表を、別の値で何度も書いた例（候補を並べた例）は、全体では構文の誤りになる。 空行ごとに分けて読む。
+                let (_, ids) = read(body);
+                let parts: Vec<&str> = if ids.contains(&"config.syntax") {
+                    body.split("\n\n").collect()
+                } else {
+                    vec![body]
+                };
+                for part in parts {
+                    let (_, ids) = read(part);
+                    let bad: Vec<_> = ids.iter().filter(|i| FORBIDDEN.contains(i)).collect();
+                    assert!(bad.is_empty(), "{bad:?}\n{part}");
+                }
+                count += 1;
+            }
+            assert_eq!(count, 22, "the number of TOML examples");
+        }
+    }
+
     /// keybindings-modes/2.3: README の「呼び出しキー」と「キー割り当て」の節の TOML の例は、警告なしで読める（英語と日本語）。
     #[test]
     fn keybindings_modes_2_3_the_toml_examples_in_the_readme_key_sections_are_accepted() {
