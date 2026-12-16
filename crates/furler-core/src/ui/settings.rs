@@ -2319,7 +2319,13 @@ mod tests {
                     "{key} = {v}"
                 );
             }
-            for bad in ["\"big\"", "\"Auto\"", "20.5", "true", "[20]"] {
+            // config-redesign/11.1: `auto` は、前後の空白と大文字小文字を区別しない。
+            for ok in ["\"Auto\"", "\" AUTO \""] {
+                let (s, _, ids) = read_checked(&format!("[{table}]\n{key} = {ok}\n"));
+                assert_eq!(get(&s), SizeSpec::Auto, "{key} = {ok}");
+                assert!(ids.is_empty(), "{ok}: {ids:?}");
+            }
+            for bad in ["\"big\"", "20.5", "true", "[20]"] {
                 let (s, _, ids) = read_checked(&format!("[{table}]\n{key} = {bad}\n"));
                 assert_eq!(get(&s), SizeSpec::Auto, "{key} = {bad}");
                 assert_eq!(
