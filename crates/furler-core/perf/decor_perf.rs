@@ -113,6 +113,17 @@ fn ui_14_1_realistic_lengths_meet_the_limits() {
     }
 }
 
+/// 規則を書かない既定の設定の、1 回の描画の時間（全体レビュー UIC-07 の測定）。 値を残すだけで、判定しない。
+#[test]
+#[ignore = "timing; run with --release (see the module comment)"]
+fn ui_14_1_default_without_rules_reports_its_cost() {
+    for kind in ["name", "a"] {
+        let median = frame_median(&[], kind, 40, 100);
+        println!("default (no rules) {kind} 40/100: {median:?} for {ROWS} rows");
+        assert!(median <= TYPICAL_LIMIT, "{kind}: {median:?}");
+    }
+}
+
 /// 上限の長さ（256 文字）では、基準を超え得る。 値を残すだけで、判定しない（設計の上限の根拠）。 ただし、上限の評価が止まることは確かめる。
 #[test]
 #[ignore = "timing; run with --release (see the module comment)"]

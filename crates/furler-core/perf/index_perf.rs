@@ -103,3 +103,28 @@ fn diff_scan_time_grows_linearly_with_the_directory_count() {
         "差分走査の時間が、二乗に近く増える: 比 {ratio:.1}"
     );
 }
+
+/// 変更が 0 件の差分走査の時間（50 万ファイル、5 万ディレクトリ）。 全体レビュー WATCH-15 の測定。
+/// 列挙は、メモリ上の木（`MemTree`）のため、実際のファイル システムの I/O は含まない。 CPU の時間だけを測る。
+#[test]
+#[ignore = "性能の測定。 --release で、--ignored を付けて実行する"]
+fn diff_scan_of_500k_items_without_changes() {
+    let dirs = 50_000;
+    let tree = tree_of(dirs);
+    let set = set_for_root();
+    let build = run(&set, &tree, &ScanRequest::FullBuild { index: 0 });
+    let times: Vec<Duration> = (0..3)
+        .map(|_| run(&set, &tree, &ScanRequest::DiffScan { index: 0 }))
+        .collect();
+    println!(
+        "full_build files={} time={:.0} ms",
+        dirs * FILES_PER_DIR,
+        build.as_secs_f64() * 1000.0
+    );
+    for t in &times {
+        println!(
+            "diff_scan (no change) time={:.0} ms",
+            t.as_secs_f64() * 1000.0
+        );
+    }
+}

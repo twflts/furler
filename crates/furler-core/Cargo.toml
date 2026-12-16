@@ -42,3 +42,8 @@ path = "perf/index_perf.rs"
 [[test]]
 name = "search_perf"
 path = "perf/search_perf.rs"
+
+# 設定の読み込みの性能の測定。 `--ignored` で実行する。
+[[test]]
+name = "config_perf"
+path = "perf/config_perf.rs"

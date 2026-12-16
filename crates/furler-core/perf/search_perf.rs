@@ -11,7 +11,9 @@
 
 use furler_core::common::diag::DiagBag;
 use furler_core::index::config::{IndexConfig, IndexConfigSet, SearchTarget};
-use furler_core::index::event::{Attrs, EntryKind, ListError, Lister, RawEntry};
+use furler_core::index::event::{
+    Attrs, ChangeEvent, EntryKind, EventPath, ListError, Lister, Probe, RawEntry,
+};
 use furler_core::index::set::IndexSet;
 use furler_core::rules::definition::{Definition, MatchTarget, Options};
 use furler_core::search::config::SearchConfig;
@@ -167,6 +169,40 @@ fn measure_refine(set: &IndexSet, first: &str, second: &str) -> (Duration, u64) 
     (median(times), total)
 }
 
+/// 1 件の追加の直後の検索の時間（履歴 1 万件の再解決を含む。 全体レビュー SRCH-13）。 追加のたびに、版の `len` が増える。
+fn measure_after_one_addition(
+    set: &IndexSet,
+    history: &dyn HistoryRanks,
+    raw: &str,
+) -> (Duration, u64) {
+    struct FileProbe;
+    impl Probe for FileProbe {
+        fn probe(&mut self, _path: &str) -> Option<(EntryKind, Attrs)> {
+            Some((EntryKind::File, Attrs::default()))
+        }
+    }
+    let cancel = AtomicBool::new(false);
+    let mut searcher = Searcher::new(SearchConfig::default());
+    let _ = searcher.run(set, history, &request(0, raw, Mode::Substring), &cancel);
+    let mut total = 0;
+    let times = (0..RUNS)
+        .map(|i| {
+            let added = ChangeEvent::Added {
+                path: EventPath::new(format!("C:\\r\\d00000\\new_{i}_data.txt")),
+                kind: Some(EntryKind::File),
+                attrs: Attrs::default(),
+            };
+            let _ = set.apply(&[added], &mut FileProbe, &mut DiagBag::new());
+            searcher.set_config(SearchConfig::default());
+            let start = Instant::now();
+            total =
+                total_of(searcher.run(set, history, &request(1, raw, Mode::Substring), &cancel));
+            start.elapsed()
+        })
+        .collect();
+    (median(times), total)
+}
+
 fn report(label: &str, (time, total): (Duration, u64)) {
     println!(
         "{label:<44} {:>8.2} ms  hits={total}",
@@ -209,6 +245,10 @@ fn search_time_of_500k_items() {
     report(
         "rare '_04999_'",
         measure(&name_set, &SyntheticHistory, "_04999_", Mode::Substring),
+    );
+    report(
+        "rare '_04999_' right after 1 addition",
+        measure_after_one_addition(&name_set, &SyntheticHistory, "_04999_"),
     );
     println!("-- パスを対象");
     report(
