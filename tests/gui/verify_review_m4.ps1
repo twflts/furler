@@ -60,6 +60,24 @@ $m4Dir = Join-Path (Join-Path $env:TEMP 'furler-v2') 'm4'
 $root = Join-Path $m4Dir 'root'
 $script:Notes = @()
 
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class FurlerImm {
+    [DllImport("imm32.dll")] static extern IntPtr ImmGetContext(IntPtr h);
+    [DllImport("imm32.dll")] static extern bool ImmGetOpenStatus(IntPtr c);
+    [DllImport("imm32.dll")] static extern bool ImmReleaseContext(IntPtr h, IntPtr c);
+    // 入力欄の IME が、オン（日本語の入力）か。 読み取りだけで、状態は変えない。
+    public static bool IsOpen(IntPtr h) {
+        IntPtr c = ImmGetContext(h);
+        if (c == IntPtr.Zero) { return false; }
+        bool open = ImmGetOpenStatus(c);
+        ImmReleaseContext(h, c);
+        return open;
+    }
+}
+'@
+
 # 監視の対象のフォルダーを、作り直す。 Files は、中に作るファイル。
 function New-M4Root([string[]]$Files = @('m4_before.txt')) {
   if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
@@ -224,9 +242,16 @@ try {
     $q1 = Get-Query
     Test-Check 'RM4-KEY06-ctrl-backspace' 'keybindings-modes/KEY-06' 'Ctrl+Backspace で、入力欄の文字が変わらない（DEL の文字が入らない）' 'abc' (Format-Text $q1) ($q1 -eq 'abc')
     Reset-Query 'abc'
+    $imeOpen = [FurlerImm]::IsOpen((Get-EditWindow))
+    $script:Notes += "ime_open_at_key06: $imeOpen"
     Send-Chord 0x20 @($VK.Ctrl)
     $q2 = Get-Query
-    Test-Check 'RM4-KEY06-ctrl-space' 'keybindings-modes/KEY-06' 'Ctrl+Space で、入力欄の文字が変わらない（空白が入らない）' 'abc' (Format-Text $q2) ($q2 -eq 'abc')
+    # IME がオンのとき、Ctrl+Space は IME が処理する（VK_PROCESSKEY）。 Furler のキーの割り当てを通らず、空白が入る。 判定できない。
+    if (($q2 -ne 'abc') -and $imeOpen) {
+      Add-Check 'RM4-KEY06-ctrl-space' 'keybindings-modes/KEY-06' 'Ctrl+Space で、入力欄の文字が変わらない（空白が入らない）' 'abc' "$(Format-Text $q2)（IME がオンのため、判定できない。 IME をオフにして、もう一度実行する）" 'MANUAL'
+    } else {
+      Test-Check 'RM4-KEY06-ctrl-space' 'keybindings-modes/KEY-06' 'Ctrl+Space で、入力欄の文字が変わらない（空白が入らない）' 'abc' (Format-Text $q2) ($q2 -eq 'abc')
+    }
 
     # KEY-08: 履歴の消去の確認（Ctrl+Shift+Delete）の表示中に、ホットキー（Ctrl+Alt+F9）を押しても、何も起きない。
     Reset-Query ''
