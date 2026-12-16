@@ -1202,6 +1202,7 @@ pub fn run(startup: Startup) -> i32 {
             &furler_core::ui::theme::UserStyle::default(),
         ),
         input_brush: std::ptr::null_mut(),
+        retired_brush: std::ptr::null_mut(),
         fonts: None,
         dpi,
         metrics: furler_core::ui::layout::Metrics::default(),

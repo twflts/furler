@@ -301,10 +301,15 @@ unsafe fn keep_system_caret_invisible_once(hwnd: HWND) {
             x: rc.left,
             y: rc.top,
         };
-        if CreateCaret(hwnd, bitmap, 0, 0) != 0 {
-            SetCaretPos(pos.x, pos.y);
-            ShowCaret(hwnd);
+        if CreateCaret(hwnd, bitmap, 0, 0) == 0 {
+            // 置き換えられなかった。 使っている古い画像は消さず、作ったばかりの画像だけを破棄する。
+            if bitmap != old {
+                DeleteObject(bitmap as HGDIOBJ);
+            }
+            return;
         }
+        SetCaretPos(pos.x, pos.y);
+        ShowCaret(hwnd);
         if bitmap != old {
             INVISIBLE.with(|c| c.set((bitmap, height)));
             if !old.is_null() {

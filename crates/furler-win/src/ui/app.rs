@@ -84,6 +84,9 @@ pub struct App {
     pub look: super::look::LookState,
     /// 入力ボックスの背景のブラシ（`WM_CTLCOLOREDIT` が返す）。
     pub input_brush: HBRUSH,
+    /// 1 つ前の入力ボックスのブラシ。 `edit_paint` が持つ描画の写しが、作り直しの直後も、古いブラシを指し得るため、
+    /// 次の作り直しまで削除しない（全体レビュー WIN-08）。
+    pub retired_brush: HBRUSH,
     /// フォント。
     pub fonts: Option<Fonts>,
     /// 表示しているモニターの DPI。
@@ -279,10 +282,8 @@ impl App {
             ));
         } else {
             let old = std::mem::replace(&mut self.input_brush, brush);
-            if !old.is_null() {
-                // SAFETY: 以前に作ったブラシ。 削除は 1 回だけ。 描画中ではない。
-                unsafe { DeleteObject(old as HGDIOBJ) };
-            }
+            let older = std::mem::replace(&mut self.retired_brush, old);
+            delete_brush(older);
         }
         let mut bag = DiagBag::new();
         let set = self.settings.ui.area_fonts(&WinFontProbe, &mut bag);
@@ -667,5 +668,20 @@ impl App {
     #[must_use]
     pub fn fs() -> WinFs {
         WinFs
+    }
+}
+
+/// ブラシを削除する（なければ、何もしない）。
+fn delete_brush(brush: HBRUSH) {
+    if !brush.is_null() {
+        // SAFETY: このスレッドで作ったブラシ。 呼び出し側が、削除の後に使わず、1 回だけ削除する。
+        unsafe { DeleteObject(brush as HGDIOBJ) };
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        delete_brush(self.input_brush);
+        delete_brush(self.retired_brush);
     }
 }
