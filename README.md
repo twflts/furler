@@ -1127,6 +1127,47 @@ An error in `[[launch.apps]]` or `[[launch.extensions]]` disables only that defi
 Elements of `methods` are matched without regard to case and surrounding spaces. A definition whose elements are all invalid does not let that extension enter the argument input mode (it does not fall back to the built-in default).
 
 
+### Migrating from version 0.1.x
+
+Version 0.2.0 renames and moves many settings, and it does not read the old names. A setting that uses an old name keeps its default, and Furler shows the warning `config.migrated_key` with the old name and the new name (the status row shows it once; the log has one line for each key). Furler still starts. You can convert a 0.1.x settings file in two steps.
+
+1. Run `furler-inspect.exe --migrate-config <old file>`. It prints the converted settings to the standard output. To write a file, add `--out <new file>`. `--out` accepts only a file that does not exist yet (Furler never overwrites a file), and Furler does not change the old file. For example:
+
+```text
+furler-inspect.exe --migrate-config %APPDATA%\Furler\config.toml --out %APPDATA%\Furler\config_new.toml
+```
+
+2. Open the result and check every line that starts with `# TODO:`. Those lines mark a setting that Furler could not convert, or a setting whose meaning changed. Then replace `config.toml` with the result and choose "Reload settings".
+
+The converter keeps the comment block at the top of the old file. It does not keep other comments, because the settings move to other places. If the old file has a syntax error, the old file is larger than 1 MiB, or the old file does not exist, the command shows the reason and exits with code 1. A wrong option exits with code 2.
+
+The main changes are as follows.
+
+- `default_index`, `index_exclude` → `[indexes]` `default`, `exclude`
+- `[[index]]`, `[index.<name>]` → `[[indexes.index]]` (one form). `match` of a definition is now `match_target`
+- `search.regex_and`, `regex_and_bracket` (true or false) → `search.regex_and` = `"off"`, `"space"`, or `"bracket_aware"`
+- `[keys]` `"<key>" = ...` → `[keys.bindings]`
+- `[keys.external]` → `[keys.apps]`
+- `[[external]]` → `[[launch.apps]]`
+- `[[args_ext]]` (`use`, `external_name`, `args_input`) → `[[launch.extensions]]` (`ext`, `methods`)
+- `ui.icons`, `ui.icon_size`, `icon_min_size`, `icon_scaling`, `icon_cache_entries`, `icon_cache_dir` → `[ui.icons]` `enabled`, `size`, `min_size`, `scaling`, `cache_entries`, `cache_dir`
+- `ui.unreadable_warning`, `unreadable_warning_seconds` → `[ui.warnings]` `unreadable`, `unreadable_seconds`
+- `ui.rows` → `[ui.list]` `rows`
+- `ui.window.backdrop`, `background_opacity`, `margin_opacity`, `window_opacity` → `[ui.backdrop]` `type`, `background_opacity`, `margin_opacity`, `window_opacity`
+- `[ui.row]` `defaults`, `allow_plain_extension`, `[[ui.row.line]]` → `[ui.list]` `default_decoration` (and `[ui.status]`), `allow_plain_extension`, `[[ui.list.line]]`
+- `selected_background`, `selected_foreground`, `selected_background_opacity`, `selected_background_strength`, `selection_indicator`, `selection_indicator_width`, `colors.indicator` → `[ui.list.selection]` `background`, `foreground`, `background_opacity`, `background_strength`, `indicator`, `indicator_width`, `indicator_color`
+- `[ui.list.colors]` `hover` → `[ui.list.colors]` `hover_background`
+
+Some settings changed their meaning, not only their name.
+
+- `"none"` in the key bindings is replaced by two values. `"block"` swallows the key. `"passthrough"` removes the default assignment and passes the key to the input box. The converter writes `"block"` for each `"none"`
+- In `args` of `[[launch.apps]]`, `{N}` now expands to the typed text as one quoted argument, and `{N:raw}` expands to it without quotes. In 0.1.x the meanings were reversed (`{N}` without quotes and `{N:quote}` with quotes). The converter rewrites them. A `{N:quote}` inside a longer element has no equivalent, so the converter leaves it and adds a `# TODO:` line
+- A background color no longer makes its area opaque. In 0.1.x, when a background material (`mica`, `acrylic`, `mica_alt`) or `transparent` was in use, an area with a background color and without an opacity was painted opaque. Now the area keeps the default opacity, and the material shows through the color. The converter adds `background_opacity = 100` to keep the old look
+- `classic` uses the same default layer as `modern` (50 % for light and 30 % for dark) over a background material. In 0.1.x it showed only the material. Without a background material, nothing changes
+- `[ui.window] border_width` no longer sets the border of the input box. Use `[ui.input] border_width`
+- A value that you choose from a fixed list of words (for example `style` and `regex_and`) ignores the case and the spaces around it. `face` and `cjk_face` accept a font name as a string or an array
+
+
 ## Diagnostic tools
 
 The `tools` folder of the zip (at the same level as `furler.exe`) contains tools that check the contents of the saved files and the state of Furler. Run each of them from Command Prompt or PowerShell. They do not modify files.
@@ -1162,6 +1203,7 @@ furler-inspect.exe %LOCALAPPDATA%\Furler\idx_0123456789abcdef.snap --top-dirs --
 - No arguments: finds the snapshots and the history in `%LOCALAPPDATA%\Furler` and lists the kind, size, version, item count, and verification result
 - With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value (`--list` shows the entries with the most recent run first). For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
 - Common: `--limit <N>` (number of rows in a list; default 50; 0 for unlimited) and `--out <file>` (writes to a UTF-8 file)
+- `--migrate-config <old file>`: converts a 0.1.x settings file to the new syntax (see "Migrating from version 0.1.x"). It cannot be combined with the options above
 - While Furler runs, the saved files may be rewritten. To check the contents, copy the file elsewhere and specify the copy
 - Control characters and zero-width characters are shown made visible, such as `‹U+200B›`
 

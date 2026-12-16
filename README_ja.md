@@ -1129,6 +1129,47 @@ methods = ["Vim"]
 `methods` の要素の照合は、大文字と小文字、前後の空白を区別しない。 すべての要素が無効になった定義は、その拡張子を、引数入力のモードに入れない（内蔵の既定には、戻らない）。
 
 
+### 0.1.x からの移行
+
+バージョン 0.2.0 は、多くの設定の名前と位置を変え、旧い名前を読まない。 旧い名前で書いた設定は、既定のままになり、旧い名前と新しい名前を示す警告 `config.migrated_key` が出る（状態の行には 1 回、ログにはキーごとに 1 件）。 起動は、そのまま行う。 0.1.x の設定ファイルは、次の 2 手順で変換できる。
+
+1. `furler-inspect.exe --migrate-config <旧ファイル>` を実行する。 変換した設定を、標準出力に表示する。 ファイルに書くには、`--out <新ファイル>` を付ける。 `--out` は、存在しないファイルだけを受け付ける（既存のファイルを上書きしない）。 旧ファイルは、書き換えない。 例:
+
+```text
+furler-inspect.exe --migrate-config %APPDATA%\Furler\config.toml --out %APPDATA%\Furler\config_new.toml
+```
+
+2. 結果を開き、`# TODO:` で始まる行をすべて確認する。 この行は、変換できなかった設定、または意味が変わった設定を示す。 確認の後、`config.toml` を結果に置き換え、「設定の再読み込み」を選ぶ。
+
+変換は、旧ファイルの先頭のコメントのブロックを残す。 設定の位置が変わるため、ほかのコメントは残さない。 旧ファイルに構文の誤りがある、旧ファイルが 1 MiB を超える、旧ファイルが存在しない場合は、理由を表示して、終了コード 1 で終了する。 オプションの誤りは、終了コード 2 である。
+
+主な変更は、次のとおりである。
+
+- `default_index`、`index_exclude` → `[indexes]` の `default`、`exclude`
+- `[[index]]`、`[index.<名前>]` → `[[indexes.index]]`（形式を 1 つにそろえた）。 定義の `match` は `match_target`
+- `search.regex_and`、`regex_and_bracket`（真偽値） → `search.regex_and` = `"off"`、`"space"`、`"bracket_aware"`
+- `[keys]` 直下の `"<キー>" = ...` → `[keys.bindings]`
+- `[keys.external]` → `[keys.apps]`
+- `[[external]]` → `[[launch.apps]]`
+- `[[args_ext]]`（`use`、`external_name`、`args_input`） → `[[launch.extensions]]`（`ext`、`methods`）
+- `ui.icons`、`ui.icon_size`、`icon_min_size`、`icon_scaling`、`icon_cache_entries`、`icon_cache_dir` → `[ui.icons]` の `enabled`、`size`、`min_size`、`scaling`、`cache_entries`、`cache_dir`
+- `ui.unreadable_warning`、`unreadable_warning_seconds` → `[ui.warnings]` の `unreadable`、`unreadable_seconds`
+- `ui.rows` → `[ui.list]` の `rows`
+- `ui.window.backdrop`、`background_opacity`、`margin_opacity`、`window_opacity` → `[ui.backdrop]` の `type`、`background_opacity`、`margin_opacity`、`window_opacity`
+- `[ui.row]` の `defaults`、`allow_plain_extension`、`[[ui.row.line]]` → `[ui.list]` の `default_decoration`（`[ui.status]` にも）、`allow_plain_extension`、`[[ui.list.line]]`
+- `selected_background`、`selected_foreground`、`selected_background_opacity`、`selected_background_strength`、`selection_indicator`、`selection_indicator_width`、`colors.indicator` → `[ui.list.selection]` の `background`、`foreground`、`background_opacity`、`background_strength`、`indicator`、`indicator_width`、`indicator_color`
+- `[ui.list.colors]` の `hover` → `[ui.list.colors]` の `hover_background`
+
+名前だけでなく、意味が変わった設定がある。
+
+- キー割り当ての `"none"` は、2 つの値に分かれた。 `"block"` は、キーを捨てる。 `"passthrough"` は、既定の割り当てを外し、キーを入力ボックスに渡す。 変換は、`"none"` を `"block"` に書き換える
+- `[[launch.apps]]` の `args` の `{N}` は、入力した文字列を、引用符つきの 1 つの引数に展開する。 引用符なしは、`{N:raw}` である。 0.1.x では、意味が逆だった（引用符なしが `{N}`、引用符つきが `{N:quote}`）。 変換が書き換える。 要素の一部に含まれる `{N:quote}` は、対応する書き方がないため、そのまま残し、`# TODO:` の行を足す
+- 背景色は、領域を不透明にしない。 0.1.x では、背景の素材（`mica`、`acrylic`、`mica_alt`）または `transparent` を使うとき、背景色を書き、不透明度を書かない領域は、不透明に塗られた。 今は、領域が既定の不透明度のままで、色を通して素材が透ける。 変換は、以前の見た目を保つため、`background_opacity = 100` を足す
+- `classic` は、背景の素材の上で、`modern` と同じ既定の層（ライト 50 %、ダーク 30 %）を使う。 0.1.x では、素材だけを表示した。 背景の素材を使わないときは、変わらない
+- `[ui.window] border_width` は、入力ボックスの枠を変えない。 `[ui.input] border_width` を使う
+- 決まった語から選ぶ値（例: `style`、`regex_and`）は、大文字と小文字、前後の空白を区別しない。 `face` と `cjk_face` は、フォント名を文字列でも配列でも書ける
+
+
 ## 診断ツール
 
 zip の `tools` フォルダー（`furler.exe` と同じ階層）に、保存ファイルの内容と Furler の状態を確かめるツールがある。 いずれも、コマンド プロンプトまたは PowerShell から実行する。 ファイルを書き換えない。
@@ -1164,6 +1205,7 @@ furler-inspect.exe %LOCALAPPDATA%\Furler\idx_0123456789abcdef.snap --top-dirs --
 - 引数なし: `%LOCALAPPDATA%\Furler` のスナップショットと履歴を探し、種類、大きさ、版、項目数、検証の結果を一覧にする
 - ファイルを指定: 内容を表示する。 履歴は、実行回数と最終実行の日時（JST）と、順位の値の一覧（`--list` は、最終実行の新しい順に表示する）。 スナップショットは、ヘッダー、検証の結果、`--list`（項目）、`--find <文字列>`（部分一致）、`--dirs`、`--top-dirs`（項目の多いディレクトリ）、`--ext`（拡張子ごとの件数）
 - 共通: `--limit <N>`（一覧の件数。 既定 50。 0 で無制限）、`--out <ファイル>`（UTF-8 のファイルに書く）
+- `--migrate-config <旧ファイル>`: 0.1.x の設定ファイルを新しい構文に変換する（「0.1.x からの移行」を参照）。 上のオプションとは、同時に使えない
 - Furler の実行中は、保存ファイルが書き換わる場合がある。 内容を確認するときは、ファイルを別の場所に複製してから指定する
 - 制御文字と幅のない文字は、`‹U+200B›` のように可視化して表示する
 
