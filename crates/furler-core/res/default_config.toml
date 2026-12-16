@@ -203,7 +203,7 @@ include = ["*.lnk", "*.url"]
 # border_width = 1                        # input box border (0-8; default: [ui.window] border_width, then the style)
 # padding_x = 8                           # inside the input box: border to text (0-32)
 # padding_y = 8                           # (0-32)
-# label_gap = 8                           # between the label ("Args: ...", "Run:") and the text you type (0-32)
+# label_gap = 8                           # between the label ("Args: ...", "External Launcher: ...", "Run:") and the text you type (0-32)
 # height = "auto"                         # input box height including the border: "auto" or pixels (16-128)
 # focus_line = true                       # a line along the bottom of the input box ("modern": true, "classic": false)
 # background_opacity = 100                # inside the input box, including padding_x and padding_y (0-100)
@@ -212,7 +212,7 @@ include = ["*.lnk", "*.url"]
 # face = ["Consolas"]
 # size = 12
 # [ui.input.label]                        # decoration of the label: bold, italic, underline, strike, color
-# italic = true                           # [ui.input.label.args] ("Args: ...") and [ui.input.label.run] ("Run:") override it
+# italic = true                           # [ui.input.label.args] ("Args: ...", "External Launcher: ...") and [ui.input.label.run] ("Run:") override it
 # [ui.input.label.run]
 # color = "accent"                        # default: [ui.input.colors] label
 # [ui.input.colors]                       # background, foreground, border, label, caret, focus

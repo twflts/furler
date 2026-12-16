@@ -242,7 +242,7 @@ A key is written Emacs-style: modifier prefixes followed by the key name (`"C-S-
 - Modifier prefixes: `C-` (Ctrl), `S-` (Shift), `A-` (Alt), `W-` (Win). Write them in upper case, in any order. Examples: `"C-a"`, `"C-S-a"`, `"A-x"`, `"W-C-i"`
 - Key names: `a` to `z`, `0` to `9`, `F1` to `F24`. Case is ignored. Shift is specified only with `S-` (`"C-A"` is Ctrl+A, not Ctrl+Shift+A)
 - Named keys: `Enter`, `Esc`, `Space`, `Tab`, `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`. You can enclose a name in `<` and `>` (`"C-<f5>"`). The Emacs names `RET`, `SPC`, `TAB`, and `ESC` also work. Emacs `DEL` is Backspace, but in Furler it is Delete
-- Symbol keys: write the character itself (`"C-;"`, `"C-/"`, `"C-\\"`, `"C-["`) or a name (`Plus`, `Minus`, `Comma`, `Period`, `Slash`, `Backslash`, `Semicolon`, `Quote`, `Backquote`, `LBracket`, `RBracket`). In TOML, write a backslash twice (`\\`)
+- Symbol keys: write the character itself (`"C-;"`, `"C-/"`, `"C-\\"`, `"C-["`) or a name (`Plus`, `Minus`, `Comma`, `Period`, `Slash`, `Backslash`, `Semicolon`, `Quote`, `Backquote`, `LBracket`, `RBracket`; `Equal` and the character `=` mean the same key as `Plus`). In TOML, write a backslash twice (`\\`)
 - **The hyphen `-` and plus `+` keys**: write `"C--"` or `"C-Minus"` (Ctrl and `-`), and `"C-+"` or `"C-Plus"` (Ctrl and `+`). You do not need a virtual key code
 - Virtual key codes: write a key without a name as `vk:` followed by a decimal number or a hexadecimal number with `0x` (`"vk:0xE2"`, `"C-vk:226"`). You cannot specify modifier keys, mouse buttons, or the IME-processing mark (0xE5)
 
@@ -548,7 +548,7 @@ cjk_face = ["Yu Gothic UI"]      # A different font for Japanese characters only
 | `hover`               | Background of the row under the pointer          | List                                 |
 
 - You can specify the background of the input box separately from the background of the list
-- If you omit `caret`, the caret is drawn in the text color of the input box while a background material is in use. While no material is in use, it stays the Windows caret (the inverse of the background color)
+- If you omit `caret`, the caret is drawn in the text color of the input box while a background material or `backdrop = "transparent"` is in use. While no material is in use, it stays the Windows caret (the inverse of the background color)
 - Colors you do not specify for an area are inherited, item by item, from the overall setting and then from the colors of the style and theme (`theme`)
 - While high contrast is on, Furler ignores color settings and uses the OS colors (font and padding settings still apply)
 
@@ -728,6 +728,7 @@ elements = [
 | `truncate`                              | Where to abbreviate                                                  | `"end"`, `"start"`, `"middle"`   | `"end"` |
 
 - `"dim"` for `color` is the inconspicuous color, and `"accent"` is the emphasis color
+- For a `name` element, only `truncate = "end"` is valid, so that the extension stays. With `"start"` or `"middle"`, Furler discards the whole format, uses the default, and shows a warning (`ui.row_invalid`)
 - `bold`, `italic`, `underline`, and `strike` are the initial values before the rules (see "Text decoration")
 - `styles` can be written only for `mark`, `name`, `dir`, `kind`, and `text` of a result row (see "Text decoration")
 
@@ -873,7 +874,7 @@ The keys of `[[external]]` are as follows.
 
 | Key     | Description                 | Default                              | Notes                                                          |
 |---------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
-| `name`  | Name (required)             | none                                 | Becomes the key in `[keys.external]`                           |
+| `name`  | Name (required)             | none                                 | Becomes the value in `[keys.external]`                         |
 | `exe`   | Executable (required)       | none                                 | Expands `%NAME%`. A bare name is searched in `PATH`            |
 | `args`  | Array of argument strings   | none                                 | One argument per element. If omitted, starts without arguments |
 | `dir`   | Working directory           | Parent directory of the first target | none                                                           |
@@ -881,7 +882,7 @@ The keys of `[[external]]` are as follows.
 
 - `name` must be unique. A definition with no name or a duplicate name is disabled with a warning. `open` and `cmd` are reserved names that point to the built-in methods in `external_name`, so you cannot use them (Furler disables such a definition with a warning)
 - If `exe` does not exist, Furler shows a warning but keeps the definition valid and checks again when it runs
-- In `args`, you can embed the text typed in the argument input mode with `{args}`, `{1}`, and so on (see "Argument input targets"). `{paths}`, `{args}`, and `{N}` can be written only as a whole element (written as part of an element, they are not expanded, and Furler shows a warning)
+- In `args`, you can embed the text typed in the argument input mode with `{args}`, `{1}`, and so on (see "Argument input targets"). `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element (written as part of an element, they are not expanded, and Furler shows a warning)
 - For `kinds`, `"any"` accepts everything, `"files"` accepts only files, and `"folders"` accepts only folders. If even one target is of a kind that is not accepted, Furler does not start it and shows that. A junction counts as a folder, and a link to a file counts as a file. An invalid value becomes `"any"` with a warning
 
 You can write the following substitutions in the elements of `args`.
@@ -1134,7 +1135,7 @@ furler-inspect.exe %LOCALAPPDATA%\Furler\idx_0123456789abcdef.snap --top-dirs --
 ```
 
 - No arguments: finds the snapshots and the history in `%LOCALAPPDATA%\Furler` and lists the kind, size, version, item count, and verification result
-- With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value. For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
+- With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value (`--list` shows the entries with the most recent run first). For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
 - Common: `--limit <N>` (number of rows in a list; default 50; 0 for unlimited) and `--out <file>` (writes to a UTF-8 file)
 - While Furler runs, the saved files may be rewritten. To check the contents, copy the file elsewhere and specify the copy
 - Control characters and zero-width characters are shown made visible, such as `‹U+200B›`
