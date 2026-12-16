@@ -24,6 +24,10 @@ pub struct InstanceGuard(HANDLE);
 
 impl Drop for InstanceGuard {
     fn drop(&mut self) {
+        // ミューテックスを作れなかったとき（判定できず、起動を続けた場合）は、閉じるものがない。
+        if self.0.is_null() {
+            return;
+        }
         // SAFETY: `CreateMutexW` が返したハンドルを、ここで 1 回だけ閉じる。
         unsafe { CloseHandle(self.0) };
     }
@@ -63,7 +67,10 @@ pub fn acquire() -> Acquire {
         if !existing.is_null() {
             AllowSetForegroundWindow(ASFW_ANY);
             let msg = RegisterWindowMessageW(wide(SHOW_MESSAGE).as_ptr());
-            PostMessageW(existing, msg, 0, 0);
+            // 登録できなかったとき（0）は、`WM_NULL` を送らない。
+            if msg != 0 {
+                PostMessageW(existing, msg, 0, 0);
+            }
         }
         CloseHandle(handle);
         Acquire::AlreadyRunning

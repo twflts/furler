@@ -142,6 +142,9 @@ fn label_width(app: &App) -> i32 {
     // SAFETY: スクリーンの DC を取得して、解放する。 測定は、フォントを選択して、元に戻す。
     unsafe {
         let hdc = GetDC(app.hwnd);
+        if hdc.is_null() {
+            return 0;
+        }
         let w = RunMeasure {
             hdc,
             typeface: &fonts.input,

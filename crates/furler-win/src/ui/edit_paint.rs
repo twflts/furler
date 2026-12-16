@@ -448,6 +448,10 @@ unsafe fn paint_captured(
             });
             FillRect(hdc, &raw const rc, look.brush);
             call_prev(WM_PRINTCLIENT, hdc as usize, PRF_CLIENT as isize);
+            // バッファは作れたが、DC を得られなかったとき、バッファを解放する（`buffer` が 0 なら、解放するものがない）。
+            if buffer != 0 {
+                EndBufferedPaint(buffer, 0);
+            }
             EndPaint(hwnd, &raw const ps);
             return;
         }

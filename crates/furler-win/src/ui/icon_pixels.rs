@@ -102,6 +102,9 @@ fn color_pixels(color: HBITMAP, mask: HBITMAP) -> Option<(Vec<u32>, usize)> {
     };
     // SAFETY: 画面の DC は、この関数の終わりで 1 回だけ解放する。
     let screen = unsafe { GetDC(std::ptr::null_mut()) };
+    if screen.is_null() {
+        return None;
+    }
     // SAFETY: `px` は 32 bpp で `size` 行分の大きさ。 `info` は、呼び出しの間、有効。
     let ok = unsafe {
         GetDIBits(

@@ -8,7 +8,10 @@ use std::fs;
 use std::path::Path;
 
 fn rc_text(manifest: &str, icon: Option<&str>, version: &str) -> String {
-    let mut parts = version.split('.').map(|p| p.parse::<u16>().unwrap_or(0));
+    // 先頭の 3 つの数値だけを使う（`0.1.2-rc.1` や `0.1.2+build` の接尾辞で、パッチ番号を 0 にしない）。
+    let mut parts = version
+        .split(['.', '-', '+'])
+        .map(|p| p.parse::<u16>().unwrap_or(0));
     let (a, b, c) = (
         parts.next().unwrap_or(0),
         parts.next().unwrap_or(0),
@@ -37,12 +40,14 @@ fn main() {
     let icon_path = Path::new(&manifest_dir).join("res").join("furler.ico");
     let icon = icon_path.exists().then(|| slash(&icon_path));
     let rc = Path::new(&out_dir).join("furler.rc");
+    let release = env::var("PROFILE").is_ok_and(|p| p == "release");
     if let Err(e) = fs::write(&rc, rc_text(&manifest, icon.as_deref(), &version)) {
+        // リリースでは、マニフェストのない実行ファイルを作らない（冒頭のコメント）。
+        assert!(!release, "リソース定義を書けない: {e}");
         println!("cargo::warning=リソース定義を書けない: {e}");
         return;
     }
     let result = embed_resource::compile(&rc, embed_resource::NONE);
-    let release = env::var("PROFILE").is_ok_and(|p| p == "release");
     match result {
         embed_resource::CompilationResult::Ok | embed_resource::CompilationResult::NotWindows => {}
         embed_resource::CompilationResult::NotAttempted(why) if !release => {

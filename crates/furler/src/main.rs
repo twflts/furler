@@ -30,7 +30,10 @@ fn main() {
     #[cfg(windows)]
     {
         let code = furler_win::ui::run(started);
-        std::process::exit(code);
+        // 正常終了は、`main` から戻る（`_instance` を破棄して、ミューテックスを閉じる）。 異常終了だけ、終了コードを返す。
+        if code != 0 {
+            std::process::exit(code);
+        }
     }
     #[cfg(not(windows))]
     let _ = started;

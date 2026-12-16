@@ -434,6 +434,9 @@ impl FontProbe for WinFontProbe {
         // コールバックは `found` だけを書き、列挙は、この呼び出しの中で終わる。
         unsafe {
             let hdc = GetDC(std::ptr::null_mut());
+            if hdc.is_null() {
+                return false;
+            }
             let mut lf: LOGFONTW = std::mem::zeroed();
             lf.lfCharSet = DEFAULT_CHARSET;
             for (slot, unit) in lf.lfFaceName.iter_mut().zip(face.encode_utf16()) {
