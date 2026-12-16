@@ -261,8 +261,20 @@ fn fill_colors(u: &mut UserColors, path: &str, sys: &SysColors, dark: bool, out:
         (&mut u.hover, &mut r.hover, "hover"),
     ];
     for (slot, name, key) in items {
-        fill(slot, name, &format!("{path}.{key}"), sys, dark, out);
+        fill(slot, name, &config_key(path, key), sys, dark, out);
     }
+}
+
+/// 色の項目の、設定のキー（警告の詳細）。 選択行の色と、ホバーの色は、新しい配置のキーにする（`config-redesign/9`）。
+fn config_key(path: &str, item: &str) -> String {
+    let moved = match (path, item) {
+        ("ui.list.colors", "selected_background") => Some("ui.list.selection.background"),
+        ("ui.list.colors", "selected_foreground") => Some("ui.list.selection.foreground"),
+        ("ui.list.colors", "indicator") => Some("ui.list.selection.indicator_color"),
+        ("ui.list.colors", "hover") => Some("ui.list.colors.hover_background"),
+        _ => None,
+    };
+    moved.map_or_else(|| format!("{path}.{item}"), str::to_string)
 }
 
 fn fill_input(u: &mut InputUserColors, sys: &SysColors, dark: bool, out: &mut Vec<String>) {
@@ -551,7 +563,7 @@ mod tests {
         assert!(missing.is_empty());
         assert_eq!(got.list.hover, Some(shades().dark1));
         let (got, missing) = apply_windows_refs(&user, &sys(None), false);
-        assert_eq!(missing, ["ui.list.colors.hover"]);
+        assert_eq!(missing, ["ui.list.colors.hover_background"]);
         assert_eq!((got.list.hover, got.list.refs.hover), (None, None));
     }
 
@@ -581,8 +593,8 @@ mod tests {
         assert_eq!(
             missing,
             [
-                "ui.list.colors.selected_background",
-                "ui.list.colors.indicator",
+                "ui.list.selection.background",
+                "ui.list.selection.indicator_color",
                 "ui.input.colors.caret",
             ]
         );
@@ -593,6 +605,35 @@ mod tests {
         );
         assert_eq!(got.global.accent, Some(Rgb(0x00, 0x78, 0xD4)));
     }
+    /// 警告の詳細のキーは、設定で書く新しい名前になる。 そのほかの項目は、表と項目の名前をつなぐ。
+    #[test]
+    fn config_redesign_9_the_unavailable_color_keys_use_the_new_setting_names() {
+        let cases = [
+            (
+                "ui.list.colors",
+                "selected_background",
+                "ui.list.selection.background",
+            ),
+            (
+                "ui.list.colors",
+                "selected_foreground",
+                "ui.list.selection.foreground",
+            ),
+            (
+                "ui.list.colors",
+                "indicator",
+                "ui.list.selection.indicator_color",
+            ),
+            ("ui.list.colors", "hover", "ui.list.colors.hover_background"),
+            ("ui.list.colors", "accent", "ui.list.colors.accent"),
+            ("ui.status.colors", "mark", "ui.status.colors.mark"),
+            ("ui.colors", "background", "ui.colors.background"),
+        ];
+        for (path, item, want) in cases {
+            assert_eq!(config_key(path, item), want, "{path} {item}");
+        }
+    }
+
     /// 暗い色（成分が 10 以下）の輝度は、線形の式（÷ 12.92）で求める。 対比は、白に対して約 20.4。
     #[test]
     fn ui_15_6_the_luminance_of_very_dark_colors_uses_the_linear_segment() {

@@ -1373,7 +1373,7 @@ mod tests {
     fn ui_15_9_an_unavailable_accent_falls_back_to_the_style_color_and_is_reported() {
         let user = named_list(WindowsColor::Accent);
         let got = full(UiStyle::Modern, ThemeSetting::Light, &sys(), &user, None);
-        assert_eq!(got.unavailable, ["ui.list.colors.selected_background"]);
+        assert_eq!(got.unavailable, ["ui.list.selection.background"]);
         assert_eq!(
             got.style.list.sel_bg,
             hover_color(sys().window, false),
@@ -1603,7 +1603,7 @@ mod tests {
         );
         assert_eq!(n.style.hover, Rgb(0xF4, 0x67, 0x62));
         let none = full(UiStyle::Modern, ThemeSetting::Light, &sys(), &named, None);
-        assert_eq!(none.unavailable, ["ui.list.colors.hover"]);
+        assert_eq!(none.unavailable, ["ui.list.colors.hover_background"]);
         assert_eq!(none.style.hover, hover_color(none.style.list.bg, false));
         // 領域ごとの指定は、一覧だけが使う（状態の指定は、効かない）。
         let mut status = UserStyle::default();
