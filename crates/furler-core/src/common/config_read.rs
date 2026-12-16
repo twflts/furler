@@ -237,11 +237,10 @@ impl ConfigDoc {
         let joined = path.iter().fold(String::new(), |acc, key| join(&acc, key));
         self.used.borrow_mut().insert(joined.clone());
         // 親の表も、読み済みにする（親が、読まれたキーを持たないと、未知のキーとして報告されるため）。
-        for end in 1..path.len() {
-            let parent = path[..end]
-                .iter()
-                .fold(String::new(), |acc, key| join(&acc, key));
-            self.used.borrow_mut().insert(parent);
+        let mut parent = String::new();
+        for key in path.iter().take(path.len().saturating_sub(1)) {
+            parent = join(&parent, key);
+            self.used.borrow_mut().insert(parent.clone());
         }
         self.skipped.borrow_mut().insert(joined);
     }
