@@ -145,7 +145,8 @@ scripts/
 └── check_release.py           # 配布物の構成、取り込む DLL、README の記載の検査
 build/
 ├── podman_build.sh            # release、audit、check-arm64 の副コマンドを追加する
-├── licenses/                  # ビルドの道具が組み込むランタイムのライセンスの原文（要件 9.6）
+└── licenses/                  # ビルドの道具が組み込むランタイムのライセンスの原文（要件 9.6）
+tests/gui/
 └── verify_nfr.ps1             # V2 の計測の補助（実行ファイルの大きさ、メモリ、CPU、フォルダーの差分）
 Cargo.toml                     # [profile.release]、[workspace.lints]
 deny.toml                      # ライセンスの許可リストと、脆弱性の検査の設定
@@ -183,7 +184,7 @@ sequenceDiagram
 
 - 多重起動の判定は、この図より前に行う。 後から起動したプロセスが、先行するプロセスの一時ファイルを削除しないようにする
 - ウィンドウの作成とホットキーの登録を、スナップショットの復元より先に行う。 復元は、ワーカーが行い、完了するまで検索は「準備中」になる（表示は `ui`）
-- 設定の読み込みの結果（`Diag` のリスト）は、ログに追記し、`ui` に渡す。 再読み込み（`ui` 要件 7.3）も、同じ手順を使う
+- 設定の読み込みの結果（`Diag` のリスト）は、ログに追記し、`ui` に渡す。 再読み込み（`ui` 要件 7.7、`keybindings-modes` 要件 4）も、同じ手順を使う
 
 
 ## Requirements Traceability
@@ -241,6 +242,10 @@ sequenceDiagram
 - 10.1（V2）: 配布物が単独の実行ファイル。 取り込む DLL が OS 標準だけ。 確認: 実機の起動、配布物の検査
 - 10.2（V3）: 自動起動の API（`Run` キー、スタートアップ、タスクの登録）を使わない。 確認: `check_win_api.py`
 - 10.3（V3）: `README.md`（英語）と `README_ja.md`（日本語）の記載。 確認: `check_release.py`
+- 10.4（V3）: 配布物の `tools` に 3 つの実行ファイルを置き、`furler.exe` と同じ静的インポートの検査を行う（「配布物のツール」）。 確認: `check_release.py`
+- 10.5（V1）: `furler-tools` の `inspect.rs`。 確認: 試験（`nfr_10_5_*`）
+- 10.6（V1）: `furler-tools` の `report.rs` と、`furler-win` の `sysinfo.rs`。 確認: 試験（レポートの整形）
+- 10.7（V1）: `furler-tools` の `redact.rs`（`Redactor`）。 確認: 試験（`nfr_10_7_*`）
 
 
 ## Components and Interfaces
@@ -297,7 +302,7 @@ sequenceDiagram
 ##### Service Interface
 
 ```rust
-pub enum Severity { Warn, Error }
+pub enum Severity { Info, Warn, Error }
 
 pub trait DiagKind: Copy {
     fn id(self) -> &'static str;        // 例: "config.unknown_key"
@@ -325,13 +330,13 @@ pub enum Detail {
 
 pub struct Diag { pub severity: Severity, pub id: &'static str, pub message: &'static str, pub detail: Detail }
 impl Diag { pub fn new<K: DiagKind>(kind: K, detail: Detail) -> Diag; }
-pub enum StoreKind { Config, History, Snapshot, Log }
+pub enum StoreKind { Config, History, Snapshot, Log, WindowPos }
 pub struct DiagBag { /* 追加、重複の抑制、件数 */ }
 ```
 
 - Preconditions: `SafeText::from_config` に渡す文字列は、設定ファイルから読んだものだけにする。 ファイル名、検索語、履歴の内容を渡さない（呼び出し箇所を V3 で照合する）
 - Postconditions: `Diag` の表示用の文字列は、1 行で、制御文字を含まない
-- Invariants: `Detail` に、`String` や `&str` を直接受ける変形を加えない（加える場合は、要件 6.3 の再確認の対象）。 `Detail::Path` は、再確認の結果、要件 6.3 に反しないと判断した（読めなかったフォルダーのパスは、検索語、検索結果のファイル名、実行履歴の内容のいずれでもない）。 `SafeText::from_path` の呼び出しは、`watch::skipped` の 1 か所に限る（V3 で照合する）
+- Invariants: `Severity::Info` は、警告の原因が解消したことなど、利用者の対応を要しない出来事に使う。 ログに残り、画面の警告にはならない。 `Detail` に、`String` や `&str` を直接受ける変形を加えない（加える場合は、要件 6.3 の再確認の対象）。 `Detail::Path` は、再確認の結果、要件 6.3 に反しないと判断した（読めなかったフォルダーのパスは、検索語、検索結果のファイル名、実行履歴の内容のいずれでもない）。 `SafeText::from_path` の呼び出しは、`watch::skipped` の 1 か所に限る（V3 で照合する）
 
 
 #### text

@@ -2,7 +2,7 @@
 
 ## Overview
 
-本設計は、`index` の要件（要件 1〜8）を実現する、インデックスの保持、変更の反映、スナップショットの保存と復元を定める。 インデックスは、ファイル名を連続した領域に持つメモリ上の構造で、ディレクトリの木を別に持つ。 変更の反映は、変更イベントを冪等に適用する関数で行い、全体を作り直した結果と一致する。
+本設計は、`index` の要件（要件 1〜9）を実現する、インデックスの保持、変更の反映、スナップショットの保存と復元、項目の種類と属性の記録を定める。 インデックスは、ファイル名を連続した領域に持つメモリ上の構造で、ディレクトリの木を別に持つ。 変更の反映は、変更イベントを冪等に適用する関数で行い、全体を作り直した結果と一致する。
 利用者は、名前をつけた複数のインデックスを定義し、起動時にスナップショットから復元して、すぐに検索できる。 `search` は、本設計の読み取りの契約（`IndexView`）で項目を読み、`watcher-scanner` は、本設計の変更イベントの型で変更を渡す。
 
 
@@ -248,7 +248,7 @@ flowchart TD
 
 ```rust
 pub enum EntryKind { File, Dir }
-pub struct Attrs { pub hidden: bool, pub system: bool, pub reparse: bool }   // path-rules の対象のオプション用
+pub struct Attrs { pub hidden: bool, pub system: bool, pub reparse: bool, pub online_only: bool, pub pinned: bool }   // 前の 3 つは path-rules の対象のオプション用。 後ろの 2 つは種類と属性の記録用（9.1）
 
 pub struct EventPath {
     pub text: String,                 // 絶対パス。 区切りは `\`。 正準化は path-rules が行ったもの
@@ -466,10 +466,10 @@ pub fn cleanup_orphans(storage: &mut Storage, cfg: &IndexConfigSet);
 ### 記録の形（core: `index/flags.rs`、`index/data.rs`）
 
 - `ItemFlags(u8)`: ビット 0 がフォルダー（`DIR`）、ビット 1 が再解析ポイント（`REPARSE`）、ビット 2 がシステム属性（`SYSTEM`）、ビット 3 が内容がローカルにない（`ONLINE_ONLY`。 `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` か `FILE_ATTRIBUTE_OFFLINE`）、ビット 4 がピン留め（`PINNED`。 `FILE_ATTRIBUTE_PINNED`）。 ビット 5〜7 は予約（0）
-- `Attrs` に `online_only` と `pinned` を加え、走査（`FindFirstFileExW` の `dwFileAttributes`）と確認の処理（`GetFileAttributesW`）から得る。 どちらも、ファイルの内容を読まない。 `FILE_ATTRIBUTE_RECALL_ON_OPEN`（`0x00040000`）は、`FILE_ATTRIBUTE_EA` と同じ値で区別できないため使わない。 Cloud Files API は既定で再解析ポイントを隠すため、クラウド上のファイルの判定に、再解析のタグを使わない
+- `Attrs` は `online_only` と `pinned` を持ち、走査（`FindFirstFileExW` の `dwFileAttributes`）と確認の処理（`GetFileAttributesW`）から得る。 どちらも、ファイルの内容を読まない。 `FILE_ATTRIBUTE_RECALL_ON_OPEN`（`0x00040000`）は、`FILE_ATTRIBUTE_EA` と同じ値で区別できないため使わない。 Cloud Files API は既定で再解析ポイントを隠すため、クラウド上のファイルの判定に、再解析のタグを使わない
 - 種類と属性から印を作る処理は、`ItemFlags::from_entry(kind: EntryKind, attrs: Attrs)` の 1 か所だけに置く。 走査（`walk_definition`）、イベントの反映（`apply_added`）、試験は、すべてこの関数を通す
 - `IndexData` は、`item_flags: Vec<u8>` を、`item_dir` と同じ添字（項目の番号）で持つ。 `add_item` は印を受け取る。 圧縮（`compacted`）と `shrink_to_fit` は、ほかの列と同じく詰める
-- メモリは、1 項目 1 バイトである（通常規模の 50 万件で約 0.5 MiB、上限の 100 万件で約 1 MiB。 `nfr` の要件 2.2 の 100 MiB に対して小さい）
+- メモリは、1 項目 1 バイトである（通常規模の 50 万件で約 0.5 MiB、上限の 100 万件で約 1 MiB。 `nfr` の要件 3.2 の 100 MiB に対して小さい）
 - 読み出し: `IndexView::item_flags(id)`。 検索の結果の表示の情報（`ItemInfo`）に `flags` を加える（9.5）
 
 

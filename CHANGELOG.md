@@ -101,6 +101,7 @@ Fix the documentation checkers: `check_ui_format_doc.py` no longer rejects the d
 Fix the READMEs and the default config comments: the key/value wording of `[keys]` and `[keys.external]`, the `truncate` limit of `name`, `transparent` for the caret, `Equal`, `{N:quote}`, the history `--list` and the External Launcher label (DOC-01, DOC-02, DOC-18).
 Include the README images in the release zip, reject same-named files in deeper folders when checking the zip, and count several verification classes in the requirements overview (DOC-04, DOC-05, DOC-06, BLD-02).
 Bring the steering documents, the repository layout, the research links and the verification runbooks in line with the code (DOC-07 to DOC-11).
+Bring the ui, actions, keybindings-modes, nfr, search, index and path-rules design documents and the nfr references in the research notes in line with the requirements and the code (DOC-13 to DOC-17).
 
 
 ## [0.1.0] - 2026-12-11

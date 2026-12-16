@@ -2,7 +2,7 @@
 
 ## Overview
 
-本設計は、`keybindings-modes` の要件（要件 1〜5）を実現する、呼び出しキーの登録、キー割り当て、モードとインデックスの切り替え、設定の再読み込み、終了を定める。 キーの表記、割り当ての検証、既定の割り当て、モードの状態遷移は、OS に依存しない関数として `furler-core` に置き、V1 の自動テストで確認する。 呼び出しキーの登録と、キー入力の取り込みは、`furler-win` に置く。
+本設計は、`keybindings-modes` の要件（要件 1〜6）を実現する、呼び出しキーの登録（`RegisterHotKey` と、低レベル キーボード フックによる受け取り）、キー割り当て、モードとインデックスの切り替え、設定の再読み込み、終了を定める。 キーの表記、割り当ての検証、既定の割り当て、モードの状態遷移は、OS に依存しない関数として `furler-core` に置き、V1 の自動テストで確認する。 フックで受け取る呼び出しキーの判定（`hookmatch`）と、Win の単独押しの再送への対処（`wintap`）も、OS に依存しない状態機械として `furler-core` に置く。 呼び出しキーの登録、フックの設置、キー入力の取り込みは、`furler-win` に置く。
 利用者は、キーごとに機能を割り当て、既定の割り当ての範囲を選び、個別のキーを無効にし、キーボードのフォーカスを入力欄に置いたまま、文字の入力、カーソルの移動、候補の選択、モードの切り替えを続けられる。 設定の再読み込みで、再起動せずに、設定を反映できる。
 
 
@@ -109,11 +109,15 @@ crates/furler-core/src/keys/
 ├── chord.rs        # KeyChord、Mods、Key、解析と正規化
 ├── action.rs       # Action、設定の機能名
 ├── keymap.rs       # KeyMap、既定の割り当て、検証、衝突の検出
+├── hookmatch.rs    # HookMatcher、ModTracker、ResendDetector（フックで受け取る呼び出しキーの判定）
+├── wintap.rs       # WinTapGuard（Win の単独押しの再送への対処）
 ├── controller.rs   # UiMode、Controller、Effect、遷移
 ├── reload.rs       # ReloadPlan、plan_reload
 └── config.rs       # [hotkey] と [keys] の読み取り、診断の種類
 crates/furler-win/src/
 ├── hotkey.rs       # HotkeyService（登録、解除、差分の適用、結果）
+├── hook.rs         # HookService、WinHookApi（低レベル キーボード フックの設置と解除、フックの手続き）
+├── hooktrace.rs    # フックの診断ログ（機能 hook-trace の診断用ビルドだけ。 配布するビルドには含めない）
 └── key_input.rs    # VK と Key の対応、KeyChord の構築、文字の抑止の規則
 ```
 
@@ -279,14 +283,14 @@ pub enum Action {
     MoveUp, MoveDown, MoveFirst, MoveLast, PageUp, PageDown,
     CaretLeft, CaretRight, CaretHome, CaretEnd,
     CloseWindow, NextIndex, PrevIndex, Index(u8 /*1..=9*/),
-    NextSearchMode, ToggleRunMode, StartArgsInput, CopyPath,
+    NextSearchMode, CycleKindFilter, ToggleRunMode, StartArgsInput, StartExternalLauncher, CopyPath,
     RebuildIndex, SaveSnapshot, ClearHistory, ReloadConfig, Quit,
     External(String),
     None,                      // 設定の `none`。 何も実行せず、キーを入力欄に渡さない
 }
 ```
 
-設定の機能名は、`execute`、`toggle_select`、`clear_selection`、`move_up`、`move_down`、`move_first`、`move_last`、`page_up`、`page_down`、`caret_left`、`caret_right`、`caret_home`、`caret_end`、`close_window`、`next_index`、`prev_index`、`index_1`〜`index_9`、`next_search_mode`、`toggle_run_mode`、`start_args_input`、`start_external_launcher`、`copy_path`、`rebuild_index`、`save_snapshot`、`clear_history`、`reload_config`、`quit` である。 外部アプリケーションは、`[keys.external]` の表で、キーに、外部アプリケーションの名前を指定する。 機能名のほかに、値 `none` は、割り当てを外し、キーを入力欄に渡さない指定である（`Action::None`）
+設定の機能名は、`execute`、`toggle_select`、`clear_selection`、`move_up`、`move_down`、`move_first`、`move_last`、`page_up`、`page_down`、`caret_left`、`caret_right`、`caret_home`、`caret_end`、`close_window`、`next_index`、`prev_index`、`index_1`〜`index_9`、`next_search_mode`、`cycle_kind_filter`、`toggle_run_mode`、`start_args_input`、`start_external_launcher`、`copy_path`、`rebuild_index`、`save_snapshot`、`clear_history`、`reload_config`、`quit` である。 外部アプリケーションは、`[keys.external]` の表で、キーに、外部アプリケーションの名前を指定する。 機能名のほかに、値 `none` は、割り当てを外し、キーを入力欄に渡さない指定である（`Action::None`）
 
 
 #### keymap
@@ -330,7 +334,7 @@ impl KeyMap {
 - 番号指定のインデックス: `Alt+1`〜`Alt+9`。 次のインデックスは `F3`、前のインデックスは `Shift+F3`
 - 押し続けの繰り返し（要件 2.15）: `WM_KEYDOWN` の `lParam` のビット 30（直前も押されていた）を、`KeyInput::on_key_event` に渡す。 割り当てた機能が `Action::repeats_while_held`（移動とカーソルの操作だけ真）でなければ、`KeyOutcome::Ignored` を返し、実行せず、入力欄にも渡さない（直後の `WM_CHAR` は捨てる）。 理由: F5 の長押しで、1 回が重い再読み込み（走査スレッドの停止とサービスの再起動）が、キーリピートの数だけ溜まり、離した後も固まる（実機で判明: 2026-11-17）
 - 再読み込みの要求のまとめ（要件 4.5）: `Effect::ReloadConfig` は、すぐに実行せず、`WM_APP_RELOAD` を投稿する（`effects::request_reload`）。 未処理の要求があれば（`App.reload_pending`）、投稿しない。 処理の開始時に、印を下ろしてから実行する。 処理の間に溜まった要求は、その後の 1 回になる。 連打でも、キーリピートの外の経路（通知領域のメニュー）でも同じ
-- 次の検索モード: `F2`。 実行モードの切り替え: `F4`。 設定の再読み込み: `F5`（PoC-09 のモックで、利用者が評価した割り当て）
+- 次の検索モード: `F2`。 種類の絞り込みの切り替え: `F6`（要件 3.9）。 実行モードの切り替え: `F4`。 設定の再読み込み: `F5`（PoC-09 のモックで、利用者が評価した割り当て）
 - 選択の切り替え: `Insert`。 選択の解除: `Ctrl+D`。 対象のフルパスの取得: `Ctrl+Shift+C`。 インデックスの再構築: `Ctrl+F5`。 スナップショットの保存: `Ctrl+S`。 履歴の消去: `Ctrl+Shift+Delete`。 終了: `Ctrl+Q`
 - 外部アプリケーションは、既定の割り当てを持たない。 `Space`、`Home`、`End`、`Backspace`、`Delete`、`Ctrl+Left`、`Ctrl+Right`、`Ctrl+C`、`Ctrl+V`、`Ctrl+X`、`Ctrl+Z` は、割り当てず、入力欄の標準の編集に使う（`Ctrl+A` は、すべて選択でなく、先頭への移動になる。 選択は、`Shift` と方向キーで行う）
 
@@ -357,7 +361,7 @@ pub enum Effect {
     Move(MoveKind), Caret(CaretKind),
     CopyPath, RebuildIndex(usize), SaveSnapshot, RequestClearHistory, ReloadConfig, Quit,
     RunExternal(String),
-    SwitchedSearchMode(Mode), SwitchedIndex(usize), EnteredRunMode, LeftRunMode,   // 表示の更新用
+    SwitchedSearchMode(Mode), SwitchedKindFilter(KindFilter), SwitchedIndex(usize), EnteredRunMode, LeftRunMode,   // 表示の更新用
 }
 pub struct Controller { /* UiMode、ModeState、現在のインデックス、有効なインデックスの数 */ }
 impl Controller {
@@ -375,15 +379,17 @@ pub struct Ctx { pub single_runnable_selected: bool, pub args_method_count: usiz
 - `Run` × `ToggleRunMode`: `Normal` に遷移し、`LeftRunMode`、`Research`
 - `Normal` × `NextSearchMode`: モードが 2 つ以上なら、次のモード（末尾の次は先頭）に切り替え、`SwitchedSearchMode`、`Research`。 1 つなら、効果なし（要件 3.2、3.4）
 - `Normal` × `NextIndex`、`PrevIndex`、`Index(n)`: 有効なインデックスが 2 つ以上のとき、順に（端の次は反対の端）、または `n` 番目に切り替え（`n` が範囲外なら無視）、`SwitchedIndex`、`Research`。 1 つなら、効果なし（要件 3.3、3.4）
+- `Normal` × `CycleKindFilter`: `kind_filter` を、`All`、`Files`、`Folders` の順に切り替え、`SwitchedKindFilter`、`Research`（要件 3.9）。 `Run`、`Args`、`ExternalLauncher` では、効果なし
 - `Run` × `NextSearchMode`、`NextIndex`、`PrevIndex`、`Index(n)`、`StartArgsInput`: 効果なし（要件 3.6）
 - `Normal`、`Args` × `StartExternalLauncher`: `ctx.args_method_count >= 1` なら `ExternalLauncher` に遷移し（入った元を `launcher_from_args` に持つ）、`EnterMethodChoice`。 それ以外は効果なし（要件 3.10、3.11）
 - `ExternalLauncher` × `Move`: `Move` を返す（`ui` が、方法の一覧を動かす）。 `Execute`: `Args` から入った場合は `Args` に遷移して `ConfirmMethodChoice`、`Normal` から入った場合は `Normal` に遷移して `ExecuteMethodChoice`。 `CloseWindow`、`StartExternalLauncher`: 入ったモードに遷移し、`CancelMethodChoice`。 `StartArgsInput`: `Args` から入った場合は、`Args` に遷移して `ConfirmMethodChoice`。 `Normal` から入った場合は、`Args` に遷移し、`args_keeps_launcher_list` を立て、`EnterArgsMode`（方法の一覧は、捨てない）。 `Caret`: `Caret`。 そのほか（`ToggleSelect`、`NextSearchMode` など）は、効果なし
+- `Args`（`args_keeps_launcher_list` が立っていないもの）: `Move` は `Move`、`Execute` は `ExecuteArgs`、`StartArgsInput` は `ctx.single_runnable_selected` が真なら `EnterArgsMode`（モードは `Args` のまま。 対象と入力の扱いは `ui`。 要件 3.8）で、偽なら効果なし。 `CloseWindow` は `Normal` に遷移して `LeaveArgsMode`
 - `Args`（`args_keeps_launcher_list` が立っているもの）: `Move` は `Move`、`Execute` は `ExecuteArgs`、`StartArgsInput` は効果なし、`CloseWindow` と `StartExternalLauncher` は、`Normal` に遷移して `LeaveArgsMode`（フラグを下ろす）。 `reset` でも、フラグを下ろす
 - `Run` × `StartExternalLauncher`: 効果なし（要件 3.11）
 - `Normal` × `StartArgsInput`: `ctx.single_runnable_selected` が真なら `Args` に遷移し、`EnterArgsMode`。 偽なら、`EnterArgsMode` を出さず、`ui` が、引数を渡せないことを示す（要件 `actions/6.4`。 `Controller` は、可否を `Ctx` で受け取るだけである）
 - `Normal` × `CloseWindow`: `HideWindow`。 `Run` × `CloseWindow`: `Normal` に遷移し、`LeftRunMode`、`Research`。 `Args` × `CloseWindow`: `Normal` に遷移し、`LeaveArgsMode`（要件 3.7、`actions/6.5`）
 - `Normal` × `Execute`: `ExecuteSelection`。 `Run` × `Execute`: `ExecuteRun`。 `Args` × `Execute`: `ExecuteArgs`（実行の後の遷移は、`ui` の「実行後のウィンドウの動作」に従う。 `ui` が `reset` を呼ぶ）
-- `ToggleSelect`、`ClearSelection`、`Move`、`Caret`、`CopyPath`、`RunExternal`: `Normal` で、対応する効果を返す。 `Run` では、`Caret` だけを返す（実行モードは、候補を持たない）。 `Args` では、`Caret` だけを返す
+- `ToggleSelect`、`ClearSelection`、`Move`、`Caret`、`CopyPath`、`RunExternal`: `Normal` で、対応する効果を返す。 `Run` では、`Caret` だけを返す（実行モードは、候補を持たない）。 `Args` では、`Caret` と `Move` を返し、`ToggleSelect`、`ClearSelection`、`CopyPath`、`RunExternal` は効果なしである（要件 3.8）
 - `RebuildIndex`、`SaveSnapshot`、`RequestClearHistory`、`ReloadConfig`、`Quit`: すべてのモードで、対応する効果を返す。 `ToggleWindow` は、呼び出しキーの `WM_HOTKEY` が、`Controller` を経由せず、直接 `ui` に渡す（要件 1.3）
 - `reset` は、`Normal`、検索モードの配列の先頭、既定のインデックスに戻す（要件 3.1）。 `ModeState` は、`search` の型を使う
 

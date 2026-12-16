@@ -2,7 +2,7 @@
 
 ## Overview
 
-本設計は、`ui` の要件（要件 1〜14）を実現する、入力ウィンドウ、入力欄と IME、候補の表示、ファイル名の安全な表示、警告とエラーの表示、通知領域のアイコン、フォントと色と DPI、行と状態の書式、領域ごとの書体と色と余白の設定、外観のスタイル（`modern`、`classic`）と角と背景の素材を定める。 画面は、Win32 の API だけで作る。 入力欄は標準の `EDIT` をサブクラス化し、候補の一覧は、1 つの自前の子ウィンドウに、GDI で描画する。 表示の内容を決める処理（ファイル名の安全な変換、行の書式、配色の決定、フォントの選択、候補の移動とスクロール、IME の状態）は、OS に依存しない関数として `furler-core` に置き、V1 の自動テストで確認する。
+本設計は、`ui` の要件（要件 1〜17）を実現する、入力ウィンドウ、入力欄と IME、候補の表示、ファイル名の安全な表示、警告とエラーの表示、通知領域のアイコン、フォントと色と DPI、行と状態の書式、領域ごとの書体と色と余白の設定、ウィンドウの移動と位置の保存とタイトルバー、アイコンの大きさと縮小、外観のスタイル（`modern`、`classic`）と角と背景の素材と透過、文字の装飾、Windows の色への追従、Windows 11 のデザイン ガイドに合わせた既定の外観を定める。 画面は、Win32 の API だけで作る。 入力欄は標準の `EDIT` をサブクラス化し、候補の一覧は、1 つの自前の子ウィンドウに、GDI で描画する。 表示の内容を決める処理（ファイル名の安全な変換、行の書式、配色の決定、フォントの選択、候補の移動とスクロール、IME の状態）は、OS に依存しない関数として `furler-core` に置き、V1 の自動テストで確認する。
 利用者は、呼び出しキーで入力ウィンドウを前面に出し、日本語を含む文字を入力しながら候補を絞り込み、キーボードのフォーカスを入力欄に置いたまま実行できる。 偽装された拡張子と見えない文字は、候補の表示で識別できる。
 
 
@@ -20,7 +20,7 @@
 - 検索、実行、履歴、索引の挙動、キー割り当てとモードの切り替えの規則（それぞれの仕様）
 - 設定を編集する画面（設けない。 設定ファイルを編集する）
 - 候補の行へのサイズと更新日時の表示（索引が持たない）
-- ダーク モードの、公式に文書化されていない部分の描画（タイトル バーを持たない設計で、公式の手段だけを使う）
+- ダーク モードの、公式に文書化されていない部分の描画（タイトル バーとコントロールの描画に、非公開の手段を使わない。 ダーク モードの指定は、文書のある DWM の属性 `DWMWA_USE_IMMERSIVE_DARK_MODE` だけである。 文書のないテーマのクラス `DarkMode_Explorer::TaskDialog` は、ダークの背景と文字の色を読むだけに使い、読めないときは固定値にする。 要件 10.15、16.12）
 
 
 ## Boundary Commitments
@@ -317,7 +317,11 @@ sequenceDiagram
 - 10.15（V2）: `DWMWA_USE_IMMERSIVE_DARK_MODE`（`look.rs`。 要件 13.11）。 確認: 実機の表示（ダークとライトのテーマ、ハイ コントラスト）
 - 13.1〜13.19: 「要件 13: 外観のスタイル、角、背景の素材」の節の「要件との対応」
 - 14.1〜14.17: 「要件 14: 文字の装飾」の節の「要件との対応」
+- 11.1〜11.12: 「要件 11: アイコンの大きさと、行と入力欄の高さ」の節の「要件との対応」
+- 12.1〜12.16: 「要件 12: アイコンの縮小の方式と、縮小した画像の保持」の節の「要件との対応」
 - 15.1〜15.12: 「要件 15: Windows の色への追従」の節の「要件との対応」
+- 16.1〜16.13: 「要件 16: Windows 11 のデザイン ガイドに合わせた既定の外観」の節の「要件との対応」
+- 17.1〜17.11: 「要件 17: ウィンドウの透過」の節の「要件との対応」
 - 9.15（V1）: `[ui.list.font] same_as_input`。 一覧の `face` と `size` の引き継ぎ先を、入力ボックスの解決後の値にする。 確認: T-font
 
 
@@ -408,7 +412,7 @@ elements = [
 ```
 
 - 候補の行の要素の種類: `mark`（選択の記号。 選択されていれば `*`、そうでなければ同じ幅の空白）、`icon`、`name`、`dir`、`kind`（項目の種類。 要件 8.10）、`text`（固定の文字列。 `text` キー）、`space`（`width` 桁の空白）、`fill`（残りの桁を埋める空白）
-- 状態の行の要素の種類: `mode`（検索モード。 実行モードでは `Run`、引数入力モードでは `Args`、External Launcher モードでは `Method`）、`index`（インデックスの名前）、`count`（一致の総数。 総数が 1,000 を超えるときは、`1234 (top 1000)`）、`state`（`Indexing...`、`Scanning...`、`Rebuilding...`）、`selection`（選択した件数）、`notice`（警告の最新と総数）、`filter`（種類の絞り込み。 要件 8.11）、`text`、`space`、`fill`
+- 状態の行の要素の種類: `mode`（検索モード。 実行モードでは `Run`、引数入力モードでは `Args`、External Launcher モードでは `External Launcher`）、`index`（インデックスの名前）、`count`（一致の総数。 総数が 1,000 を超えるときは、`1234 (top 1000)`）、`state`（`Indexing...`、`Scanning...`、`Rebuilding...`）、`selection`（選択した件数）、`notice`（警告の最新と総数）、`filter`（種類の絞り込み。 要件 8.11）、`text`、`space`、`fill`
 - 共通のキー: `color`（`"#RRGGBB"` または、テーマの役割 `"dim"`、`"accent"`）、`bold`（真偽）、`prefix`、`suffix`（値があるときだけ表示する）、`max_width`（桁。 1 以上）、`ellipsis`（既定は `…`）、`truncate`（`"end"`、`"start"`、`"middle"`。 `name` は、拡張子を残すため、`"end"` だけ）。 `text` の `text` キー、`space` の `width` キーは、その種類だけで使える
 - 使えないキーの例: `ext_style`、`safe`（制御文字の可視化と、拡張子を省略しないことを、書式で無効にするキーは存在しない。 要件 8.7）。 `underline`、`italic`、`strike` は、要素のキーとして使える（要件 14）
 - 検証（要件 8.6）: 未知の要素の種類、その種類で使えないキー、値の型の誤り、`max_width` が 0 以下、行が 0 件、`fill` が 1 行に 2 つ以上、を、書式全体の誤りとして扱う。 誤りの書式は、既定の書式にして警告する（候補の行と状態の行は、それぞれ別に扱う）。 `mark` と `name` のない候補の行は、有効である
@@ -1075,7 +1079,7 @@ caret = "#1A1A1A"         # 入力欄のカーソルの色（入力ボックス�
 ```rust
 pub enum UiStyle { Modern, Classic }           // 既定は Modern（要件 13.1）
 pub enum Corner { System, Round, Small, Square }
-pub enum Backdrop { None, Mica, Acrylic, MicaAlt }
+pub enum Backdrop { None, Mica, Acrylic, MicaAlt, Transparent, Layered }   // Transparent は面だけを透かす方式、Layered はウィンドウの全体を透かす方式（要件 17）
 pub struct StyleDefaults {
     pub corner: Corner,
     pub backdrop: Backdrop,
@@ -1104,16 +1108,17 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 | `[ui.window] corner`       | `system`  | `round`  |
 | `[ui.window] backdrop`     | `none`    | `none`   |
 
-不透明度（%。 どちらのスタイルも同じ）:
+不透明度（%。 背景の素材または `transparent` を使う間の既定）:
 
-| 部分                       | 既定                              |
-|----------------------------|-----------------------------------|
-| 入力ボックスの中           | 100                               |
-| 候補の一覧と状態の行の中   | ライト 50、ダーク 30（`ui/16.7`） |
-| マージン（3 つの区画とも） | 0                                 |
-| 選択した行                 | 100                               |
+| 部分                       | `modern`                          | `classic`                                        |
+|----------------------------|-----------------------------------|--------------------------------------------------|
+| 入力ボックスの中           | 100                               | 100                                              |
+| 候補の一覧と状態の行の中   | ライト 50、ダーク 30（`ui/16.7`） | 素材は 0、`transparent` は 50 と 30（`ui/17.2`） |
+| マージン（3 つの区画とも） | 0                                 | 0                                                |
+| 選択した行                 | 100（書いたときの扱いは下記）     | 100                                              |
 
-- 既定は、入力ボックスを不透明、マージンを素材、一覧と状態の行の中を、背景の色の薄い層（素材の上の内容の層。 `ui/16.7`）にした。 層を使わない（素材だけ）場合は、`background_opacity = 0` を指定する。 入力ボックスの中を半透明にするかは、利用者が `[ui.input] background_opacity` で選ぶ（PoC-17 では 70 % で読みやすかった）
+- `modern` の既定は、入力ボックスを不透明、マージンを素材、一覧と状態の行の中を、背景の色の薄い層（素材の上の内容の層。 `ui/16.7`）にする。 `classic` は、素材を使う間、従来どおり、一覧と状態の行の中も素材だけにする。 `modern` で層を使わない（素材だけ）場合は、`background_opacity = 0` を指定する。 入力ボックスの中を半透明にするかは、利用者が `[ui.input] background_opacity` で選ぶ（PoC-17 では 70 % で読みやすかった）
+- 層の既定を使う条件は、スタイルが `modern` か、背景の素材が `transparent` であること（`UiSettings::layer_dark`）。 背景の素材が `none` と `layered` のときは、すべての部分を 100 にする（「値の決め方」）
 
 書体:
 
@@ -1124,12 +1129,12 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 配色:
 
 - `classic`: `palette` は `None`。 従来の `resolve_palette`（ライトはシステムの色、ダークは組み込みのダークの配色）を使う
-- `modern`: 下の表の配色を使う。 ライトは OS の色から、ダークは固定の背景と文字から求める（要件 16.11）。 `style_palette(style, dark, sys)` が、`SysColors` を受け取る。 薄い文字は `derive_dim`、強調と記号の読みやすさは `ensure_contrast`（どちらも `wincolor.rs`）
+- `modern`: 下の表の配色を使う。 ライトは OS の色から、ダークは、OS のテーマから取得した背景と文字（取得できないとき、または値が妥当でないときは固定値）から求める（要件 16.11、16.12。 取得の方法は「ダークの背景と文字の取得」）。 `style_palette(style, dark, sys)` が、`SysColors` を受け取る。 薄い文字は `derive_dim`、強調と記号の読みやすさは `ensure_contrast`（どちらも `wincolor.rs`）
 
 | 項目                  | ライト                                                                  | ダーク                               |
 |-----------------------|-------------------------------------------------------------------------|--------------------------------------|
-| `background`          | `COLOR_WINDOW`                                                          | `#202020`（固定）                    |
-| `foreground`          | `COLOR_WINDOWTEXT`                                                      | `#EEEEEE`（固定）                    |
+| `background`          | `COLOR_WINDOW`                                                          | OS から取得（固定値は `#202020`）    |
+| `foreground`          | `COLOR_WINDOWTEXT`                                                      | OS から取得（固定値は `#EEEEEE`）    |
 | `selected_background` | 背景に黒を 4 %                                                          | 背景に白を 6 %                       |
 | `selected_foreground` | `foreground` と同じ                                                     | 同じ                                 |
 | `dim`                 | 背景に `foreground` を 55 %（対比 4.5 まで増やす）                      | 同じ式                               |
@@ -1148,7 +1153,7 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 pub fn resolve_style(style: UiStyle, theme: ThemeSetting, os_dark: bool, high_contrast: bool, sys: &SysColors, user: &UserStyle) -> Style;
 pub fn resolve_spacing(style: UiStyle, user: &UserSpacing) -> StyleSpacing;   // UserSpacing は、項目ごとの Option。 UiSettings::spacing が layout::Spacing に直す
 pub fn effective_backdrop(user: Option<Backdrop>, high_contrast: bool) -> Backdrop;   // どちらのスタイルも既定は None
-pub fn resolve_opacity(backdrop: Backdrop, user: &UserOpacity, colors: &UserStyle) -> Opacities;
+pub fn resolve_opacity(backdrop: Backdrop, user: &UserOpacity, colors: &UserStyle, layer_dark: Option<bool>) -> Opacities;   // layer_dark: 素材の上の層を使う配色か。 Some(配色がダークか) か None（要件 16.7、17.2）
 pub fn sections(layout: &Layout) -> Sections;                            // core: layout.rs
 pub fn opacity_alpha(percent: u8) -> u8;                                  // 0〜100 % を 0〜255 にする（四捨五入）
 pub fn backdrop_hidden(in_use: Backdrop, opacities: &Opacities) -> bool; // ui.backdrop_hidden の判定
@@ -1161,7 +1166,7 @@ pub fn effective_corner(user: Option<Corner>, style: UiStyle) -> Corner;
 - 寸法: 領域の指定、全体の指定（`[ui.input] border_width` だけが持つ）、スタイルの既定の順。 寸法の設定は、従来、読み取りで既定値を入れていた。 これを、項目ごとの `Option` にし、`resolve_spacing` でスタイルの既定を入れる
 - 角と背景の素材: 利用者の指定、スタイルの既定の順。 ハイ コントラストの間は、背景の素材を `None` にする（要件 13.10）
 - 不透明度（`resolve_opacity`）: 引数の `backdrop` は、実際に使う素材（`backdrop_in_use` の結果。 ハイ コントラストと、属性の指定の失敗を反映した値）である。 これが `None` なら、すべて 100 にする（素材を表示できない間に、半透明の面が黒く見えないため）。 それ以外は、部分ごとに次の順で決める（要件 13.14）
-    - 領域の中（入力、一覧、状態）: 領域の `background_opacity`、`[ui.window] background_opacity`、背景の色の指定（その領域か全体に `background` があれば 100）、スタイルの既定（入力 100、ほか 0）
+    - 領域の中（入力、一覧、状態）: 領域の `background_opacity`、`[ui.window] background_opacity`、背景の色の指定（その領域か全体に `background` があれば 100）、スタイルの既定（入力 100。 一覧と状態は、上の表のとおり）
     - マージン: 領域の `margin_opacity`、`[ui.window] margin_opacity`、`[ui.window] background_opacity`、全体の背景の色の指定（`[ui.colors] background` があれば 100）、スタイルの既定（0）
     - 選択した行: `[ui.list] selected_background_opacity`、既定 100。 全体の既定を引き継がない（`classic`）。 理由: 全体を半透明にしても、選択した行は、どの候補を選んでいるかを示すため、既定では不透明に保つ。 `modern` は、利用者が `[ui.list] background_opacity`（なければ `[ui.window] background_opacity`）を書いたときだけ、その値を既定にする（要件 16.13。 実機で、背景 25 % のとき、不透明な選択行だけが浮いて見えたため）。 書かないときの層の既定（50、30）には合わせない。 薄い塗り（黒 4 %、白 6 %）が、ほぼ見えなくなるため
     - 背景の色の指定を、不透明度の指定より後に置く理由: 不透明度を書かない利用者の、背景の色の指定の意味（その色で塗る）を変えないため（従来の扱い）。 色と不透明度を両方書くと、その色が半透明になる（例: `[ui.window] background_opacity = 50` のとき、`[ui.list.colors] background` の色も 50 % で塗る）
@@ -1242,14 +1247,14 @@ pub struct Sections { pub input: Rect, pub list: Rect, pub status: Rect }   // �
 
 ### 診断
 
-| 種類                      | 重さ | 文（画面）                                                            |
-|---------------------------|------|-----------------------------------------------------------------------|
-| `ui.backdrop_unsupported` | 警告 | `This version of Windows cannot show the backdrop. It is turned off.` |
-| `ui.corner_unsupported`   | 警告 | `This version of Windows cannot round the window corners.`            |
-| `ui.backdrop_hidden`      | 警告 | `The backdrop is hidden because every part is opaque.`                |
-| `ui.opacity_ignored`      | 警告 | `The opacity settings have no effect without a backdrop.`             |
+| 種類                      | 重さ | 文（画面）                                                                 |
+|---------------------------|------|----------------------------------------------------------------------------|
+| `ui.backdrop_unsupported` | 警告 | `This version of Windows cannot show the backdrop. It is turned off.`      |
+| `ui.corner_unsupported`   | 警告 | `This version of Windows cannot round the window corners.`                 |
+| `ui.backdrop_hidden`      | 警告 | `The backdrop is hidden because every part is opaque.`                     |
+| `ui.opacity_ignored`      | 警告 | `The area opacity settings have no effect without a translucent backdrop.` |
 
-- `ui.backdrop_hidden`: 背景の素材が `None` 以外で、すべての部分（3 つの区画の中とマージン、選択した行）の不透明度が 100 の場合に出す。 描き方は、指定どおりにする。 文を、`The backdrop is hidden because every part is opaque.` に変える
+- `ui.backdrop_hidden`: 背景の素材が `None` 以外で、すべての部分（3 つの区画の中とマージン、選択した行）の不透明度が 100 の場合に出す。 描き方は、指定どおりにする。 画面の文は、表のとおりである（`transparent` でも同じ文を使う）
 - 値の誤り（`style`、`corner`、`backdrop` の未知の値、型の誤り、`border_width` の範囲外、`size` の有限でない値と負の値、不透明度の範囲外と小数、`caret` の色の書式の誤り）は、既存の `config.invalid_value` で、その項目だけ引き継ぎ先にして警告する（要件 13.12）
 - 画面の文には、内部情報（HRESULT、関数名）を含めない。 HRESULT の値は、ログの詳細（`detail`）にだけ残す
 
@@ -1814,7 +1819,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 - `settings.rs`:
     - `WindowSettings` に `window_opacity: Option<u8>`（10〜100）を足し、`UiSettings::window_alpha(backdrop)` が、`Layered` のときの値（既定 80）を返す。 範囲外、小数、型の誤りは、既存の不透明度と同じ規則（`config.invalid_value` 系の診断）で、その項目だけ既定にする
     - `layer_dark(os_dark, backdrop)` に、使う `Backdrop`（`in_use`）を足す。 `Transparent` のときは、スタイルによらず `Some(配色がダークか)`、それ以外は従来どおり（`modern` だけ）。 要件 16.13 の「選択した行が、一覧の不透明度に合わせる」条件（`layer_dark` が `Some`）も、`transparent` では `classic` に及ぶ
-    - 診断 `ui.opacity_ignored` の文を、「素材（または透過）がない、または全体の透過のため、不透明度の指定は効かない」旨に直す（ID は変えない）
+    - 診断 `ui.opacity_ignored` の文は、`The area opacity settings have no effect without a translucent backdrop.` である。 素材と `transparent` がない間と、`layered` の間の両方で、同じ文を使う
 - ハイ コントラスト: 既存の `effective_backdrop` が、すべての値を `None` にする（要件 13.10）。 新しい値も、同じ規則に従う
 
 
@@ -1839,7 +1844,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 - `window_opacity` が 10 未満: 値の誤りとして、既定の 80 % にする（ウィンドウを見失う値を、受け付けない）
 - 透明効果（`EnableTransparency`）が無効: 2 つの方式とも、有効のときと同じ表示だった（PoC-20）。 特別な処理をしない
 - タイトルバーの表示との併用: `WS_CAPTION` の有無を切り替えても、`WS_EX_LAYERED` と拡張を渡し直す（既存の `sync_attributes` の流れ）。 実機で確かめる
-- `transparent` で、不透明度がすべて 100 %: `ui.backdrop_hidden`（素材が見えない警告）と同じ扱いで、警告する。 文は「背景の素材」を「背景の素材または透過」にする
+- `transparent` で、不透明度がすべて 100 %: `ui.backdrop_hidden`（素材が見えない警告）と同じ扱いで、警告する。 画面の文も同じである
 
 
 ### 要件との対応

@@ -17,7 +17,7 @@
 
 - 管理者としての実行（要件 2.8）、履歴の保存と順位（`history-ranking`）
 - 実行や選択のキー操作（`keybindings-modes`）、エラーの表示、選択の表示、ウィンドウの動作（`ui`）
-- `cmd.exe` を経由するスクリプトへの引数の受け渡し（`.bat` と `.cmd` は、引数入力の対象にしない）
+- `cmd.exe` の特殊文字を含む引数を、`.bat` と `.cmd` へ渡すこと（引数入力の対象にするが、特殊文字を含む場合は、実行せずに拒否する。 要件 3.8、6.10）
 
 
 ## Boundary Commitments
@@ -280,7 +280,7 @@ pub fn resolve_bare_exe(name: &str, lookup: &dyn Fn(&str) -> Option<String>, fs:
 pub trait Fs { fn exists(&self, path: &str) -> bool; fn is_dir(&self, path: &str) -> bool; fn exists_exact(&self, parent: &str, name: &[u16]) -> bool; }
 ```
 
-- 引数の書式は、文字列の配列とする。 配列の要素が、1 つの引数になる。 要素の中の `{path}` は、対象のフルパスに置き換える。 `{paths}` は、要素の全体がこれだけのとき、対象リストの全件を、それぞれ 1 つの引数として、その位置に展開する。 要素の一部にある `{paths}` と、未知の `{...}` は、通常の文字として扱う（設定の誤りにしない）
+- 引数の書式は、文字列の配列とする。 配列の要素が、1 つの引数になる。 要素の中の `{path}` は、対象のフルパスに置き換える。 `{paths}` は、要素の全体がこれだけのとき、対象リストの全件を、それぞれ 1 つの引数として、その位置に展開する。 要素の一部にある `{paths}`、`{args}`、`{N}`、`{N:quote}` は、展開せず、書いた文字のまま渡し、`external.placeholder_partial` で警告する（定義は有効のまま。 要件 3.14）。 未知の `{...}` は、通常の文字として扱う（警告しない）
 - 名前の未指定、重複、`exe` の未指定は、その定義を無効にして警告する（要件 3.9）。 `exe` が存在しない定義は、有効のまま警告する（起動時）。 実行されたときは、再度確認して、`PlanError::ExternalMissing` にする（要件 3.10）
 - 名前だけの `exe`（パスの区切りがない）は、読み込みのときに `resolve_bare_exe` で絶対パスにして、`ExternalApp::exe` に持つ（要件 3.11）。 探す場所は、`PATH` の絶対パスの項目（順序どおり）、`%SystemRoot%\System32`、`%SystemRoot%` である。 カレント ディレクトリと、`PATH` の相対の項目は探さない（`ShellExecuteExW` は、パスのない `lpFile` に、カレント ディレクトリを仮定するため。 Furler のカレント ディレクトリは、利用者が起動した場所であり、第三者がファイルを置けるフォルダーでありうる）。 拡張子は、環境変数 `PATHEXT`（未定義なら `.com;.exe;.bat;.cmd`）の順に補う。 解決後の拡張子で、`.bat`、`.cmd` の判定（要件 3.8）を行う。 `PATH` の変更は、設定の再読み込みで反映する。 見つからない名前（`App Paths` で解決される名前など）は、名前のまま持つ。 実行ファイルの検索を、`SearchPathW` に委ねない（`lpPath` が `NULL` のとき、探す順序がレジストリの値 `SafeProcessSearchMode` に依存し、カレント ディレクトリが先になりうるため）
 - `Accepts` は、`{paths}` があれば `Many`、`{path}` だけなら `One`、どちらもなければ `None`（対象を受け取らず、書式の引数だけで起動する）である
@@ -302,21 +302,21 @@ pub fn parse_run_input(input: &str, lookup: &dyn Fn(&str) -> Option<String>, fs:
 ```rust
 pub struct LaunchStep { pub file: String, pub params: Option<String>, pub dir: String, pub notify: Vec<AbsPath>, pub exact: Option<Box<[u16]>> }
 pub struct LaunchPlan { pub steps: Vec<LaunchStep> }
-pub enum PlanError { TooManyTargets { max: usize }, MultipleNotAccepted, CommandLineTooLong, CmdMeta(char), ArgsNotSupported, ExternalMissing, NothingToRun, UnrepresentableName }
+pub enum PlanError { TooManyTargets { max: usize }, MultipleNotAccepted, CommandLineTooLong, CmdMeta(char), ArgsNotSupported, ExternalMissing, NothingToRun, UnrepresentableName, KindNotAccepted { accepts: AcceptedKinds }, TypedArgInvalid }
 
 pub const MAX_TARGETS: usize = 10;
 pub fn plan_open(targets: &[Target]) -> Result<LaunchPlan, PlanError>;
 pub fn plan_external(app: &ExternalApp, targets: &[Target], fs: &dyn Fs) -> Result<LaunchPlan, PlanError>;
-pub fn plan_args(target: &Target, args: &str) -> Result<LaunchPlan, PlanError>;
+pub fn plan_external_with_args(app: &ExternalApp, targets: &[Target], typed_text: &str, fs: &dyn Fs) -> Result<LaunchPlan, PlanError>;
 pub fn plan_run(input: &RunInput, profile_dir: &str) -> LaunchPlan;
 pub fn plan_args(method: &ArgsMethod, target: &Target, args: &str, fs: &dyn Fs) -> Result<LaunchPlan, PlanError>;
 ```
 
 - `plan_open`: 件数が 10 を超えたら `TooManyTargets`（要件 2.6）。 対象ごとに、`file` = パス、`params` なし、`dir` = 親のディレクトリ、`notify` = そのパスの step を作る。 親がない（ドライブの根）の場合は、`dir` をパスの根にする
 - `plan_external`: `exe` の存在を確認する（`ExternalMissing`）。 孤立したサロゲートを含む名前の対象（`Target.exact` が `Some`）は、置換済みのパスが別の名前になるため、`UnrepresentableName` で拒否する（全体レビュー A2）。 `Accepts::One` で対象が複数なら `MultipleNotAccepted`（要件 3.4）。 `exe` が `.bat`、`.cmd`、`cmd.exe`（名前だけの `cmd` を含む。 大文字小文字を区別しない）、または、絶対パスに解決できなかった名前だけの指定（`.exe` と `.com` を明示したものを除く）のとき、対象のパスに `cmd_meta_in` が見つかれば `CmdMeta`（要件 3.8）。 引数を、書式から作り、`join_args` で連結する（`.bat` と `.cmd` だけ `force`。 `cmd.exe` では、`/c` が引用符で囲まれてスイッチとして解釈されなくなるため、`force` にしない）。 `exe` のパスと合計した長さが上限を超えたら `CommandLineTooLong`（要件 3.6）。 `dir` は、定義の値、なければ最初の対象の親（要件 3.7）。 `notify` は、渡した対象のすべてである。 step は 1 つである
-- `plan_args`: 方法ごとの計画は、「要件 6.9〜6.16: 引数つきの起動の方法」に書く。 `params` は、入力のままである（`launch` では、書式の引数の後ろに続ける）。 `file` と `params` は別の引数で渡るため、対象のパスの引用は要らない（要件 6.3）。 `dir` は、対象の親（要件 6.2）。 `notify` は、対象だけである（引数を含めない。 要件 6.6）
+- `plan_args`: 方法ごとの計画は、「要件 6.9〜6.25: 引数つきの起動の方法」に書く。 `params` は、入力のままである（`launch` では、書式の引数の後ろに続ける）。 `file` と `params` は別の引数で渡るため、対象のパスの引用は要らない（要件 6.3）。 `dir` は、対象の親（要件 6.2）。 `notify` は、対象だけである（引数を含めない。 要件 6.6）
 - `plan_run`: `file` = 対象、`params` = 引数（空なら `None`）、`dir` = `profile_dir`（要件 4.5）、`notify` は空である（実行モードの入力は、索引の項目ではなく、履歴に通知しない）
-- 引数入力モードに入れる対象は、`ArgsPolicy::methods_of(target)` が空でないもの。 既定は、`.exe` と `.com` だけ。 その他の拡張子は、設定（`[[args_ext]]`）で足す
+- 引数入力モードに入れる対象は、`ArgsPolicy::methods_of(target)` が空でないもの。 内蔵の既定は、`.exe`、`.com`、`.lnk`、`.bat`、`.cmd`（要件 6.4）。 その他の拡張子は、設定（`[[args_ext]]`）で足す
 
 
 #### report
@@ -377,7 +377,7 @@ pub fn path_text(paths: &[AbsPath]) -> String;     // 1 件ごとに \r\n で区
 - Mutation Testing: `actions/plan.rs`、`actions/external.rs`、`actions/target.rs` の変更した範囲
 
 
-## 要件 6.9〜6.16: 引数つきの起動の方法
+## 要件 6.9〜6.25: 引数つきの起動の方法
 
 利用者が、拡張子ごとに、引数つきの起動の方法を指定できる。 実機の結果（PoC-19。 `docs/poc/poc19_assoc_args.md`）: `ShellExecuteExW` の `lpParameters` は、`.exe`、`.bat`、`.cmd`、`.vbs`、`.lnk` で実行先へ渡り、空白を含む引数の分割も保たれる。 `.lnk` 自身の引数があれば、渡した引数は、その後ろに追記される。 `.bat` だけが、引数の `&` の後ろを、別のコマンドとして実行した。 方法の定義は、`[[external]]` を使う。
 
@@ -430,7 +430,7 @@ external_name = "MyBatchRunner"
 - `{args}`: 入力の全体を、入力のまま、その位置に差し込む（分割も引用もしない）
 - `{1}`〜`{9}`: 入力の N 番目を、引用符を付けずに、差し込む。 値に空白があれば、起動されたプログラムが、複数の引数に分ける（入力が `"vim: mode"` なら、`vim: mode` が差し込まれる）。 値に `"` を含むときは、実行しない
 - `{1:quote}`〜`{9:quote}`: 入力の N 番目を、1 つの引数として、必要なときだけ引用符で囲んで、差し込む（入力が `"vim: mode"` なら、`"vim: mode"`）
-- これらは、要素の全体が指定だけのときに限る（`{paths}` と同じ）。 要素の一部に書いたときは、通常の文字として扱う（未知の波括弧と同じ）
+- これらは、要素の全体が指定だけのときに限る（`{paths}` と同じ）。 要素の一部に書いたときは、展開せず、書いた文字のまま渡し、`external.placeholder_partial` で警告する（要件 3.14。 定義は有効のまま）
 - 該当する入力がない（N 番目がない、入力が空、引数入力のモードを使わない実行）要素は、省く
 - `args` に、これらのどれもないときは、末尾に `{args}` があるものとして扱う（入力が、`args` の後ろに続く）
 
@@ -509,7 +509,7 @@ pub fn plan_args(method: &ArgsMethod, target: &Target, args: &str, fs: &dyn Fs) 
 pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。 CommandLineToArgvW と同じ規則
 ```
 
-`ExternalApp` の `args`（書式）は、文字列の配列のままで、解釈（`{args}`、`{N}`、`{N:quote}`）を、`plan` の展開に足す。 `can_take_args` は、`!methods_of(..).is_empty()` に置き換える。 `plan_args` は、方法を引数に取る。 選ぶ操作を足すときは、呼び出し側が、選んだ方法を渡すだけで、`plan_args` と設定の形を変えない。 `furler-core` の純粋なロジックだけで構成し、Win32 の呼び出しは、変えない（`shell.rs` の `ShellExecuteExW` を、そのまま使う）。
+`ExternalApp` の `args`（書式）は、文字列の配列のままで、解釈（`{args}`、`{N}`、`{N:quote}`）を、`plan` の展開に足す。 `can_take_args` は、`!methods_of(..).is_empty()` に置き換える。 `plan_args` は、方法を引数に取る。 方法を選ぶ操作（下の「方法の選択」）は、呼び出し側が、選んだ方法を渡すだけで、`plan_args` と設定の形を変えない。 `furler-core` の純粋なロジックだけで構成し、Win32 の呼び出しは、変えない（`shell.rs` の `ShellExecuteExW` を、そのまま使う）。
 
 
 ### 内蔵の方法を一覧に混ぜる
@@ -560,6 +560,7 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 - 入力の分割は、`CommandLineToArgvW` と同じ規則とする。 起動されたプログラムが、引数を同じ規則で分けるため、挙動が一致する
 - PowerShell の実行ポリシーは、変えない（`-ExecutionPolicy Bypass` を、例に書かない）。 `.ps1` の既定の関連付けはエディターで、`open` では、引数が実行されないため、`[[external]]` の定義で、`powershell.exe -File` を使う
 - 内蔵の方法と外部アプリケーションを混ぜるために、`external_name` に予約名 `open`、`cmd` を書く形にした（利用者の選択）。 既存の `use`、`external_name` の書き方は、そのまま動く。 順序を自由に決められ（外部アプリケーションを既定にして、`open` を 2 番目にもできる）、一覧が 1 か所で読める。 却下した案: `use` に内蔵の方法を、`external_name` に外部アプリケーションを足す形（`open` を先頭にしか置けない）。 `use` を表の配列にする形（書く量と、読み込みの検査が増える）
+- `cmd` の拒否する文字は、`& | < > ^ % !`（位置を問わない）とする。 実機（PoC-19 の `--cmdchars`）で、`& | < >` は解釈され、`%` は引用符の中でも展開され、`^` は引用符の外で消えた。 `( ) @ , ; =` と、対にならない `"` は、そのまま渡るため、拒否しない。 `!` は、既定では解釈されないが、遅延展開を有効にした環境があるため、拒否する
 - `open` の `.lnk` は、入力に `cmd.exe` の特殊文字があるときだけ、実行先を読む（`actions/lnk.rs` の `local_target`）。 実行先が `.bat`、`.cmd`、`cmd.exe` のとき、または特定できないとき（固定ドライブでないものを含む）は、拒否する。 実機（PoC-19 の `--lnkbat`）で、実行先が `.bat` と `cmd.exe` のショートカットは、引数の `&` の後ろを実行した。 `.lnk` を一律に拒否しないのは、ブラウザーのショートカットに `&` を含む URL を渡す使い方を残すためである。 実行先が PowerShell などの別の解釈系の場合は、検査しない
 
 
@@ -582,15 +583,9 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 
 ### 試験
 
-- V1（`furler-core`）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）。 設定の読み込み（内蔵の既定、既定の上書きと無効化、`args_input`、文字列と配列の両方、`ext` の複数、拡張子ごとに別の `external_name`、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、`name = "open"` の外部アプリケーションが衝突しないこと、各異常、名前の解決）。 `plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）。 `cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さの上限）。 入力の分割（空白、引用符、`\"`、閉じない引用符、空）。 埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への既定の連結、要素の一部に書いた場合、`{N}` の `"`、`.bat` の `exe` での検査）
+- V1（`furler-core`）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）。 設定の読み込み（内蔵の既定、既定の上書きと無効化、`args_input`、文字列と配列の両方、`ext` の複数、拡張子ごとに別の `external_name`、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、予約名（`open`、`cmd`）の `[[external]]` の警告と無効化、各異常、名前の解決）。 `plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）。 `cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さの上限）。 入力の分割（空白、引用符、`\"`、閉じない引用符、空）。 埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への既定の連結、要素の一部に書いた場合、`{N}` の `"`、`.bat` の `exe` での検査）
 - 変異テスト: `ArgsPolicy`、`plan_args`、入力の分割、設定の読み込みを対象にする。 サンドボックスで実行し、生存は 2 周まで
 - V2（実機）: `Tab` で、既定と設定の拡張子だけが引数入力のモードに入り、`args_input = false` の拡張子が入らないこと。 試験用の設定で、`.txt` を、`echoargs.exe` の `[[external]]` で、`{1}` と `{2:quote}` を使って起動し、受け取った引数を確かめる（GUI の試験データの方針: Enter を送ってよいのは、`echoargs.exe` などに限られる設定）。 `open` の引数の渡り方は、PoC-19 の結果で確認済み
-
-
-### 未決
-
-1. `cmd` の拒否する文字: `& | < > ^ % !`（位置を問わない）とする。 実機（PoC-19 の `--cmdchars`）で、`& | < >` は解釈され、`%` は引用符の中でも展開され、`^` は引用符の外で消えた。 `( ) @ , ; =` と、対にならない `"` は、そのまま渡るため、拒否しない。 `!` は、既定では解釈されないが、遅延展開を有効にした環境があるため、拒否する
-2. 方法を選ぶ操作（キー、表示、既定の方法の名前の指定）: 後の拡張とする。 今回は、設定の形と、`plan_args` の形だけを、拡張できるようにする
 
 
 ## Data Models
@@ -628,7 +623,7 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 - T-external（3.1、3.9〜3.11）: 名前なし、重複、`exe` なし、環境変数が未定義、`args` の型の誤り、`{path}`、`{paths}`、未知の `{x}`、`Accepts` の判定、`exe` が存在しない場合の警告。 名前だけの `exe` の解決（`PATH` の順序、相対の項目とカレント ディレクトリの除外、`PATHEXT` の順、`.cmd` への解決、解決できない名前）
 - T-runmode（4.2〜4.4、4.6）: 空、空白だけ、環境変数（定義済み、未定義）、全体が存在するパス（空白を含む）、引用符の先頭、引用符が閉じない、先頭の語、URL、引数の空白の保存
 - T-plan（2.4〜2.6、3.2〜3.8、6.2〜6.4、6.10、6.11、6.15、6.16）: 件数 10 と 11、親のないパス、`{path}` に複数の対象、`{paths}`、`.bat` とメタ文字、`.cmd`、長さの超過、作業ディレクトリの既定、`plan_args` の方法ごとの `file`、`params`、`dir`、`notify`（`open`、`cmd`、`external`）、`cmd` の拒否（各特殊文字、引用符の中の特殊文字、対にならない引用符の許可、対象のパス、長さ）、`external` の入力の埋め込み（`{args}`、`{N}`、`{N:quote}`、省略、末尾への連結）と `exe` の不存在
-- T-args-policy（6.1、6.4、6.9、6.12〜6.14）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）、内蔵の既定、既定の上書きと無効化（`args_input`）、文字列と配列、拡張子ごとに別の一覧（`txt` と `md`）、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、名前が `open` の外部アプリケーションが衝突しないこと、各設定の誤り、引数が入力のままであること
+- T-args-policy（6.1、6.4、6.9、6.12〜6.14）: 拡張子の照合（大文字小文字、最後の拡張子、拡張子なし、フォルダー）、内蔵の既定、既定の上書きと無効化（`args_input`）、文字列と配列、拡張子ごとに別の一覧（`txt` と `md`）、既定の方法（最初の内蔵の方法。 なければ先頭）、後の定義による置き換え、予約名（`open`、`cmd`）の `[[external]]` の警告と無効化、各設定の誤り、引数が入力のままであること
 - T-lnk（5.9）: 公式の実例と同じ配置、Unicode の優先、`LinkInfo` なし、`ForceNoLinkInfo`・`HasDarwinID`・`PreferEnvironmentPath`、非 ASCII・UNC・環境変数、壊れた入力で異常終了しないこと。
 - T-report（2.7、5.3、5.5〜5.8、6.6）: 成功と失敗の混在、1223、存在しない対象、履歴への通知が成功だけであること、引数が履歴に渡らないこと、エラーの分類
 - T-clip（6.7）: 1 件、複数件、区切りと末尾、サロゲート ペアの名前
@@ -666,7 +661,7 @@ pub fn split_typed_args(text: &str) -> Vec<String>;               // quote.rs。
 ### 実機で未確認の事項
 
 - 260 文字を超えるパスの `ShellExecuteExW` での実行（`\\?\` の可否）。 扱えない場合は、`nfr/7.3` を修正する案を、利用者に確認する
-- `.lnk` への引数（現在は渡さない側）と、`ShellExecuteExW` の `lpParameters` の長さの上限
+- `ShellExecuteExW` の `lpParameters` の長さの上限
 - `SEE_MASK_NOASYNC` の要否（PoC の指定と同じにする）
 - 利用者の目視で、実行したアプリが最前面に出たこと（PoC-08: 6 件すべて）。 他の PC での再確認
 
