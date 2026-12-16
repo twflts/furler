@@ -18,7 +18,8 @@ from pathlib import Path
 REQUIREMENT_HEADING = re.compile(r"^### Requirement (\d+): .+$")
 ANY_REQUIREMENT_HEADING = re.compile(r"^### Requirement\b")
 CRITERION_LINE = re.compile(r"^(\d+)\. (.+)$")
-VERIFICATION_CLASS = re.compile(r"（検証: (V[123])）$")
+# 検証区分は 1 つ、または「、」で区切った複数（例: `（検証: V1、V2）`。 V1 の自動試験と V2 の実機の確認の両方が要る基準）。
+VERIFICATION_CLASS = re.compile(r"（検証: V[123](?:、V[123])*）$")
 ENGLISH_EARS_KEYWORD = re.compile(r"\b(When|While|Where|If|shall)\b")
 # 設計に属する用語の例。利用者に見える形式名（TOML など）は対象外とする。
 DESIGN_TERMS = ["SQLite", "tokio", "windows-sys", "ReadDirectoryChangesW",

@@ -47,7 +47,8 @@ def main() -> int:
     for key in common_keys:
         if key not in code_keys:
             problems.append(f"共通のキーがコードにない: {key}")
-    for key in ("underline", "ext_style", "safe"):
+    # `underline`、`italic`、`strike` は、装飾のキーとして使える（ui/14）。 安全な表示（制御文字の可視化、拡張子）を変えるキーだけを禁じる。
+    for key in ("ext_style", "safe"):
         if key in code_keys:
             problems.append(f"安全な表示を変えるキーが、コードに存在する: {key}")
     lines = [

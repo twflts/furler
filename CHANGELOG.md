@@ -97,6 +97,7 @@ Bring the watcher design in line with the code (module list, signatures, `Modifi
 Keep the rebuilt child lists in the cache during a differential scan, so a compaction in the middle of the scan no longer makes it quadratic in the number of folders (IDX-03, WATCH-07).
 Reuse one buffer for the lower-case path of each item when searching by path with a backslash term or a wildcard; 500,000 items went from 65-78 ms to 2.6-9 ms (SRCH-14).
 Return early from the ranking when the history alone fills the result, and find the items outside the history with one merge pass instead of a binary search per match; 10,000 history entries with 500,000 hits went from 6.6 to 0.6 ms (empty query) and 8.9 to 2.7 ms (1 character) (SRCH-12).
+Fix the documentation checkers: `check_ui_format_doc.py` no longer rejects the decoration key `underline`, `check_requirements.py` accepts several verification classes such as `V1、V2`, and `check_win_api.py` skips the cmd.exe strings used as test input (D-09).
 
 
 ## [0.1.0] - 2026-12-11

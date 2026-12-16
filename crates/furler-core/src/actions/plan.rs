@@ -639,7 +639,7 @@ mod tests {
                     "C:\\Prog\\run.bat.",
                     "C:\\Prog\\run.bat ",
                     "C:\\Prog\\run.cmd. .",
-                    "C:\\Prog\\CMD.EXE.",
+                    "C:\\Prog\\CMD.EXE.", // check_win_api: allow（試験の入力）
                     "C:\\Prog\\tool.lnk",
                     "C:\\Prog\\ed.exe.",
                     "C:\\Prog\\run.bat",
@@ -665,7 +665,7 @@ mod tests {
             "C:\\Prog\\run.bat.",
             "C:\\Prog\\run.bat ",
             "C:\\Prog\\run.cmd. .",
-            "C:\\Prog\\CMD.EXE.",
+            "C:\\Prog\\CMD.EXE.", // check_win_api: allow（試験の入力）
         ] {
             let a = app(exe, &["{path}"]);
             assert_eq!(
@@ -752,8 +752,8 @@ mod tests {
         for to in [
             "C:\\tools\\run.bat",
             "C:\\tools\\RUN.CMD",
-            "C:\\Windows\\System32\\cmd.exe",
-            "C:\\Windows\\System32\\CMD.EXE",
+            "C:\\Windows\\System32\\cmd.exe", // check_win_api: allow（試験の入力）
+            "C:\\Windows\\System32\\CMD.EXE", // check_win_api: allow（試験の入力）
         ] {
             let fs = LnkFs::to(to);
             assert_eq!(open_lnk("x&y", &fs), Err(PlanError::CmdMeta('&')), "{to}");
@@ -971,7 +971,7 @@ mod tests {
     #[test]
     fn actions_3_8_cmd_exe_as_the_executable_refuses_cmd_metacharacters() {
         for exe in [
-            "C:\\Windows\\System32\\cmd.exe", // check_win_api: allow
+            "C:\\Windows\\System32\\cmd.exe", // check_win_api: allow（試験の入力） // check_win_api: allow
             "C:\\WINDOWS\\SYSTEM32\\CMD.EXE", // check_win_api: allow
             "C:/Windows/System32/cmd.exe",    // check_win_api: allow
             "cmd.exe",                        // check_win_api: allow
