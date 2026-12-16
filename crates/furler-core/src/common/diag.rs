@@ -160,6 +160,13 @@ pub enum Detail {
         /// OS のエラー番号。
         code: u32,
     },
+    /// 旧い設定のキーと、その移行先（`config.migrated_key`。 `config-redesign/2.3`）。 移行先は、コードに埋め込んだ固定の文字列である。
+    Moved {
+        /// 旧いキーの名前（設定ファイル由来）。
+        old: SafeText,
+        /// 移行先のキーの名前（固定の文字列）。
+        new: &'static str,
+    },
     /// 読めなかったフォルダーのパス。 ログ専用の診断だけが持つ（`watcher-scanner/4.5`。 `nfr/6.3` の再確認済み）。
     Path(SafeText),
     /// 保存するデータの種類。
@@ -231,6 +238,7 @@ impl Diag {
             Detail::NameOsError { name, code } => {
                 write!(s, " [name: {}, os error {code}]", name.as_str())
             }
+            Detail::Moved { old, new } => write!(s, " [old: {}, new: {new}]", old.as_str()),
             Detail::Path(p) => write!(s, " [path: {}]", p.as_str()),
             Detail::Store(k) => write!(s, " [{}]", k.label()),
             Detail::Source { file, line } => write!(s, " [at {}:{line}]", file.as_str()),
@@ -334,6 +342,8 @@ pub enum CommonDiag {
     ConfigUnreadable,
     /// 設定の未知のキー。
     ConfigUnknownKey,
+    /// 旧い版の設定のキー。 読まずに、移行先を案内する（`config-redesign/2.1`）。
+    ConfigMigratedKey,
     /// 設定の値が、型または範囲として不正。
     ConfigInvalidValue,
     /// パスの環境変数が未定義。
@@ -362,6 +372,7 @@ impl DiagKind for CommonDiag {
             Self::ConfigNotUtf8 => "config.not_utf8",
             Self::ConfigUnreadable => "config.unreadable",
             Self::ConfigUnknownKey => "config.unknown_key",
+            Self::ConfigMigratedKey => "config.migrated_key",
             Self::ConfigInvalidValue => "config.invalid_value",
             Self::ConfigEnvUndefined => "config.env_undefined",
             Self::StorageUnavailable => "storage.unavailable",
@@ -396,6 +407,9 @@ impl DiagKind for CommonDiag {
                 "The settings file could not be read. Built-in defaults are used."
             }
             Self::ConfigUnknownKey => "Unknown setting ignored.",
+            Self::ConfigMigratedKey => {
+                "A setting from an older version was not read. See the log for the new name, or run furler-inspect --migrate-config."
+            }
             Self::ConfigInvalidValue => "Invalid setting value. The default is used for this item.",
             Self::ConfigEnvUndefined => {
                 "An environment variable in a path is not defined. This definition is disabled."
@@ -423,12 +437,13 @@ mod tests {
         assert_eq!(SafeText::from_config("日本語 ok").as_str(), "日本語 ok");
     }
 
-    const ALL_COMMON: [CommonDiag; 14] = [
+    const ALL_COMMON: [CommonDiag; 15] = [
         CommonDiag::ConfigSyntax,
         CommonDiag::ConfigTooLarge,
         CommonDiag::ConfigNotUtf8,
         CommonDiag::ConfigUnreadable,
         CommonDiag::ConfigUnknownKey,
+        CommonDiag::ConfigMigratedKey,
         CommonDiag::ConfigInvalidValue,
         CommonDiag::ConfigEnvUndefined,
         CommonDiag::StorageUnavailable,
@@ -473,6 +488,10 @@ mod tests {
             Detail::Count(u64::MAX),
             Detail::Name(SafeText::from_config("Start\tMenu\r\n")),
             Detail::Store(StoreKind::History),
+            Detail::Moved {
+                old: SafeText::from_config("default_index\n\u{202E}"),
+                new: "indexes.default",
+            },
             Detail::Path(SafeText::from_path("C:\\a\nb\\c")),
             Detail::Source {
                 file: SafeText::from_config("y.rs"),
@@ -526,6 +545,43 @@ mod tests {
             d.render(),
             "Saved data is damaged and was not used. [snapshot]"
         );
+    }
+
+    /// config-redesign/2.3: 旧いキーと移行先が、1 行の詳細になる。 制御文字は除く。
+    #[test]
+    fn config_redesign_2_3_a_migrated_key_names_the_old_and_the_new_key() {
+        let d = Diag::new(
+            CommonDiag::ConfigMigratedKey,
+            Detail::Moved {
+                old: SafeText::from_config("default_index\n"),
+                new: "indexes.default",
+            },
+        );
+        assert_eq!(d.id, "config.migrated_key");
+        assert_eq!(d.severity, Severity::Warn);
+        assert!(
+            d.render()
+                .ends_with("[old: default_index, new: indexes.default]")
+        );
+        assert!(!d.log_only, "the screen shows it once, the log shows each");
+    }
+
+    /// config-redesign/2.4: 同じ ID は、画面では 1 回だけ数え、ログには、すべてを渡す。
+    #[test]
+    fn config_redesign_2_4_many_migrated_keys_are_shown_once() {
+        let mut bag = DiagBag::new();
+        for new in ["indexes.default", "indexes.exclude", "keys.bindings"] {
+            bag.push(Diag::new(
+                CommonDiag::ConfigMigratedKey,
+                Detail::Moved {
+                    old: SafeText::from_config("old"),
+                    new,
+                },
+            ));
+        }
+        assert_eq!(bag.all().len(), 3, "the log keeps every diagnostic");
+        let shown = bag.shown();
+        assert_eq!(shown.len(), 1, "the screen shows the id once");
     }
 
     #[test]
