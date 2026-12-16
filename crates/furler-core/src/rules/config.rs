@@ -33,11 +33,11 @@ pub enum RulesDiag {
     TooManyPatterns,
     /// キーの型または値の誤り。
     KeyInvalid,
-    /// `index_exclude` の要素が、書式の誤り、長すぎる、構文の誤り、複雑すぎる。
+    /// `[indexes] exclude` の要素が、書式の誤り、長すぎる、構文の誤り、複雑すぎる。
     ExcludeInvalid,
-    /// `index_exclude` の要素の数が上限を超えた。
+    /// `[indexes] exclude` の要素の数が上限を超えた。
     ExcludeTooMany,
-    /// `index_exclude` の要素の環境変数が未定義。
+    /// `[indexes] exclude` の要素の環境変数が未定義。
     ExcludeEnvUndefined,
     /// `paths` の要素が、書式の誤り、正規表現、相対パス、根を決められない、ディレクトリでない根。
     PathsInvalid,
@@ -94,13 +94,13 @@ impl DiagKind for RulesDiag {
             }
             Self::KeyInvalid => "Invalid value in an index definition. This definition is ignored.",
             Self::ExcludeInvalid => {
-                "An entry of index_exclude is invalid or too complex. This entry is ignored."
+                "An entry of the exclude list in [indexes] is invalid or too complex. This entry is ignored."
             }
             Self::ExcludeTooMany => {
-                "Too many entries in index_exclude. The extra entries are ignored."
+                "Too many entries in the exclude list in [indexes]. The extra entries are ignored."
             }
             Self::ExcludeEnvUndefined => {
-                "An environment variable in index_exclude is not defined. This entry is ignored."
+                "An environment variable in the exclude list in [indexes] is not defined. This entry is ignored."
             }
             Self::PathsInvalid => {
                 "An entry of paths is not a usable absolute path or wildcard. This entry is ignored."
@@ -117,10 +117,10 @@ impl DiagKind for RulesDiag {
     }
 }
 
-/// `index_exclude`（すべてのインデックスに共通の除外リスト）の要素の数の上限。 定義のパターンの上限と同じ理由。
+/// `[indexes] exclude`（すべてのインデックスに共通の除外リスト）の要素の数の上限。 定義のパターンの上限と同じ理由。
 pub const MAX_GLOBAL_EXCLUDE: usize = 64;
 
-/// 1 つのインデックスの `paths` の要素の数の上限。 `index_exclude` と同じ理由。
+/// 1 つのインデックスの `paths` の要素の数の上限。 `[indexes] exclude` と同じ理由。
 pub const MAX_PATHS: usize = 64;
 
 /// 定義の読み取りに渡す、呼び出し側の情報。
@@ -151,7 +151,7 @@ pub fn read_definition(sec: &Section, ctx: &DefCtx, bag: &mut DiagBag) -> Option
     let dir_text = sec.get_path("dir", ctx.lookup, bag);
     let include_items = sec.get_array("include", bag);
     let exclude_items = sec.get_array("exclude", bag);
-    let match_text = sec.get_opt_str("match", bag);
+    let match_text = sec.get_opt_str("match_target", bag);
     let options = read_options(sec, bag);
 
     // dir: 環境変数の未定義と型の誤りは、`get_path` が警告済みである。 未指定だけをここで警告する。
@@ -161,12 +161,13 @@ pub fn read_definition(sec: &Section, ctx: &DefCtx, bag: &mut DiagBag) -> Option
     let root = dir_text.and_then(|d| resolve_root(&d, ctx, bag));
     ok &= root.is_some();
 
-    let target = match match_text.as_deref() {
-        None if !sec.contains("match") => MatchTarget::Name,
+    // 前後の空白を除き、ASCII の大文字と小文字を区別しない（`config-redesign/11.1`）。
+    let target = match match_text.as_deref().map(str::trim) {
+        None if !sec.contains("match_target") => MatchTarget::Name,
         Some(s) if s.eq_ignore_ascii_case("name") => MatchTarget::Name,
         Some(s) if s.eq_ignore_ascii_case("path") => MatchTarget::Path,
         _ => {
-            push(bag, RulesDiag::KeyInvalid, ctx, "match");
+            push(bag, RulesDiag::KeyInvalid, ctx, "match_target");
             ok = false;
             MatchTarget::Name
         }
@@ -234,7 +235,7 @@ pub fn read_definitions(
     out
 }
 
-/// トップレベルの `index_exclude` を読む（`path-rules/10.1`、`10.6`〜`10.8`）。 既定は空。
+/// `[indexes]` の `exclude`（全体の除外）を読む（`path-rules/10.1`、`10.6`〜`10.8`）。 既定は空。
 /// 文字列の要素（と、種別がワイルドカードの表）は、`%名前%` を展開し、`/` を `\` にし、末尾の `\` を除く。
 /// 正規表現は、そのまま使う。 誤りの要素だけを使わず、要素ごとに警告する。 診断の詳細は、キーの名前（添字つき）だけである。
 #[must_use]
@@ -243,11 +244,11 @@ pub fn read_global_exclude(
     lookup: &dyn Fn(&str) -> Option<String>,
     bag: &mut DiagBag,
 ) -> Vec<Pattern> {
-    let Some(items) = top.get_array("index_exclude", bag) else {
+    let Some(items) = top.get_array("exclude", bag) else {
         return Vec::new();
     };
     let limits = PatternLimits::default();
-    let key_of = |i: usize| format!("index_exclude[{i}]");
+    let key_of = |i: usize| format!("indexes.exclude[{i}]");
     let mut out = Vec::new();
     for (i, item) in items.into_iter().enumerate() {
         if i >= MAX_GLOBAL_EXCLUDE {
@@ -256,7 +257,7 @@ pub fn read_global_exclude(
                 bag.push(Diag::new(
                     RulesDiag::ExcludeTooMany,
                     Detail::Key {
-                        key: SafeText::from_config("index_exclude"),
+                        key: SafeText::from_config("indexes.exclude"),
                         line: None,
                     },
                 ));
@@ -314,7 +315,7 @@ pub fn read_global_exclude(
 /// インデックスの設定の `paths` を読み、定義にする（`path-rules/11`）。 既定は空。
 ///
 /// 要素は、ディレクトリのパス（配下のすべて）、ファイルのフルパス（そのファイルだけ）、ワイルドカード（最初の `*` または `?` より前の、
-/// 最も深いディレクトリを根にする）。 `index_exclude` と同じ前処理（環境変数の展開、`/` の置換、末尾の `\` の除去）をする。
+/// 最も深いディレクトリを根にする）。 `[indexes] exclude` と同じ前処理（環境変数の展開、`/` の置換、末尾の `\` の除去）をする。
 /// 誤りの要素だけを使わず、要素ごとに警告する。 診断の詳細は、インデックスの名前と、キー（添字つき）だけである。
 #[must_use]
 pub fn read_paths(
@@ -727,7 +728,7 @@ mod tests {
     /// パス対象のワイルドカードは、`/` と末尾の `\` を正準形に寄せる（全体レビュー S9）。 名前対象は、そのまま。
     #[test]
     fn path_rules_1_1_path_target_wildcards_are_normalized_to_the_canonical_form() {
-        let text = "[[definition]]\ndir = 'C:\\Docs'\nmatch = \"path\"\nexclude = ['C:/Docs/Tmp', 'C:\\Docs\\Old\\', 'C:\\']\n";
+        let text = "[[definition]]\ndir = 'C:\\Docs'\nmatch_target = \"path\"\nexclude = ['C:/Docs/Tmp', 'C:\\Docs\\Old\\', 'C:\\']\n";
         let (defs, bag, _) = read_all(text, &ok_root());
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         let ex = defs.first().unwrap().exclude_patterns();
@@ -749,12 +750,15 @@ mod tests {
     #[test]
     fn path_rules_2_1_match_accepts_name_in_any_case_and_rejects_a_non_string() {
         let (defs, bag, _) = read_all(
-            "[[definition]]\ndir = 'C:\\ok'\nmatch = \"NAME\"\n",
+            "[[definition]]\ndir = 'C:\\ok'\nmatch_target = \"NAME\"\n",
             &ok_root(),
         );
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(defs[0].target(), MatchTarget::Name);
-        let (defs, bag, _) = read_all("[[definition]]\ndir = 'C:\\ok'\nmatch = 1\n", &ok_root());
+        let (defs, bag, _) = read_all(
+            "[[definition]]\ndir = 'C:\\ok'\nmatch_target = 1\n",
+            &ok_root(),
+        );
         assert!(defs.is_empty());
         assert!(ids(&bag).contains(&"rules.key_invalid"), "{:?}", ids(&bag));
     }
@@ -826,7 +830,7 @@ mod tests {
 dir = 'C:\Docs'
 include = ["*.docx", { type = "regex", pattern = '^report_\d+\.pdf$' }, { pattern = "*.txt" }]
 exclude = ["~$*", { type = "regex", pattern = '(?i)\\node_modules$' }]
-match = "path"
+match_target = "path"
 recurse = false
 hidden = false
 system = true
@@ -964,7 +968,7 @@ dir = 3
         assert!(defs.is_empty());
         assert!(ids(&bag).contains(&"rules.key_invalid"));
         let (defs, _, _) = read_all(
-            "[[definition]]\ndir = 'C:\\ok'\nmatch = \"paht\"\n",
+            "[[definition]]\ndir = 'C:\\ok'\nmatch_target = \"paht\"\n",
             &ok_root(),
         );
         assert!(defs.is_empty());
@@ -1018,12 +1022,12 @@ dir = 3
         assert_eq!(ids(&bag), vec!["rules.dir_invalid", "rules.dir_invalid"]);
     }
 
-    // ---- `index_exclude`（`path-rules/10`）----
+    // ---- `[indexes] exclude`（`path-rules/10`）----
 
     fn global(text: &str) -> (Vec<Pattern>, DiagBag) {
-        let doc = load(text);
+        let doc = load(&format!("[indexes]\n{text}"));
         let mut bag = DiagBag::new();
-        let patterns = read_global_exclude(&doc.root(), &env, &mut bag);
+        let patterns = read_global_exclude(&doc.section("indexes", &mut bag), &env, &mut bag);
         doc.report_unknown(&mut bag);
         (patterns, bag)
     }
@@ -1036,13 +1040,13 @@ dir = 3
     fn path_rules_10_1_the_list_defaults_to_empty_without_warnings() {
         let (p, bag) = global("");
         assert!(p.is_empty() && bag.all().is_empty());
-        let (p, bag) = global("index_exclude = []\n");
+        let (p, bag) = global("exclude = []\n");
         assert!(p.is_empty() && bag.all().is_empty(), "{:?}", ids(&bag));
     }
 
     #[test]
     fn path_rules_10_6_10_7_string_entries_expand_variables_and_are_normalized() {
-        let text = "index_exclude = ['%USERPROFILE%\\Downloads', 'C:/Docs/Tmp/', 'C:\\', 'D:\\a\\*.tmp', { pattern = 'E:/x/' }]\n";
+        let text = "exclude = ['%USERPROFILE%\\Downloads', 'C:/Docs/Tmp/', 'C:\\', 'D:\\a\\*.tmp', { pattern = 'E:/x/' }]\n";
         let (p, bag) = global(text);
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(p.len(), 5);
@@ -1059,7 +1063,7 @@ dir = 3
 
     #[test]
     fn path_rules_10_6_an_undefined_variable_drops_only_that_entry_and_regexes_are_not_expanded() {
-        let text = "index_exclude = ['%NOPE%\\x', 'C:\\keep', { type = \"regex\", pattern = '%USERPROFILE%' }]\n";
+        let text = "exclude = ['%NOPE%\\x', 'C:\\keep', { type = \"regex\", pattern = '%USERPROFILE%' }]\n";
         let (p, bag) = global(text);
         assert_eq!(ids(&bag), vec!["rules.exclude_env_undefined"]);
         assert_eq!(p.len(), 2);
@@ -1069,7 +1073,7 @@ dir = 3
         assert!(!matches(&p[1], "C:\\Users\\u"));
         // 診断の詳細は、キーの名前だけで、パターンの内容を含まない
         let rendered = bag.all()[0].render();
-        assert!(rendered.contains("index_exclude[0]"), "{rendered}");
+        assert!(rendered.contains("indexes.exclude[0]"), "{rendered}");
         assert!(!rendered.contains("NOPE"), "{rendered}");
     }
 
@@ -1077,7 +1081,7 @@ dir = 3
     fn path_rules_10_8_each_invalid_entry_is_dropped_alone_with_its_own_warning() {
         let long = "x".repeat(1_025);
         let text = format!(
-            "index_exclude = [\n  'C:\\ok1',\n  {{ type = \"glob\", pattern = 'a' }},\n  {{ type = \"regex\" }},\n  {{ type = \"regex\", pattern = '(' }},\n  '{long}',\n  3,\n  {{ type = \"regex\", pattern = '\\p{{L}}' }},\n  'C:\\ok2',\n]\n"
+            "exclude = [\n  'C:\\ok1',\n  {{ type = \"glob\", pattern = 'a' }},\n  {{ type = \"regex\" }},\n  {{ type = \"regex\", pattern = '(' }},\n  '{long}',\n  3,\n  {{ type = \"regex\", pattern = '\\p{{L}}' }},\n  'C:\\ok2',\n]\n"
         );
         let (p, bag) = global(&text);
         assert_eq!(p.len(), 2, "{:?}", ids(&bag));
@@ -1091,20 +1095,20 @@ dir = 3
         let entries: Vec<String> = (0..MAX_GLOBAL_EXCLUDE + 2)
             .map(|i| format!("'C:\\\\d{i}'"))
             .collect();
-        let (p, bag) = global(&format!("index_exclude = [{}]\n", entries.join(", ")));
+        let (p, bag) = global(&format!("exclude = [{}]\n", entries.join(", ")));
         assert_eq!(p.len(), MAX_GLOBAL_EXCLUDE);
         assert_eq!(ids(&bag), vec!["rules.exclude_too_many"]);
         // 64 個ちょうどは、警告しない
         let entries: Vec<String> = (0..MAX_GLOBAL_EXCLUDE)
             .map(|i| format!("'C:\\\\d{i}'"))
             .collect();
-        let (p, bag) = global(&format!("index_exclude = [{}]\n", entries.join(", ")));
+        let (p, bag) = global(&format!("exclude = [{}]\n", entries.join(", ")));
         assert_eq!((p.len(), bag.all().len()), (MAX_GLOBAL_EXCLUDE, 0));
     }
 
     #[test]
     fn path_rules_10_8_a_value_that_is_not_an_array_is_ignored_with_a_warning() {
-        let (p, bag) = global("index_exclude = 'C:\\x'\n");
+        let (p, bag) = global("exclude = 'C:\\x'\n");
         assert!(p.is_empty());
         assert_eq!(bag.all().len(), 1, "{:?}", ids(&bag));
     }
@@ -1165,10 +1169,7 @@ dir = 3
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let (_, bag) = global(&format!(
-            "index_exclude = [{}]\n",
-            regex(MAX_GLOBAL_EXCLUDE + 3)
-        ));
+        let (_, bag) = global(&format!("exclude = [{}]\n", regex(MAX_GLOBAL_EXCLUDE + 3)));
         assert_eq!(ids(&bag), vec!["rules.exclude_too_many"]);
         let wildcard = (0..MAX_PATHS + 3)
             .map(|i| format!("{{ type = \"wildcard\", pattern = 'C:\\p{i}' }}"))

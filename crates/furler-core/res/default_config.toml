@@ -7,46 +7,48 @@
 # Details of each setting: see the documentation distributed with Furler.
 
 # ---- Indexes -------------------------------------------------------------
-# An index is a named set of files that Furler can search. Each index has one or more
-# definitions. A definition names a directory and, optionally, patterns that include or
-# exclude files (see the documentation for the full list of keys).
+# An index is a named set of files that Furler can search. Each [[indexes.index]] is one
+# index, and has one or more definitions ([[indexes.index.definition]]) or a "paths" list. A
+# definition names a directory and, optionally, patterns that include or exclude files (see
+# the documentation for the full list of keys).
 #
-# default_index: the index that is searched when the window is shown (the first index if
-#                omitted).
+# Write the keys of [indexes] (default and exclude) before the first [[indexes.index]]. A key
+# written after it belongs to that index, not to [indexes].
+#
+# default: the index that is searched when the window is shown (the first index if omitted).
 # search_target: "name" (file name, the default) or "path" (full path).
-default_index = "Start Menu"
+[indexes]
+default = "Start Menu"
 
-# index_exclude: paths that are never added to any index (it applies to every index and every
+# exclude: paths that are never added to any index (it applies to every index and every
 # definition). Each entry is matched against the full path: a directory (the directory and
 # everything under it), a file path, a wildcard, or a regular expression. %NAME% is expanded in
 # strings, not in regular expressions.
-# index_exclude = [
+# exclude = [
 #   '%USERPROFILE%\Downloads',
 #   'C:\Windows\Temp\*',
 #   { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },
 # ]
 
-# Another way to write indexes: a table named after the index, with "paths" (the same entry
-# forms as index_exclude, except regular expressions): a directory (everything under it), a file
-# path, or a wildcard (its directory part, up to the first * or ?, is scanned).
-# Put the index name in quotes if it has spaces. Do not mix this form with [[index]].
-# [index.Work]
+# A shorter way to write an index: "paths" (the same entry forms as exclude, except regular
+# expressions): a directory (everything under it), a file path, or a wildcard (its directory
+# part, up to the first * or ?, is scanned).
+# [[indexes.index]]
+# name = "Work"
 # search_target = "name"
 # paths = ['%USERPROFILE%\Documents', 'C:\Tools\*.exe']
-# [index."My Docs"]
-# paths = ['D:\Notes']
 
-[[index]]
+[[indexes.index]]
 name = "Start Menu"
 search_target = "name"
 
 # Start Menu shortcuts for all users.
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%ProgramData%\Microsoft\Windows\Start Menu\Programs'
 include = ["*.lnk", "*.url"]
 
 # Start Menu shortcuts for the current user.
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%APPDATA%\Microsoft\Windows\Start Menu\Programs'
 include = ["*.lnk", "*.url"]
 

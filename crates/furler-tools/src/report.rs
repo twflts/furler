@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn nfr_10_6_indexes_list_name_target_definitions_and_snapshot_file() {
         let c = facts(Some(
-            "[[index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n",
+            "[[indexes.index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n",
         ));
         assert_eq!(c.indexes.len(), 1, "{:?}", c.warnings);
         assert_eq!(c.indexes[0].name, "apps");
@@ -824,7 +824,7 @@ mod tests {
         assert!(n.contains("ERROR が 1 行"), "{n}");
         // スナップショットがないインデックス。
         let mut missing = input(facts(Some(
-            "[[index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n",
+            "[[indexes.index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n",
         )));
         assert!(
             notes(&missing)
@@ -862,7 +862,7 @@ mod tests {
     }
 
     /// 有効なインデックスが 1 つある設定（警告が出ない最小の設定）。
-    const INDEX_CONFIG: &str = "[[index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n";
+    const INDEX_CONFIG: &str = "[[indexes.index]]\nname = \"apps\"\npaths = [\"C:\\\\Windows\"]\n";
 
     fn history_like(valid: bool) -> FileSummary {
         FileSummary {

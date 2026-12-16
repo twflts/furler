@@ -79,7 +79,7 @@ pub struct Definition {
     exclude: Vec<Pattern>,
     options: Options,
     label: String,
-    /// すべてのインデックスに共通の除外リスト（`index_exclude`）。 フルパスに照合する（`path-rules/10`）。
+    /// すべてのインデックスに共通の除外リスト（`[indexes] exclude`）。 フルパスに照合する（`path-rules/10`）。
     global_exclude: Vec<Pattern>,
     /// `root` 自身、またはその祖先が、`global_exclude` に一致する。 真の定義は、何も登録しない（要件 10.5）。
     root_excluded: bool,
@@ -111,7 +111,7 @@ impl Definition {
         }
     }
 
-    /// すべてのインデックスに共通の除外リスト（`index_exclude`）を持たせる。 `root` 自身と祖先が一致するか、ここで判定する。
+    /// すべてのインデックスに共通の除外リスト（`[indexes] exclude`）を持たせる。 `root` 自身と祖先が一致するか、ここで判定する。
     #[must_use]
     pub fn with_global_exclude(mut self, patterns: Vec<Pattern>) -> Self {
         self.root_excluded = root_or_ancestor_matches(&self.root, &patterns);
@@ -175,7 +175,7 @@ impl Definition {
 
     /// 項目を判定する。 `path` は、正準化した絶対パスである。
     ///
-    /// 順序は次のとおり。 (0) 共通の除外リスト（`index_exclude`）に一致する、または対象ディレクトリが除外されているなら、
+    /// 順序は次のとおり。 (0) 共通の除外リスト（`[indexes] exclude`）に一致する、または対象ディレクトリが除外されているなら、
     /// ファイルは `Skip`、ディレクトリは `SkipSubtree`（配下の判定の後の手順を、すべて飛ばす）。
     /// (1) 対象ディレクトリの配下でなければ `Skip`。 `recurse = false` で直下より深い場合は、
     /// ファイルは `Skip`、ディレクトリは `SkipSubtree`。 (2) リンクのディレクトリを辿らない設定なら `SkipSubtree`

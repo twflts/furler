@@ -1,11 +1,13 @@
 # Furler の設定（引数入力のモードの確認。 actions 6）。 UTF-8。 ケース d: txt だけを索引にし、外部アプリケーション 2 つ（echoargs。 先頭が EchoArgs、2 つ目が EchoArgsTwo）で、方法の選択（actions 6.17〜6.21）を確かめる。 Enter が起動するのは、echoargs だけ。
 # 試験データ: %TEMP%\furler-v2\ui\args（tests\gui\gui_testdata.ps1 が作る）。
-default_index = "Args"
+[indexes]
+default = "Args"
 
-[index.Args]
+[[indexes.index]]
+name = "Args"
 search_target = "name"
 
-[[index.Args.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\ui\args'
 recurse = false
 include = ["*.txt", "*.md", "*.log"]

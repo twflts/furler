@@ -1,6 +1,6 @@
 //! インデックスの設定の読み取り（`index/1.1`〜`1.6`、`3.1`）。
 //!
-//! `[[index]]` の配列から、名前、検索の対象、定義の配列を読む。 定義の中のキーは、`path-rules` が読む。
+//! `[[indexes.index]]` の配列から、名前、検索の対象、定義の配列を読む。 定義の中のキーは、`path-rules` が読む。
 //! 誤りは、そのインデックスだけを除外して警告し、他のインデックスの処理を続ける。
 
 use super::diag::IndexDiag;
@@ -43,36 +43,26 @@ pub struct IndexConfigSet {
     pub default: usize,
 }
 
-/// `[[index]]` の配列を読む。
+/// `[indexes]`（既定のインデックスの名前と、全体の除外）と、`[[indexes.index]]` の配列を読む（`config-redesign/4`）。
 pub fn read_indexes(
     doc: &ConfigDoc,
     bag: &mut DiagBag,
     lookup: &dyn Fn(&str) -> Option<String>,
     root: &dyn RootProbe,
 ) -> IndexConfigSet {
-    let top = doc.root();
-    let default_name = top.get_opt_str("default_index", bag);
+    let top = doc.section("indexes", bag);
+    let default_name = top.get_opt_str("default", bag);
     // すべてのインデックスの、すべての定義に適用する除外リスト（`path-rules/10`）。
     let global_exclude = read_global_exclude(&top, lookup, bag);
     let mut indexes: Vec<IndexConfig> = Vec::new();
-    // `[index.<名前>]`（名前つきの表。 名前は、表のキー）と、`[[index]]`（配列。 `name` キー）の、2 つの形式（`index/1.8`）。
-    let entries: Vec<(Option<String>, Section<'_>)> = if top.is_table("index") {
-        top.named_tables("index", bag)
-            .into_iter()
-            .map(|(name, sec)| (Some(name), sec))
-            .collect()
-    } else {
-        top.items("index", bag)
-            .into_iter()
-            .map(|sec| (None, sec))
-            .collect()
-    };
-    for (i, (table_name, sec)) in entries.iter().enumerate() {
-        let name_text = match table_name {
-            Some(n) => Some(n.clone()),
-            None => sec.get_opt_str("name", bag),
-        };
-        let target_text = sec.get_opt_str("search_target", bag);
+    let entries: Vec<Section<'_>> = top.items("index", bag);
+    for (i, sec) in entries.iter().enumerate() {
+        let name_text = sec.get_opt_str("name", bag);
+        let target = sec.get_enum(
+            "search_target",
+            &[("name", SearchTarget::Name), ("path", SearchTarget::Path)],
+            bag,
+        );
         let definition_sections = sec.items("definition", bag);
 
         let name = match name_text.as_deref().map(str::trim) {
@@ -80,7 +70,7 @@ pub fn read_indexes(
             Some(n) if n.chars().count() > INDEX_NAME_MAX_CHARS => {
                 bag.push(Diag::new(
                     CommonDiag::ConfigInvalidValue,
-                    key_detail(&format!("index[{i}].name")),
+                    key_detail(&format!("indexes.index[{i}].name")),
                 ));
                 // 読まないインデックスの中身を、未知のキーとして報告しない（CFG-07）。
                 sec.skip_all();
@@ -89,7 +79,7 @@ pub fn read_indexes(
             _ => {
                 bag.push(Diag::new(
                     IndexDiag::NameMissing,
-                    key_detail(&format!("index[{i}].name")),
+                    key_detail(&format!("indexes.index[{i}].name")),
                 ));
                 // 読まないインデックスの中身を、未知のキーとして報告しない（CFG-07）。
                 sec.skip_all();
@@ -104,20 +94,10 @@ pub fn read_indexes(
             sec.skip_all();
             continue;
         }
-        let search_target = match target_text.as_deref() {
-            None => SearchTarget::Name,
-            Some(s) if s.eq_ignore_ascii_case("name") => SearchTarget::Name,
-            Some(s) if s.eq_ignore_ascii_case("path") => SearchTarget::Path,
-            Some(_) => {
-                bag.push(Diag::new(
-                    CommonDiag::ConfigInvalidValue,
-                    key_detail(&format!("index[{i}].search_target")),
-                ));
-                SearchTarget::Name
-            }
-        };
+        // 未知の値は、`get_enum` が警告し、既定（名前）にする。
+        let search_target = target.unwrap_or(SearchTarget::Name);
         let label_prefix = name.clone();
-        // `[[index.definition]]` の定義の後ろに、`paths` から作った定義を並べる（`path-rules/11.1`）。
+        // `[[indexes.index.definition]]` の定義の後ろに、`paths` から作った定義を並べる（`path-rules/11.1`）。
         let mut definitions =
             read_definitions(&definition_sections, &label_prefix, lookup, root, bag);
         definitions.extend(read_paths(sec, &label_prefix, lookup, root, bag));
@@ -196,7 +176,7 @@ mod tests {
     #[test]
     fn cfg_07_a_skipped_index_does_not_report_its_keys_as_unknown() {
         let (set, mut bag, doc) = read(
-            "[[index]]\nname = \"A\"\n[[index]]\nname = \"a\"\npaths = ['C:\\x']\n[[index.definition]]\ndir = 'C:\\y'\n[[index]]\npaths = ['C:\\z']\n",
+            "[[indexes.index]]\nname = \"A\"\n[[indexes.index]]\nname = \"a\"\npaths = ['C:\\x']\n[[indexes.index.definition]]\ndir = 'C:\\y'\n[[indexes.index]]\npaths = ['C:\\z']\n",
         );
         doc.report_unknown(&mut bag);
         assert_eq!(set.indexes.len(), 1);
@@ -209,7 +189,7 @@ mod tests {
     #[test]
     fn index_1_1_multiple_indexes_keep_their_order_and_definitions() {
         let (set, bag, _) = read(
-            "[[index]]\nname = \"A\"\n[[index.definition]]\ndir = 'C:\\a'\n[[index]]\nname = \"B\"\nsearch_target = \"path\"\n[[index.definition]]\ndir = 'C:\\b'\n[[index.definition]]\ndir = 'C:\\c'\n",
+            "[[indexes.index]]\nname = \"A\"\n[[indexes.index.definition]]\ndir = 'C:\\a'\n[[indexes.index]]\nname = \"B\"\nsearch_target = \"path\"\n[[indexes.index.definition]]\ndir = 'C:\\b'\n[[indexes.index.definition]]\ndir = 'C:\\c'\n",
         );
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(set.indexes.len(), 2);
@@ -225,7 +205,7 @@ mod tests {
     fn index_1_3_missing_empty_long_and_duplicate_names_are_excluded_with_a_warning() {
         let long = "n".repeat(129);
         let text = format!(
-            "[[index]]\n[[index.definition]]\ndir = 'C:\\x'\n[[index]]\nname = \"  \"\n[[index]]\nname = \"{long}\"\n[[index]]\nname = \"Docs\"\n[[index]]\nname = \"docs\"\n[[index]]\nname = 3\n"
+            "[[indexes.index]]\n[[indexes.index.definition]]\ndir = 'C:\\x'\n[[indexes.index]]\nname = \"  \"\n[[indexes.index]]\nname = \"{long}\"\n[[indexes.index]]\nname = \"Docs\"\n[[indexes.index]]\nname = \"docs\"\n[[indexes.index]]\nname = 3\n"
         );
         let (set, bag, _) = read(&text);
         assert_eq!(set.indexes.len(), 1);
@@ -243,26 +223,27 @@ mod tests {
     fn index_1_3_an_overlong_name_is_an_invalid_value_and_an_empty_name_is_a_missing_name() {
         let long = "n".repeat(INDEX_NAME_MAX_CHARS + 1);
         let (set, bag, _) = read(&format!(
-            "[[index]]\nname = \"{long}\"\n[[index]]\nname = \"A\"\n"
+            "[[indexes.index]]\nname = \"{long}\"\n[[indexes.index]]\nname = \"A\"\n"
         ));
         assert_eq!(set.indexes.len(), 1);
         assert_eq!(ids(&bag), vec!["config.invalid_value"]);
-        let (set, bag, _) = read("[[index]]\nname = \" \"\n[[index]]\nname = \"A\"\n");
+        let (set, bag, _) =
+            read("[[indexes.index]]\nname = \" \"\n[[indexes.index]]\nname = \"A\"\n");
         assert_eq!(set.indexes.len(), 1);
         assert_eq!(ids(&bag), vec!["index.name_missing"]);
     }
 
     #[test]
     fn index_1_4_and_1_5_default_index_resolution() {
-        let two = "[[index]]\nname = \"A\"\n[[index]]\nname = \"B\"\n";
-        let (set, bag, _) = read(&format!("default_index = \"b\"\n{two}"));
+        let two = "[[indexes.index]]\nname = \"A\"\n[[indexes.index]]\nname = \"B\"\n";
+        let (set, bag, _) = read(&format!("[indexes]\ndefault = \"b\"\n{two}"));
         assert_eq!((set.default, bag.all().len()), (1, 0));
         let (set, bag, _) = read(two);
         assert_eq!((set.default, bag.all().len()), (0, 0));
-        let (set, bag, _) = read(&format!("default_index = \"Nope\"\n{two}"));
+        let (set, bag, _) = read(&format!("[indexes]\ndefault = \"Nope\"\n{two}"));
         assert_eq!(set.default, 0);
         assert_eq!(ids(&bag), vec!["index.default_missing"]);
-        let (set, bag, _) = read(&format!("default_index = 5\n{two}"));
+        let (set, bag, _) = read(&format!("[indexes]\ndefault = 5\n{two}"));
         assert_eq!(set.default, 0);
         assert_eq!(ids(&bag), vec!["config.invalid_value"]);
     }
@@ -272,28 +253,29 @@ mod tests {
         let (set, bag, _) = read("");
         assert!(set.indexes.is_empty());
         assert_eq!(ids(&bag), vec!["index.none_valid"]);
-        let (set, bag, _) = read("[[index]]\nname = \"\"\n");
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"\"\n");
         assert!(set.indexes.is_empty());
         assert!(ids(&bag).contains(&"index.none_valid"));
     }
 
     #[test]
     fn index_3_1_search_target_defaults_to_name_and_rejects_unknown_values() {
-        let (set, bag, _) = read("[[index]]\nname = \"A\"\nsearch_target = \"fullpath\"\n");
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"A\"\nsearch_target = \"fullpath\"\n");
         assert_eq!(set.indexes[0].search_target, SearchTarget::Name);
         assert_eq!(ids(&bag), vec!["config.invalid_value"]);
-        let (set, _, _) = read("[[index]]\nname = \"A\"\nsearch_target = \"PATH\"\n");
+        let (set, _, _) = read("[[indexes.index]]\nname = \"A\"\nsearch_target = \"PATH\"\n");
         assert_eq!(set.indexes[0].search_target, SearchTarget::Path);
     }
 
     #[test]
     fn index_1_2_indexes_without_valid_definitions_stay_as_empty_indexes() {
-        let (set, bag, _) =
-            read("[[index]]\nname = \"A\"\n[[index.definition]]\ndir = 'relative'\n");
+        let (set, bag, _) = read(
+            "[[indexes.index]]\nname = \"A\"\n[[indexes.index.definition]]\ndir = 'relative'\n",
+        );
         assert_eq!(set.indexes.len(), 1);
         assert!(set.indexes[0].definitions.is_empty());
         assert_eq!(ids(&bag), vec!["rules.dir_invalid"]);
-        let (set, bag, _) = read("[[index]]\nname = \"A\"\n");
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"A\"\n");
         assert!(set.indexes[0].definitions.is_empty());
         assert!(bag.all().is_empty());
     }
@@ -337,11 +319,12 @@ mod tests {
     }
 
     #[test]
-    fn path_rules_10_1_index_exclude_reaches_every_definition_of_every_index_and_is_not_unknown() {
+    fn path_rules_10_1_the_global_exclude_reaches_every_definition_of_every_index_and_is_not_unknown()
+     {
         let (set, bag, doc) = read(
-            "index_exclude = ['C:\\Skip', { type = \"regex\", pattern = '(?i)\\\\tmp$' }]\n\
-             [[index]]\nname = \"A\"\n[[index.definition]]\ndir = 'C:\\a'\n[[index.definition]]\ndir = 'C:\\b'\n\
-             [[index]]\nname = \"B\"\nsearch_target = \"path\"\n[[index.definition]]\ndir = 'C:\\c'\n",
+            "[indexes]\nexclude = ['C:\\Skip', { type = \"regex\", pattern = '(?i)\\\\tmp$' }]\n\
+             [[indexes.index]]\nname = \"A\"\n[[indexes.index.definition]]\ndir = 'C:\\a'\n[[indexes.index.definition]]\ndir = 'C:\\b'\n\
+             [[indexes.index]]\nname = \"B\"\nsearch_target = \"path\"\n[[indexes.index.definition]]\ndir = 'C:\\c'\n",
         );
         let mut bag = bag;
         doc.report_unknown(&mut bag);
@@ -354,12 +337,12 @@ mod tests {
     }
 
     #[test]
-    fn path_rules_10_9_a_changed_index_exclude_changes_the_fingerprint_of_every_index() {
+    fn path_rules_10_9_a_changed_global_exclude_changes_the_fingerprint_of_every_index() {
         use crate::index::snapshot_mgr::fingerprint;
         let text = |ex: &str| {
             format!(
-                "{ex}[[index]]\nname = \"A\"\n[[index.definition]]\ndir = 'C:\\a'\n\
-                 [[index]]\nname = \"B\"\n[[index.definition]]\ndir = 'C:\\b'\n"
+                "[indexes]\n{ex}[[indexes.index]]\nname = \"A\"\n[[indexes.index.definition]]\ndir = 'C:\\a'\n\
+                 [[indexes.index]]\nname = \"B\"\n[[indexes.index.definition]]\ndir = 'C:\\b'\n"
             )
         };
         let fps = |t: &str| -> Vec<u64> {
@@ -370,9 +353,9 @@ mod tests {
                 .collect()
         };
         let none = fps(&text(""));
-        let one = fps(&text("index_exclude = ['C:\\x']\n"));
-        let two = fps(&text("index_exclude = ['C:\\x', 'C:\\y']\n"));
-        let swapped = fps(&text("index_exclude = ['C:\\y', 'C:\\x']\n"));
+        let one = fps(&text("exclude = ['C:\\x']\n"));
+        let two = fps(&text("exclude = ['C:\\x', 'C:\\y']\n"));
+        let swapped = fps(&text("exclude = ['C:\\y', 'C:\\x']\n"));
         for (a, b) in none.iter().zip(&one) {
             assert_ne!(a, b, "追加で、すべてのインデックスの指紋が変わる");
         }
@@ -383,18 +366,20 @@ mod tests {
         assert_ne!(none[0], none[1]);
     }
 
-    // ---- 名前つきのテーブル（`index/1.8`）----
+    // ---- インデックスの名前と順序（`index/1`）----
 
     fn names(set: &IndexConfigSet) -> Vec<String> {
         set.indexes.iter().map(|i| i.name.clone()).collect()
     }
 
     fn def_table(name: &str, dir: &str) -> String {
-        format!("[index.{name}]\n[[index.{name}.definition]]\ndir = '{dir}'\n")
+        format!(
+            "[[indexes.index]]\nname = \"{name}\"\n[[indexes.index.definition]]\ndir = '{dir}'\n"
+        )
     }
 
     #[test]
-    fn index_1_8_named_tables_keep_the_written_order_not_the_alphabetical_order() {
+    fn index_1_the_written_order_is_kept_not_the_alphabetical_order() {
         let text = format!(
             "{}{}{}",
             def_table("Zeta", "C:\\z"),
@@ -412,23 +397,8 @@ mod tests {
     }
 
     #[test]
-    fn index_1_8_the_order_follows_the_position_of_the_header_or_else_the_first_sub_table() {
-        // 見出し（`[index.B]`）があれば、その位置。 子の表が先に現れても、見出しの位置が優先する
-        let text = "[[index.B.definition]]\ndir = 'C:\\b'\n[index.A]\n[[index.A.definition]]\ndir = 'C:\\a'\n[index.B]\nsearch_target = \"path\"\n";
-        let (set, _, _) = read(text);
-        assert_eq!(names(&set), ["A", "B"]);
-        assert_eq!(set.indexes[1].search_target, SearchTarget::Path);
-        assert_eq!(set.indexes[1].definitions[0].root(), "C:\\b");
-        assert_eq!(set.indexes[0].definitions[0].root(), "C:\\a");
-        // 見出しがなく、子の表だけのときは、最初に現れた位置
-        let text = "[[index.B.definition]]\ndir = 'C:\\b'\n[index.A]\n";
-        let (set, _, _) = read(text);
-        assert_eq!(names(&set), ["B", "A"]);
-    }
-
-    #[test]
     fn index_1_8_quoted_names_may_contain_spaces_and_japanese_and_default_index_resolves_by_name() {
-        let text = "default_index = \"日本語 の インデックス\"\n[index.\"Start Menu\"]\n[index.\"日本語 の インデックス\"]\n";
+        let text = "[indexes]\ndefault = \"日本語 の インデックス\"\n[[indexes.index]]\nname = \"Start Menu\"\n[[indexes.index]]\nname = \"日本語 の インデックス\"\n";
         let (set, bag, _) = read(text);
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(names(&set), ["Start Menu", "日本語 の インデックス"]);
@@ -439,7 +409,7 @@ mod tests {
     fn index_1_8_empty_duplicate_and_overlong_names_are_dropped_with_the_same_warnings() {
         let long = "x".repeat(INDEX_NAME_MAX_CHARS + 1);
         let text = format!(
-            "[index.\"\"]\n[index.Work]\n[index.work]\n[index.\"{long}\"]\n[index.Other]\n"
+            "[[indexes.index]]\nname = \"\"\n[[indexes.index]]\nname = \"Work\"\n[[indexes.index]]\nname = \"work\"\n[[indexes.index]]\nname = \"{long}\"\n[[indexes.index]]\nname = \"Other\"\n"
         );
         let (set, bag, _) = read(&text);
         assert_eq!(names(&set), ["Work", "Other"]);
@@ -455,50 +425,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn index_1_8_a_name_key_inside_a_named_table_is_an_unknown_key() {
-        let (set, bag, doc) = read("[index.Work]\nname = \"Other\"\n");
-        let mut bag = bag;
-        doc.report_unknown(&mut bag);
-        assert_eq!(names(&set), ["Work"], "名前は、表のキーだけから決まる");
-        assert_eq!(ids(&bag), vec!["config.unknown_key"]);
-        assert!(
-            bag.all()[0].render().contains("index.Work.name"),
-            "{}",
-            bag.all()[0].render()
-        );
-    }
-
-    #[test]
-    fn index_1_8_a_child_that_is_not_a_table_is_skipped_with_a_warning_and_the_rest_is_kept() {
-        let (set, bag, _) = read("[index]\nBroken = 3\n[index.Good]\n");
-        assert_eq!(names(&set), ["Good"]);
-        assert_eq!(bag.all().len(), 1, "{:?}", ids(&bag));
-    }
-
-    #[test]
-    fn index_1_8_the_array_form_still_works_and_mixing_the_two_forms_is_never_silent() {
-        let (set, bag, _) = read("[[index]]\nname = \"B\"\n[[index]]\nname = \"A\"\n");
-        assert_eq!(names(&set), ["B", "A"]);
-        assert!(bag.all().is_empty());
-        // `[index.<名前>]` を先に書き、`[[index]]` を後に書くと、TOML の構文の誤り
-        let mut bag = DiagBag::new();
-        let load = parse(b"[index.B]\n[[index]]\nname = \"A\"\n", &mut bag);
-        assert!(matches!(load, ConfigLoad::Defaulted(_)));
-        // `[[index]]` の後ろの `[index.B]` は、直前の要素の子の表になり、未知のキーとして警告される
-        let (set, bag, doc) = read("[[index]]\nname = \"A\"\n[index.B]\n");
-        let mut bag = bag;
-        doc.report_unknown(&mut bag);
-        assert_eq!(names(&set), ["A"]);
-        assert_eq!(ids(&bag), vec!["config.unknown_key"]);
-    }
-
     // ---- `paths`（`path-rules/11`）の結線 ----
 
     #[test]
-    fn path_rules_11_1_paths_work_in_both_index_forms_and_follow_the_explicit_definitions() {
+    fn path_rules_11_1_paths_follow_the_explicit_definitions() {
         let (set, bag, doc) = read(
-            "[index.Work]\npaths = ['C:\\Tools\\*.exe', 'D:\\Projects']\n[[index.Work.definition]]\ndir = 'C:\\d'\n",
+            "[[indexes.index]]\nname = \"Work\"\npaths = ['C:\\Tools\\*.exe', 'D:\\Projects']\n[[indexes.index.definition]]\ndir = 'C:\\d'\n",
         );
         let mut bag = bag;
         doc.report_unknown(&mut bag);
@@ -519,8 +451,8 @@ mod tests {
             .map(|d| d.label())
             .collect();
         assert_eq!(labels[1], "Work paths 1");
-        // `[[index]]` の形式
-        let (set, bag, doc) = read("[[index]]\nname = \"A\"\npaths = ['C:\\Tools']\n");
+        // `[[indexes.index]]` の形式
+        let (set, bag, doc) = read("[[indexes.index]]\nname = \"A\"\npaths = ['C:\\Tools']\n");
         let mut bag = bag;
         doc.report_unknown(&mut bag);
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
@@ -530,7 +462,7 @@ mod tests {
     #[test]
     fn path_rules_11_9_the_global_exclude_list_applies_to_definitions_made_from_paths() {
         let (set, _, _) = read(
-            "index_exclude = ['C:\\Tools\\sub', 'D:\\Projects']\n[index.A]\npaths = ['C:\\Tools', 'D:\\Projects']\n",
+            "[indexes]\nexclude = ['C:\\Tools\\sub', 'D:\\Projects']\n[[indexes.index]]\nname = \"A\"\npaths = ['C:\\Tools', 'D:\\Projects']\n",
         );
         let defs = &set.indexes[0].definitions;
         assert_eq!(defs.len(), 2);
@@ -545,8 +477,11 @@ mod tests {
     #[test]
     fn path_rules_11_11_changing_paths_changes_only_that_index_fingerprint() {
         use crate::index::snapshot_mgr::fingerprint;
-        let text =
-            |paths: &str| format!("[index.A]\npaths = [{paths}]\n[index.B]\npaths = ['C:\\b']\n");
+        let text = |paths: &str| {
+            format!(
+                "[[indexes.index]]\nname = \"A\"\npaths = [{paths}]\n[[indexes.index]]\nname = \"B\"\npaths = ['C:\\b']\n"
+            )
+        };
         let fps = |t: &str| -> Vec<u64> {
             let (set, _, _) = read(t);
             set.indexes
@@ -564,9 +499,104 @@ mod tests {
 
     #[test]
     fn path_rules_11_8_a_bad_paths_entry_does_not_stop_the_index_or_the_other_entries() {
-        let (set, bag, _) = read("[index.A]\npaths = ['rel', 'C:\\ok']\n");
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"A\"\npaths = ['rel', 'C:\\ok']\n");
         assert_eq!(set.indexes.len(), 1);
         assert_eq!(set.indexes[0].definitions.len(), 1);
         assert_eq!(ids(&bag), vec!["rules.paths_invalid"]);
+    }
+
+    // ---- `[indexes]` と `[[indexes.index]]`（`config-redesign/4`）----
+
+    /// config-redesign/4.4: `[indexes]` は、`[[indexes.index]]` の前にも後にも書ける。 後に書いたときも、`[indexes]` のキーになる。
+    #[test]
+    fn config_redesign_4_4_the_indexes_table_may_come_before_or_after_the_entries() {
+        let entries = "[[indexes.index]]\nname = \"A\"\n[[indexes.index]]\nname = \"B\"\n";
+        for text in [
+            format!("[indexes]\ndefault = \"B\"\n{entries}"),
+            format!("{entries}[indexes]\ndefault = \"B\"\n"),
+        ] {
+            let (set, mut bag, doc) = read(&text);
+            doc.report_unknown(&mut bag);
+            assert!(bag.all().is_empty(), "{:?}\n{text}", ids(&bag));
+            assert_eq!(set.default, 1, "{text}");
+        }
+    }
+
+    /// config-redesign/4.6: 要素の `exclude` は、インデックス単位の除外ではなく、未知のキーである。
+    #[test]
+    fn config_redesign_4_6_an_exclude_key_in_an_entry_is_an_unknown_key() {
+        let (set, mut bag, doc) = read("[[indexes.index]]\nname = \"A\"\nexclude = ['C:\\x']\n");
+        doc.report_unknown(&mut bag);
+        assert_eq!(names(&set), ["A"]);
+        assert_eq!(ids(&bag), vec!["config.unknown_key"]);
+        assert!(bag.all()[0].render().contains("indexes.index[0].exclude"));
+    }
+
+    /// config-redesign/4.7: 全体の除外の型が誤りなら、警告して空にする。 ほかの設定は読む。
+    #[test]
+    fn config_redesign_4_7_a_wrongly_typed_global_exclude_is_empty_and_the_rest_is_read() {
+        let (set, bag, _) = read(
+            "[indexes]\nexclude = 5\n[[indexes.index]]\nname = \"A\"\n[[indexes.index.definition]]\ndir = 'C:\\a'\n",
+        );
+        assert_eq!(ids(&bag), vec!["config.invalid_value"]);
+        assert_eq!(set.indexes[0].definitions.len(), 1);
+        assert!(
+            set.indexes[0].definitions[0]
+                .global_exclude_patterns()
+                .is_empty()
+        );
+    }
+
+    /// config-redesign/4.5、11.1: 検索の対象は、前後の空白と大文字小文字を区別せずに読む。 未知の値は、名前にして警告する。
+    #[test]
+    fn config_redesign_11_1_search_target_is_trimmed_and_case_insensitive() {
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"A\"\nsearch_target = \" Path \"\n");
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert_eq!(set.indexes[0].search_target, SearchTarget::Path);
+        let (set, bag, _) = read("[[indexes.index]]\nname = \"A\"\nsearch_target = \"full\"\n");
+        assert_eq!(set.indexes[0].search_target, SearchTarget::Name);
+        assert_eq!(ids(&bag), vec!["config.invalid_value"]);
+        assert!(
+            bag.all()[0]
+                .render()
+                .contains("indexes.index[0].search_target")
+        );
+    }
+
+    /// config-redesign/4.11: `[[indexes.index]]` と `[indexes.index]`（表）の混在は、構文の誤りである。
+    #[test]
+    fn config_redesign_4_11_mixing_the_array_and_the_table_form_is_a_syntax_error() {
+        let mut bag = DiagBag::new();
+        let load = parse(
+            b"[[indexes.index]]\nname = \"A\"\n[indexes.index]\nname = \"B\"\n",
+            &mut bag,
+        );
+        assert!(matches!(load, ConfigLoad::Defaulted(_)));
+        assert_eq!(ids(&bag), vec!["config.syntax"]);
+    }
+
+    /// config-redesign/2.6: 旧い構文だけの設定は、インデックス 0 件と、旧キーの診断になる。 内蔵の既定のインデックスで置き換えない。
+    #[test]
+    fn config_redesign_2_6_a_legacy_only_config_has_no_index_and_names_the_new_keys() {
+        use crate::common::config_legacy::report_legacy;
+        let mut bag = DiagBag::new();
+        let ConfigLoad::Loaded(doc) = parse(
+            b"default_index = \"A\"\nindex_exclude = ['C:\\x']\n[index.A]\npaths = ['C:\\a']\n",
+            &mut bag,
+        ) else {
+            panic!("parse");
+        };
+        report_legacy(&doc, &mut bag);
+        let set = read_indexes(&doc, &mut bag, &env, &AlwaysThere);
+        doc.report_unknown(&mut bag);
+        assert!(set.indexes.is_empty());
+        let got = ids(&bag);
+        assert_eq!(
+            got.iter().filter(|i| **i == "config.migrated_key").count(),
+            3,
+            "{got:?}"
+        );
+        assert!(got.contains(&"index.none_valid"));
+        assert!(!got.contains(&"config.unknown_key"), "{got:?}");
     }
 }

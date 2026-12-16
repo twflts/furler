@@ -29,7 +29,21 @@ pub struct LegacyKey {
 }
 
 /// 旧キーの表。 表（子を持つ旧い表）は、子のキーより先に置く。 表で 1 件の診断にし、子を個別に報告しない。
-pub static LEGACY_KEYS: &[LegacyKey] = &[];
+pub static LEGACY_KEYS: &[LegacyKey] = &[
+    // インデックスと除外（`[index.<名前>]` と `[[index]]` の 2 形式を、表 `index` の 1 件で案内する）
+    legacy("default_index", "indexes.default"),
+    legacy("index_exclude", "indexes.exclude"),
+    legacy("index", "indexes.index"),
+];
+
+/// 型によらず旧キーである項目。
+const fn legacy(old: &'static str, new: &'static str) -> LegacyKey {
+    LegacyKey {
+        old,
+        new,
+        when: LegacyWhen::Always,
+    }
+}
 
 /// [`LEGACY_KEYS`] の旧キーを検出して、診断を出し、読み済みにする。 設定の読み取りの先頭で、1 回だけ呼ぶ。
 pub fn report_legacy(doc: &ConfigDoc, bag: &mut DiagBag) {

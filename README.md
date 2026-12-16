@@ -73,8 +73,8 @@ These are the tables and keys you can set. The section in the right column expla
 
 | Table and key                            | Description                                               | Section                                                                         |
 |------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
-| `default_index`, `index_exclude`         | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
-| `[index.<name>]`, `[[index]]`            | Index definitions                                         | [Indexes](#indexes)                                                             |
+| `[indexes]` (`default`, `exclude`)       | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
+| `[[indexes.index]]`                      | Index definitions                                         | [Indexes](#indexes)                                                             |
 | `[hotkey]`                               | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
 | `[keys]`, `[keys.external]`              | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
 | `[search]`                               | Search method and search text limits                      | [Search](#search)                                                               |
@@ -91,26 +91,25 @@ These are the tables and keys you can set. The section in the right column expla
 
 ### Indexes
 
-An index is a set of files to search. You can create several indexes with names and switch between them with `F3` (`Shift+F3` goes back). They switch in the order written in the settings file. `default_index` names the index used at startup (the first index if omitted).
+An index is a set of files to search. You can create several indexes with names and switch between them with `F3` (`Shift+F3` goes back). They switch in the order written in the settings file. `[indexes] default` names the index used at startup (the first index if omitted).
 
-Write an index in one of two forms. Do not mix them in the same file.
-
-- `[index.<name>]`: the name is the table name. Enclose a name that contains spaces or Japanese in quotes (`[index."My Docs"]`)
-- `[[index]]`: the name is the `name` key. The default settings use this form
+Write each index as a `[[indexes.index]]` table with the `name` key. Write the keys of `[indexes]` (`default`, `exclude`) before the first `[[indexes.index]]`; a key written after it belongs to that index.
 
 A name is 1 to 128 characters. Names are compared without regard to case, and each name can be used once. An index with no name, a name that is too long, or a duplicate name is skipped with a warning. `search_target` is `"name"` (file name; default) or `"path"` (full path).
 
-You can register files with `paths`, with `[[index.<name>.definition]]`, or with both.
+You can register files with `paths`, with `[[indexes.index.definition]]`, or with both.
 
 ```toml
-default_index = "Apps"
+[indexes]
+default = "Apps"
 
-index_exclude = [               # Shared exclusions: removed from every registration of every index (matched against the full path. See "Shared exclusions" below)
+exclude = [               # Shared exclusions: removed from every registration of every index (matched against the full path. See "Shared exclusions" below)
   '%USERPROFILE%\Downloads',     # Directory: everything under it is excluded
   { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },   # Regular expression
 ]
 
-[index.Apps]
+[[indexes.index]]
+name = "Apps"
 search_target = "name"          # "name": search file names (default). "path": search full paths
 paths = [
   'D:\Tools\*.exe',             # Glob: exe files under D:\Tools (including subfolders)
@@ -118,7 +117,7 @@ paths = [
   'C:\Tools\setup.exe',         # Full path of a file: that file only
 ]
 
-[[index.Apps.definition]]       # Definition: specify conditions in detail
+[[indexes.index.definition]]     # Definition: specify conditions in detail
 dir = '%APPDATA%\Microsoft\Windows\Start Menu\Programs'
 include = ["*.lnk", "*.url"]
 exclude = [                     # Patterns to exclude (take priority over include. Matched against the name, because match defaults to "name")
@@ -144,7 +143,7 @@ Write `paths` with long names (`Program Files`), not short 8.3 names (such as `P
 
 #### definition
 
-`[[index.<name>.definition]]` specifies, for each directory, the conditions for the files to register.
+`[[indexes.index.definition]]` specifies, for each directory, the conditions for the files to register.
 
 | Key            | Description                                                      | Default  |
 |----------------|------------------------------------------------------------------|----------|
@@ -173,10 +172,11 @@ One definition can have up to 64 elements in `include` and `exclude` together, a
 
 #### Shared exclusions
 
-A path in the top-level `index_exclude` is removed from every registration of every index. An element is a directory (everything under it is excluded), the full path of a file, a wildcard, or a regular expression, and is always matched against the full path. It takes priority over `include` and `paths`. One list can have up to 64 elements.
+A path in `exclude` of `[indexes]` is removed from every registration of every index. An element is a directory (everything under it is excluded), the full path of a file, a wildcard, or a regular expression, and is always matched against the full path. It takes priority over `include` and `paths`. One list can have up to 64 elements.
 
 ```toml
-index_exclude = [
+[indexes]
+exclude = [
   '%USERPROFILE%\Downloads',
   'C:\Windows\Temp\*',
   { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },

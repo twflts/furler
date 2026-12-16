@@ -216,8 +216,8 @@ mod tests {
     fn path_rules_10_1_the_index_exclude_example_in_the_default_config_is_accepted_when_uncommented()
      {
         let start = DEFAULT_CONFIG_TEXT
-            .find("# index_exclude = [")
-            .expect("the index_exclude example exists");
+            .find("# exclude = [")
+            .expect("the exclude example exists");
         let (head, rest) = DEFAULT_CONFIG_TEXT.split_at(start);
         let end = rest.find("# ]").expect("the example ends") + "# ]".len();
         let (block, tail) = rest.split_at(end);
@@ -540,24 +540,25 @@ mod tests {
     }
 
     #[test]
-    fn path_rules_11_1_the_named_index_example_in_the_default_config_is_accepted_when_uncommented()
+    fn path_rules_11_1_the_paths_index_example_in_the_default_config_is_accepted_when_uncommented()
     {
         let start = DEFAULT_CONFIG_TEXT
-            .find("# [index.Work]")
-            .expect("the named index example exists");
+            .find("# [[indexes.index]]")
+            .expect("the paths index example exists");
         let rest = &DEFAULT_CONFIG_TEXT[start..];
-        let end = rest.find("# paths = ['D:").expect("the example ends");
+        let end = rest.find("# paths = [").expect("the example ends");
         let end = end + rest[end..].find('\n').expect("line end");
         let uncommented: Vec<&str> = rest[..end]
             .lines()
             .map(|l| l.strip_prefix("# ").unwrap_or(l))
             .collect();
-        // 2 つの形式は混在できないため、例だけを単独で読む
-        let (s, ids) = read(&uncommented.join("\n"));
+        // 内蔵の既定の後ろに、例のインデックスを足して読む
+        let text = format!("{DEFAULT_CONFIG_TEXT}\n{}\n", uncommented.join("\n"));
+        let (s, ids) = read(&text);
         assert!(ids.is_empty(), "{ids:?}");
         let names: Vec<_> = s.indexes.indexes.iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(names, ["Work", "My Docs"]);
-        assert_eq!(s.indexes.indexes[0].definitions.len(), 2);
+        assert_eq!(names, ["Start Menu", "Work"]);
+        assert_eq!(s.indexes.indexes[1].definitions.len(), 2);
     }
 
     #[test]

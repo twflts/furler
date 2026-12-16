@@ -1,11 +1,13 @@
 # Furler の設定（引数入力のモードの確認。 actions 6）。 UTF-8。 ケース b: 既定の上書き（exe と lnk は入らない。 md は open で入る。 txt は外部アプリケーションで入る）。
 # 試験データ: %TEMP%\furler-v2\ui\args（tests\gui\gui_testdata.ps1 が作る）。
-default_index = "Args"
+[indexes]
+default = "Args"
 
-[index.Args]
+[[indexes.index]]
+name = "Args"
 search_target = "name"
 
-[[index.Args.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\ui\args'
 recurse = false
 
