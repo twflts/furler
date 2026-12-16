@@ -66,6 +66,8 @@ An invalid value is replaced with its default for that item only, with a warning
 
 `%NAME%` in a path (for example `%USERPROFILE%` or `%APPDATA%`) expands to the value of the environment variable. Enclose a string that contains a backslash in `'...'` (single quotes).
 
+A value chosen from a fixed list of words (for example `style = "modern"` or `regex_and = "space"`) ignores the case and the spaces around it: `" MODERN "` works. Free text (font names, paths, regular expressions, names) is used as written.
+
 
 ### Settings overview
 
@@ -523,12 +525,12 @@ margin_opacity = 0             # Only the margin around the list shows just the 
 
 `[ui.font]` specifies the overall font. You can specify it for each area with `[ui.input.font]`, `[ui.list.font]`, and `[ui.status.font]` (the input box, the result list, and the status row).
 
-| Key             | Description                                                                                      |
-|-----------------|--------------------------------------------------------------------------------------------------|
-| `face`          | Array of font names for alphanumeric characters and so on. Furler uses the first installed one   |
-| `cjk_face`      | Array of font names for Japanese, Chinese, and Korean characters. If omitted, Furler uses `face` |
-| `size`          | Size (in points; 6 to 72; decimals in steps of 0.1 such as `10.5` are allowed)                   |
-| `same_as_input` | `[ui.list.font]` only. With `true`, the list inherits `face` and `size` from the input box       |
+| Key             | Description                                                                                                        |
+|-----------------|--------------------------------------------------------------------------------------------------------------------|
+| `face`          | A font name or an array of font names for alphanumeric characters and so on. Furler uses the first installed one   |
+| `cjk_face`      | A font name or an array of font names for Japanese, Chinese, and Korean characters. If omitted, Furler uses `face` |
+| `size`          | Size (in points; 6 to 72; decimals in steps of 0.1 such as `10.5` are allowed)                                     |
+| `same_as_input` | `[ui.list.font]` only. With `true`, the list inherits `face` and `size` from the input box                         |
 
 - Write `face` and `cjk_face` as arrays. A string (`face = "Consolas"`) is an error: Furler shows a warning and uses the inherited value for that item
 - The input box (including the labels `Args:`, `Run:`, and `External Launcher:`) uses a single font. `[ui.input.font]` reads only `face` and `size` (`cjk_face` gets a warning as an unknown key)

@@ -64,7 +64,7 @@ pub enum Context {
 
 impl ElemKind {
     fn from_name(s: &str) -> Option<Self> {
-        Some(match s {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
             "mark" => Self::Mark,
             "icon" => Self::Icon,
             "name" => Self::Name,
@@ -357,7 +357,7 @@ pub fn default_status_format() -> Format {
 }
 
 fn parse_truncate(s: &str) -> Option<TruncateFrom> {
-    match s {
+    match s.trim().to_ascii_lowercase().as_str() {
         "end" => Some(TruncateFrom::End),
         "start" => Some(TruncateFrom::Start),
         "middle" => Some(TruncateFrom::Middle),
@@ -428,7 +428,7 @@ fn parse_style_rule(sec: &Section<'_>, kind: ElemKind, scratch: &mut DiagBag) ->
     let is_name = kind == ElemKind::Name;
     let has_match_kinds = is_name || kind == ElemKind::Dir;
     // 一致の指定は、名前と親ディレクトリだけが、全体以外を使える。 拡張子と拡張子を除く名前は、名前だけ（要件 14.4）。
-    let select = match match_name.as_str() {
+    let select = match match_name.trim().to_ascii_lowercase().as_str() {
         "all" => Select::All,
         "ext" if is_name => Select::Ext,
         "stem" if is_name => Select::Stem,

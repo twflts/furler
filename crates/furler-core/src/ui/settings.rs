@@ -314,10 +314,10 @@ pub enum SelectionIndicator {
 }
 
 impl SelectionIndicator {
-    /// 設定の名前から。 大文字小文字を区別しない。
+    /// 設定の名前から。 前後の空白を除き、大文字小文字を区別しない。
     #[must_use]
     pub fn from_name(s: &str) -> Option<Self> {
-        match s.to_ascii_lowercase().as_str() {
+        match s.trim().to_ascii_lowercase().as_str() {
             "none" => Some(Self::None),
             "bar" => Some(Self::Bar),
             _ => None,
@@ -767,7 +767,7 @@ fn parse_icon_scaling(s: &str) -> Option<IconScaling> {
         ("none", IconScaling::None),
     ]
     .into_iter()
-    .find(|(name, _)| s.eq_ignore_ascii_case(name))
+    .find(|(name, _)| s.trim().eq_ignore_ascii_case(name))
     .map(|(_, v)| v)
 }
 
@@ -778,11 +778,22 @@ fn is_drive_absolute(path: &str) -> bool {
     matches!(b, [d, b':', b'\\' | b'/', ..] if d.is_ascii_alphabetic())
 }
 
+/// フォントの名前（`face`、`cjk_face`）。 単一の文字列、または文字列の配列で書ける（`config-redesign/11.4`）。
+/// 空の文字列は、無効な値として 1 回警告し、読み飛ばす。 空の配列は、指定なし（既定の書体）と同じで、警告しない。
+fn read_face_names(f: &Section<'_>, key: &str, bag: &mut DiagBag) -> Vec<String> {
+    let names = f.get_str_or_array(key, bag).unwrap_or_default();
+    if names.iter().any(String::is_empty) {
+        f.warn_invalid(key, bag);
+    }
+    // 自由な文字列のため、変換しない（`config-redesign/11.2`）。
+    names.into_iter().filter(|n| !n.is_empty()).collect()
+}
+
 /// 書体の表（`face`、`size`。 `allow_cjk` のとき `cjk_face` も）を読む。 読まないキーは、未知のキーとして警告される。
 fn read_font(f: &Section<'_>, allow_cjk: bool, bag: &mut DiagBag) -> FontConfig {
-    let faces = f.get_str_array("face", bag).unwrap_or_default();
+    let faces = read_face_names(f, "face", bag);
     let cjk_faces = if allow_cjk {
-        f.get_str_array("cjk_face", bag).unwrap_or_default()
+        read_face_names(f, "cjk_face", bag)
     } else {
         Vec::new()
     };
@@ -1339,8 +1350,8 @@ mod tests {
             assert_eq!(ids, vec!["config.invalid_value"], "size = {bad}");
         }
         let (s, ids) = read("[ui.font]\nface = \"Yu Gothic UI\"\n");
-        assert!(s.font.faces.is_empty());
-        assert_eq!(ids.len(), 1);
+        assert_eq!(s.font.faces, vec!["Yu Gothic UI".to_string()]);
+        assert!(ids.is_empty(), "{ids:?}");
     }
 
     #[test]
@@ -1392,7 +1403,8 @@ mod tests {
              [ui.list.selection]\nbackground = \"auto\"\nforeground = \"Auto\"\n\
              [ui.colors]\nbackground = \"windows_accent \"\n",
         );
-        assert_eq!(ids, vec!["ui.color_invalid"; 3]);
+        // `windows_accent ` は、前後の空白を除いて、有効である。
+        assert_eq!(ids, vec!["ui.color_invalid"; 2]);
         assert_eq!(s.list.colors.selected_background, None);
         assert_eq!(s.list.colors.refs.selected_background, None);
         assert_eq!(s.list.colors.foreground, None);
@@ -1400,8 +1412,7 @@ mod tests {
             s.list.colors.selected_foreground_auto,
             "選択の `auto` は有効"
         );
-        assert_eq!(s.colors.background, None);
-        assert_eq!(s.colors.refs.background, None);
+        assert_eq!(s.colors.refs.background, Some(WindowsColor::Accent));
     }
 
     /// `indicator_color` は `[ui.list.selection]` だけ。 旧い場所（`indicator`）は、未知のキーとして警告される（旧い版の
@@ -2777,5 +2788,29 @@ mod tests {
         );
         assert_eq!(written.list.inner, 70);
         assert_eq!(written.status.inner, plain.status.inner);
+    }
+
+    /// config-redesign/11.4: フォントの名前は、単一の文字列、または文字列の配列で書ける。 空の文字列は警告して読み飛ばし、
+    /// 空の配列とは区別する（空の配列は、警告しない）。 自由な文字列は、変換しない（`11.2`）。
+    #[test]
+    fn config_redesign_11_4_font_names_accept_a_string_or_an_array_and_warn_on_an_empty_string() {
+        let (s, ids) = read("[ui.font]\nface = \"Yu Gothic UI\"\ncjk_face = [\" Meiryo UI\"]\n");
+        assert!(ids.is_empty(), "{ids:?}");
+        assert_eq!(s.font.faces, vec!["Yu Gothic UI".to_string()]);
+        assert_eq!(
+            s.font.cjk_faces,
+            vec![" Meiryo UI".to_string()],
+            "not converted"
+        );
+        let (s, ids) = read("[ui.font]\nface = []\n");
+        assert!(s.font.faces.is_empty() && ids.is_empty(), "{ids:?}");
+        let (s, ids) = read("[ui.font]\nface = \"\"\n");
+        assert!(s.font.faces.is_empty());
+        assert_eq!(ids, vec!["config.invalid_value"]);
+        let (s, ids) = read("[ui.font]\nface = [\"A\", \"\", \"B\"]\n");
+        assert_eq!(s.font.faces, vec!["A".to_string(), "B".to_string()]);
+        assert_eq!(ids, vec!["config.invalid_value"]);
+        let (_, ids) = read("[ui.font]\nface = 3\n");
+        assert_eq!(ids, vec!["config.invalid_value"]);
     }
 }

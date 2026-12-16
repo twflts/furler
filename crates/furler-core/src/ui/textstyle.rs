@@ -21,11 +21,11 @@ impl ColorSpec {
     /// 設定の色の指定（`dim`、`accent`、`#RRGGBB`）を読む。 `allow_default` が真なら、`default`（先の色の指定を解除する）も受け付ける。
     #[must_use]
     pub fn parse(s: &str, allow_default: bool) -> Option<Self> {
-        match s {
+        match s.trim().to_ascii_lowercase().as_str() {
             "default" if allow_default => Some(Self::Default),
             "dim" => Some(Self::Dim),
             "accent" => Some(Self::Accent),
-            _ => parse_color(s).ok().map(Self::Rgb),
+            _ => parse_color(s.trim()).ok().map(Self::Rgb),
         }
     }
 }
@@ -147,9 +147,18 @@ mod tests {
         );
         assert_eq!(ColorSpec::parse("default", false), None);
         assert_eq!(ColorSpec::parse("default", true), Some(ColorSpec::Default));
-        for bad in ["red", "#FFF", "", "#GGGGGG", "Dim", "DEFAULT"] {
+        for bad in ["red", "#FFF", "", "#GGGGGG", "dim x", "defaults"] {
             assert_eq!(ColorSpec::parse(bad, true), None, "{bad}");
         }
+        // 色の名前は、前後の空白を除き、大文字と小文字を区別しない（`config-redesign/11.3`）。
+        assert_eq!(ColorSpec::parse(" Dim ", false), Some(ColorSpec::Dim));
+        assert_eq!(ColorSpec::parse("ACCENT", false), Some(ColorSpec::Accent));
+        assert_eq!(ColorSpec::parse("DEFAULT", true), Some(ColorSpec::Default));
+        assert_eq!(ColorSpec::parse("DEFAULT", false), None);
+        assert_eq!(
+            ColorSpec::parse(" #2060c0 ", false),
+            Some(ColorSpec::Rgb(Rgb(0x20, 0x60, 0xC0)))
+        );
     }
 
     /// 各飾りを個別に付け外しでき、ほかの飾りを変えない。

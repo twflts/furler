@@ -694,6 +694,56 @@ mod tests {
         assert_eq!(s.status_format, crate::ui::rowfmt::default_status_format());
     }
 
+    /// config-redesign/11.1、11.3: 固定の語彙の列挙値は、前後の空白を除き、ASCII の大文字と小文字を区別せずに読む。
+    /// 全体の既定の設定の後ろに書いて、警告が出ないことと、値が反映されることを確かめる。
+    #[test]
+    fn config_redesign_11_1_enum_values_are_trimmed_and_case_insensitive_in_every_area() {
+        let cases: [&str; 11] = [
+            "[ui]\nstyle = \" CLASSIC \"\ntheme = \" Dark \"\n",
+            "[ui.window]\ncorner = \" Small \"\n",
+            "[ui.backdrop]\ntype = \" MICA_ALT \"\n",
+            "[ui.icons]\nscaling = \" FAST \"\nsize = \" Auto \"\n",
+            "[ui.list.selection]\nindicator = \" BAR \"\nforeground = \" AUTO \"\nbackground = \" Windows_Accent \"\n",
+            "[[ui.list.line]]\nelements = [{ type = \" NAME \", truncate = \" END \", styles = [{ match = \" EXT \", color = \" DIM \" }] }]\n",
+            "[search]\nmodes = [\" Regex \"]\nkind_order = \" FOLDERS_FIRST \"\nregex_and = \" Space \"\n",
+            "[keys]\ndefaults = \" BASIC \"\n",
+            "[hotkey]\nwin_tap_guard = \" MASK \"\n",
+            "[[indexes.index]]\nname = \"B\"\nsearch_target = \" PATH \"\n[[indexes.index.definition]]\ndir = 'C:\\b'\nmatch_target = \" PATH \"\n",
+            "[[launch.apps]]\nname = \"E\"\nexe = 'C:\\e.exe'\nargs = [\"{path}\"]\nkinds = \" FILES \"\n",
+        ];
+        for text in cases {
+            let (_, ids) = read(&format!("{DEFAULT_CONFIG_TEXT}\n{text}"));
+            // `[[indexes.index]]` が増えても、警告はない（既定の索引の後ろに足す）。
+            assert!(ids.is_empty(), "{text}: {ids:?}");
+        }
+        // 反映の確認（警告がないだけでは、既定のまま読まれた場合と区別できない）。
+        let (s, _) = read(&format!(
+            "{DEFAULT_CONFIG_TEXT}\n[ui]\nstyle = \" CLASSIC \"\ntheme = \" Dark \"\n[ui.backdrop]\ntype = \" MICA_ALT \"\n[search]\nregex_and = \" Bracket_Aware \"\n[keys]\ndefaults = \" NONE \"\n"
+        ));
+        assert_eq!(s.ui.style, crate::ui::style::UiStyle::Classic);
+        assert_eq!(s.ui.theme, crate::ui::theme::ThemeSetting::Dark);
+        assert_eq!(
+            s.ui.window.backdrop,
+            Some(crate::ui::style::Backdrop::MicaAlt)
+        );
+        assert_eq!(
+            s.search.regex_and,
+            crate::search::config::RegexAnd::BracketAware
+        );
+        assert!(
+            s.keys
+                .lookup(&crate::keys::chord::parse_chord("Enter").unwrap())
+                .is_none()
+        );
+        // 未知の値は、その項目だけを既定にして、警告する（`11.5`）。
+        let (s, ids) = read(&format!(
+            "{DEFAULT_CONFIG_TEXT}\n[ui]\nstyle = \"fluent\"\ntheme = \"dark\"\n"
+        ));
+        assert_eq!(s.ui.style, crate::ui::style::UiStyle::Modern);
+        assert_eq!(s.ui.theme, crate::ui::theme::ThemeSetting::Dark);
+        assert_eq!(ids.len(), 1, "{ids:?}");
+    }
+
     /// `key = value` の形の行か（コメントを外す対象の判定）。
     fn is_key_assignment(body: &str) -> bool {
         match body.split_once('=') {

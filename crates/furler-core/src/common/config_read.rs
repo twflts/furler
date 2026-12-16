@@ -520,6 +520,12 @@ impl<'a> Section<'a> {
         }
     }
 
+    /// 項目 `key` の値を、不正として警告する（`config.invalid_value`）。 読み取りの側で見つけた誤り（空の文字列など）に使う。
+    pub fn warn_invalid(&self, key: &str, bag: &mut DiagBag) {
+        let p = join(&self.path, key);
+        self.invalid(&p, bag);
+    }
+
     /// 文字列、または文字列だけの配列の項目。 文字列は、要素が 1 つの配列として返す。 型の誤り（配列に文字列でないものがある場合を含む）は、
     /// 警告して `None` を返す。 キーがなければ、警告せずに `None` を返す（`contains` で区別する）。
     pub fn get_str_or_array(&self, key: &str, bag: &mut DiagBag) -> Option<Vec<String>> {

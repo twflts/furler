@@ -24,7 +24,7 @@ impl WindowsColor {
     /// 設定の名前から。 大文字小文字を区別しない。
     #[must_use]
     pub fn from_name(s: &str) -> Option<Self> {
-        match s.to_ascii_lowercase().as_str() {
+        match s.trim().to_ascii_lowercase().as_str() {
             "windows_accent" => Some(Self::Accent),
             "windows_accent_base" => Some(Self::AccentBase),
             "windows_highlight" => Some(Self::Highlight),
@@ -53,10 +53,10 @@ pub fn parse_color_value(s: &str, allow_auto: bool) -> Result<ColorValue, ColorE
     if let Some(w) = WindowsColor::from_name(s) {
         return Ok(ColorValue::Windows(w));
     }
-    if allow_auto && s.eq_ignore_ascii_case("auto") {
+    if allow_auto && s.trim().eq_ignore_ascii_case("auto") {
         return Ok(ColorValue::Auto);
     }
-    parse_color(s).map(ColorValue::Rgb)
+    parse_color(s.trim()).map(ColorValue::Rgb)
 }
 
 /// アクセント カラーの色（`AccentPalette` から得た 3 色）。
@@ -421,11 +421,17 @@ mod tests {
             Ok(ColorValue::Rgb(Rgb(0x10, 0x20, 0x30)))
         );
         assert_eq!(parse_color_value("AUTO", true), Ok(ColorValue::Auto));
+        // 前後の空白は除く（`config-redesign/11.1`）。
+        assert_eq!(
+            parse_color_value(" Windows_Accent ", false),
+            Ok(ColorValue::Windows(WindowsColor::Accent))
+        );
+        assert_eq!(parse_color_value(" auto ", true), Ok(ColorValue::Auto));
         for bad in [
             "auto",
             "#fff",
             "windows_foo",
-            "windows_accent ",
+            "windows_ accent",
             "",
             "accent",
         ] {
