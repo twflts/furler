@@ -1,41 +1,76 @@
 # 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
-default_index = "V2"
 
-[[index]]
+[indexes]
+default = "V2"
+
+[[indexes.index]]
 name = "V2"
 search_target = "name"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\t'
 
-[[index]]
+[[indexes.index]]
 name = "V2Path"
 search_target = "path"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\t'
 
+[[indexes.index]]
+name = "Big"
+search_target = "name"
+
+[[indexes.index.definition]]
+dir = 'C:\Windows'
+
+[[indexes.index.definition]]
+dir = 'C:\Program Files'
+
+[keys.apps]
+C-A-1 = "EchoOne"
+C-A-2 = "EchoMany"
+C-A-3 = "CmdTest"
+C-A-4 = "BareNotepad"
+C-A-5 = "MyTool"
+
+[[launch.apps]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[launch.apps]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[launch.apps]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[launch.apps]]
+name = "BareNotepad"
+exe = "notepad"
+args = ["{path}"]
+
+[[launch.apps]]
+name = "MyTool"
+exe = "mytool"
+args = ["{path}"]
+
 [ui]
-rows = 30
 close_on_blur = false
-
-# ---- 4.8 の確認用 B: 再読み込みの後（大きく変える。 確認後は、この区間を削除する） ----
-# 行数 30 と大きな書体で、高さが作業領域を超える。 表示中に F5 を押すと、ウィンドウは上へ寄る（位置の求め直し）。
-[ui.font]
-face = ["Consolas"]
-cjk_face = ["Yu Mincho", "MS Mincho"]
-size = 18
-
-[ui.window]
-padding = 20
-border_width = 6
-gap = 12
 
 [ui.colors]
 background = "#10243A"
-foreground = "#F0F0F0"
-selected_background = "#B03030"
 border = "#FFB454"
+foreground = "#F0F0F0"
+
+[ui.font]
+cjk_face = ["Yu Mincho", "MS Mincho"]
+face = ["Consolas"]
+size = 18
 
 [ui.input]
 padding_x = 16
@@ -43,47 +78,12 @@ padding_y = 12
 
 [ui.list]
 row_padding = 8
-# ---- ここまで ----
+rows = 30
 
+[ui.list.selection]
+background = "#B03030"
 
-[[external]]
-name = "EchoOne"
-exe = '%FURLER_TEST_BIN%\echoargs.exe'
-args = ["{path}"]
-
-[[external]]
-name = "EchoMany"
-exe = '%FURLER_TEST_BIN%\echoargs.exe'
-args = ["{paths}"]
-
-[[external]]
-name = "CmdTest"
-exe = 'C:\Windows\System32\cmd.exe'
-args = ["/c", "{path}"]
-
-[[external]]
-name = "BareNotepad"
-exe = 'notepad'
-args = ["{path}"]
-
-[[external]]
-name = "MyTool"
-exe = 'mytool'
-args = ["{path}"]
-
-[keys.external]
-"C-A-1" = "EchoOne"
-"C-A-2" = "EchoMany"
-"C-A-3" = "CmdTest"
-"C-A-4" = "BareNotepad"
-"C-A-5" = "MyTool"
-
-[[index]]
-name = "Big"
-search_target = "name"
-
-[[index.definition]]
-dir = 'C:\Windows'
-
-[[index.definition]]
-dir = 'C:\Program Files'
+[ui.window]
+border_width = 6
+gap = 12
+padding = 20

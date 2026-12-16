@@ -220,13 +220,13 @@ mod tests {
         assert_eq!(r.apply("ÀÉ"), "ÀÉ");
     }
 
-    /// 全体レビュー CFG-03: 3 文字のユーザー名が、レポートの定型文（`Windows`、`ui.window.backdrop`）を壊さない。
+    /// 全体レビュー CFG-03: 3 文字のユーザー名が、レポートの定型文（`Windows`、`ui.backdrop.type`）を壊さない。
     #[test]
     fn nfr_10_7_a_short_user_name_does_not_break_words_of_the_report() {
         let r = rules(&[("win", "<user>")]);
         assert_eq!(
-            r.apply("- OS: Windows 11 Pro、ui.window.backdrop、user win"),
-            "- OS: Windows 11 Pro、ui.window.backdrop、user <user>"
+            r.apply("- OS: Windows 11 Pro、ui.backdrop.type、user win"),
+            "- OS: Windows 11 Pro、ui.backdrop.type、user <user>"
         );
         assert_eq!(r.apply(r"C:\Users\win\x"), r"C:\Users\<user>\x");
     }

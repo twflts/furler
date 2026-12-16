@@ -1,19 +1,22 @@
 # Furler の設定（verify_review_m4.ps1。 WIN-08: Mica、タイトル バー、入力欄の背景色を、再読み込みで切り替える）。 UTF-8。
-default_index = "Apps"
 
-[index.Apps]
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
 search_target = "name"
-paths = [
-  '%TEMP%\furler-v2\ui\apps\*.exe',
-]
+paths = ['%TEMP%\furler-v2\ui\apps\*.exe']
 
 [hotkey]
 keys = ["W-C-i"]
 
-[ui.window]
-backdrop = "mica"
-title_bar = false
+[ui.backdrop]
+type = "mica"
 
 [ui.input.colors]
 background = "#202020"
 caret = "#FF0000"
+
+[ui.window]
+title_bar = false

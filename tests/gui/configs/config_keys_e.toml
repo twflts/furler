@@ -1,29 +1,30 @@
 # keybindings-modes 7.5 の実機の確認用（docs/verification/keybindings_notation_runbook.md）。
-default_index = "V2"
 
-[[index]]
+[indexes]
+default = "V2"
+
+[[indexes.index]]
 name = "V2"
 search_target = "name"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\t'
 
-[[index]]
+[[indexes.index]]
 name = "V2Path"
 search_target = "path"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '%TEMP%\furler-v2\t'
 
+[keys.bindings]
+A-- = "move_up"
+C-- = "move_down"
+C-Minus = "move_down"
+"C-vk:0xE2" = "move_down"
+
 [ui]
-rows = 10
 close_on_blur = false
 
-
-# 設定 e: ハイフンと仮想キーコード
-[keys]
-"C--" = "move_down"              # Ctrl と -
-"C-Minus" = "move_down"          # 同じキーを別の書き方で（値が同じなので、警告なし）
-"A--" = "move_up"                # Alt と -
-"C-vk:0xE2" = "move_down"        # Ctrl と、仮想キーコード 0xE2 のキー（probe_keys.ps1 で確かめた値に読み替える）
-
+[ui.list]
+rows = 10

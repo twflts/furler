@@ -82,11 +82,34 @@ pub fn convert(old_text: &str) -> Result<Converted, ConvertError> {
     }
     let todos: Vec<String> = ctx.todos.iter().map(|t| t.text.clone()).collect();
     let mut out = String::from(HEADER);
+    out.push_str(&leading_comments(text));
     emit(&new, &ctx.todos, &mut out);
     Ok(Converted { text: out, todos })
 }
 
 const HEADER: &str = "# Furler settings, converted from the 0.1.x syntax by furler-inspect --migrate-config.\n# Lines that start with \"# TODO:\" need your check.\n\n";
+
+/// 旧ファイルの先頭のコメント（最初の設定の行より前）。 利用者が書いた説明を残すため、そのまま写す。
+/// 配置が変わる設定の途中のコメントは、対応する位置を決められないため、写さない。 この変換が付けた見出しは、写さない
+/// （変換の結果を、もう一度変換しても、見出しが増えない）。
+fn leading_comments(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if !t.starts_with('#') {
+            break;
+        }
+        if HEADER.lines().any(|h| h == t) {
+            continue;
+        }
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out
+}
 
 fn line_of(text: &str, offset: usize) -> u32 {
     let upto = text.get(..offset.min(text.len())).unwrap_or("");
@@ -1369,6 +1392,24 @@ mod tests {
             "an existing file is not removed"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 先頭のコメントは残し、この変換の見出しは、重ねない。
+    #[test]
+    fn the_leading_comment_is_kept_without_repeating_the_header() {
+        let old = "# my notes\n\n# second line\n[history]\nenabled = true\n# later\n";
+        let c = convert(old).unwrap();
+        assert!(c.text.contains("# my notes\n# second line\n"), "{}", c.text);
+        assert!(
+            !c.text.contains("# later"),
+            "only the leading block is kept"
+        );
+        let again = convert(&c.text).unwrap();
+        assert_eq!(
+            again.text.matches("# Furler settings, converted").count(),
+            1
+        );
+        assert_eq!(again.text.matches("# my notes").count(), 1);
     }
 
     #[test]

@@ -1,13 +1,15 @@
 # Furler の設定（verify_review_m4.ps1。 走査の途中で終了する確認）。 UTF-8。
 # Windows のフォルダー全体を走査する（読み取りだけ。 数十秒かかる大きさ）。 キーは既定のまま。
-default_index = "M4Scan"
 
-[[index]]
+[indexes]
+default = "M4Scan"
+
+[[indexes.index]]
 name = "M4Scan"
 search_target = "name"
 
-[[index.definition]]
-dir = '%SystemRoot%'
+[[indexes.index.definition]]
+dir = "%SystemRoot%"
 
 [hotkey]
 keys = ["W-C-i"]

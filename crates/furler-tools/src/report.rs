@@ -178,22 +178,22 @@ pub fn collect_config(raw: Option<&[u8]>, env: &ReadEnv<'_>) -> ConfigFacts {
         ("ui.style".to_string(), format!("{:?}", s.ui.style)),
         ("ui.theme".to_string(), format!("{:?}", s.ui.theme)),
         ("ui.list.rows".to_string(), s.ui.rows.to_string()),
-        ("ui.icons".to_string(), s.ui.icons.to_string()),
+        ("ui.icons.enabled".to_string(), s.ui.icons.to_string()),
         (
             "ui.close_on_blur".to_string(),
             s.ui.close_on_blur.to_string(),
         ),
         ("ui.ime_live".to_string(), s.ui.ime_live.to_string()),
         (
-            "ui.window.backdrop".to_string(),
+            "ui.backdrop.type".to_string(),
             opt(w.backdrop.map(|v| format!("{v:?}"))),
         ),
         (
-            "ui.window.background_opacity".to_string(),
+            "ui.backdrop.background_opacity".to_string(),
             opt(w.background_opacity.map(|v| v.to_string())),
         ),
         (
-            "ui.window.window_opacity".to_string(),
+            "ui.backdrop.window_opacity".to_string(),
             opt(w.window_opacity.map(|v| v.to_string())),
         ),
         ("ui.window.title_bar".to_string(), w.title_bar.to_string()),
@@ -780,8 +780,10 @@ mod tests {
                 i % 60
             ));
         }
-        text.push_str("2026-12-11T00:01:00Z WARN config.invalid_value bad [key: ui.rows]\n");
-        text.push_str("2026-12-11T00:01:01Z WARN config.invalid_value bad [key: ui.icons]\n");
+        text.push_str("2026-12-11T00:01:00Z WARN config.invalid_value bad [key: ui.list.rows]\n");
+        text.push_str(
+            "2026-12-11T00:01:01Z WARN config.invalid_value bad [key: ui.icons.enabled]\n",
+        );
         text.push_str("2026-12-11T00:01:02Z ERROR storage.unavailable x\n\n");
         text.push_str("garbage line\n");
         let f = collect_log(&text, 1234);

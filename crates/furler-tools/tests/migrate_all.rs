@@ -265,3 +265,30 @@ fn example_of(readme: &str) -> String {
     let end = rest.find("```").expect("the end of the block");
     rest[..end].to_string()
 }
+
+/// 実機の確認の設定（`tests/gui/configs/`）の全件が、新しい構文で、期待する診断だけで読める（旧キーの診断が出ない）。
+/// 旧い構文のコピー（`tests/data/legacy/configs/`）を変換した結果と、同じ診断になる。
+#[test]
+fn the_gui_configs_read_with_only_the_expected_diagnostics() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/gui/configs");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("tests/gui/configs")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 136);
+    for name in names {
+        let key = format!("configs/{name}");
+        let text = std::fs::read_to_string(dir.join(&name)).expect("read");
+        let ids = diagnostics(&text);
+        if SYNTAX_ERRORS.contains(&key.as_str()) {
+            assert!(ids.contains(&"config.syntax"), "{name}: {ids:?}");
+            continue;
+        }
+        let want: &[&str] = EXPECTED_DIAGNOSTICS
+            .iter()
+            .find(|(n, _)| *n == key)
+            .map_or(&[], |(_, ids)| *ids);
+        assert_eq!(ids, want, "{name}");
+    }
+}
