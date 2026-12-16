@@ -60,8 +60,6 @@ pub struct ConfigDoc {
     used: RefCell<HashSet<String>>,
     /// 配下のキーを、まとめて読み済みとするパス（型を誤った値、読み飛ばした表）。 未知のキーの探索は、その中に入らない（CFG-07）。
     skipped: RefCell<HashSet<String>>,
-    /// 最上位の表ごとに、子のキーを、書かれた順に並べたもの。 `toml` の表は、辞書順に並ぶため、キーの位置から求める。
-    key_order: std::collections::HashMap<String, Vec<String>>,
 }
 
 /// 配列の要素。
@@ -127,29 +125,6 @@ fn key_detail(path: &str) -> Detail {
     super::diag::key_detail(&text)
 }
 
-/// 最上位の表ごとに、子のキーを、書かれた順（キーの位置の順）に並べる。 `toml::de::DeTable` は、キーの位置を持つ
-/// （`preserve_order` の機能を有効にしなくても、順序を知れる）。 構文の誤りのときは、空。
-fn key_order_of(text: &str) -> std::collections::HashMap<String, Vec<String>> {
-    let mut out = std::collections::HashMap::new();
-    let Ok(parsed) = toml::de::DeTable::parse(text) else {
-        return out;
-    };
-    for (key, value) in parsed.get_ref() {
-        if let toml::de::DeValue::Table(children) = value.get_ref() {
-            let mut names: Vec<(usize, String)> = children
-                .iter()
-                .map(|(k, _)| (k.span().start, k.get_ref().to_string()))
-                .collect();
-            names.sort();
-            out.insert(
-                key.get_ref().to_string(),
-                names.into_iter().map(|(_, n)| n).collect(),
-            );
-        }
-    }
-    out
-}
-
 fn line_of(text: &str, offset: usize) -> u32 {
     let upto = text.get(..offset.min(text.len())).unwrap_or("");
     u32::try_from(upto.bytes().filter(|&b| b == b'\n').count() + 1).unwrap_or(0)
@@ -167,7 +142,6 @@ pub fn parse(bytes: &[u8], bag: &mut DiagBag) -> ConfigLoad {
             root,
             used: RefCell::new(HashSet::new()),
             skipped: RefCell::new(HashSet::new()),
-            key_order: key_order_of(text),
         }),
         Err(e) => {
             let line = e.span().map_or(0, |s| line_of(text, s.start));
@@ -598,37 +572,6 @@ impl<'a> Section<'a> {
     #[must_use]
     pub fn is_table(&self, key: &str) -> bool {
         matches!(self.get(key), Some(Value::Table(_)))
-    }
-
-    /// 名前つきの表（`[key.<名前>]`）。 子の表を、名前と一緒に、書かれた順で返す（最上位のキーのとき。
-    /// それ以外は、辞書順）。 表でない子は、飛ばして警告する。 `key` が表でなければ、空。
-    pub fn named_tables(&self, key: &str, bag: &mut DiagBag) -> Vec<(String, Section<'a>)> {
-        let p = self.mark(key);
-        let Some(Value::Table(t)) = self.get(key) else {
-            return Vec::new();
-        };
-        let names: Vec<String> = match self.doc.key_order.get(key) {
-            Some(order) if self.path.is_empty() => order.clone(),
-            _ => t.keys().cloned().collect(),
-        };
-        let mut out = Vec::new();
-        for name in names {
-            let child_path = join(&p, &name);
-            self.doc.used.borrow_mut().insert(child_path.clone());
-            match t.get(&name) {
-                Some(Value::Table(sub)) => out.push((
-                    name,
-                    Section {
-                        doc: self.doc,
-                        table: Some(sub),
-                        path: child_path,
-                    },
-                )),
-                Some(_) => self.invalid(&child_path, bag),
-                None => {}
-            }
-        }
-        out
     }
 
     /// 表の配列（`[[name]]`）。 配列でない、または表でない要素があれば、その要素を飛ばして警告する。
@@ -1105,27 +1048,6 @@ mod tests {
                 key_detail(&join(&index_path("x", 0), "y"))
             ]
         );
-    }
-
-    /// 書かれた順は、最上位のキーの子だけに使う。 入れ子のセクションの同じ名前のキーは、辞書順にする
-    /// （最上位の `k` の順を、`s.k` に使わない）。
-    #[test]
-    fn index_1_8_nested_named_tables_do_not_use_the_top_level_written_order() {
-        let (d, mut bag) = doc("[k.z]\n[k.a]\n[s.k.q]\n[s.k.b]\n");
-        let s = d.section("s", &mut bag);
-        let names: Vec<String> = s
-            .named_tables("k", &mut bag)
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
-        assert_eq!(names, vec!["b", "q"]);
-        let top: Vec<String> = d
-            .root()
-            .named_tables("k", &mut bag)
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
-        assert_eq!(top, vec!["z", "a"]);
     }
 
     fn storage_with(tag: &str, content: Option<&[u8]>) -> (Storage, PathBuf) {
