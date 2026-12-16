@@ -5,7 +5,7 @@
 use super::plan::{RootSpec, WatchSpec, plan_watches};
 use super::scan::ScanRequest;
 use super::{WatchMessage, indexes_for_scope};
-use crate::common::diag::DiagBag;
+use crate::common::diag::{Detail, Diag, DiagBag, SafeText};
 use crate::index::event::Probe;
 use crate::index::set::IndexSet;
 
@@ -56,8 +56,30 @@ pub fn handle_message(
         WatchMessage::Diag(d) => {
             bag.push(d);
         }
+        WatchMessage::ScopedDiag { scope, diag } => {
+            let names: Vec<&str> = indexes_for_scope(set, &scope)
+                .into_iter()
+                .filter_map(|i| set.name(i))
+                .collect();
+            bag.push(with_index_names(diag, &names));
+        }
     }
     out
+}
+
+/// 警告の詳細に、インデックスの名前を加える（複数あるときは、`, ` で並べる）。 どのインデックスを作り直すか、利用者が分かるようにする。
+/// 名前がない、または、詳細が名前を加えられない種類のときは、そのまま返す。
+fn with_index_names(mut diag: Diag, names: &[&str]) -> Diag {
+    if names.is_empty() {
+        return diag;
+    }
+    let name = SafeText::from_config(&names.join(", "));
+    diag.detail = match diag.detail {
+        Detail::None => Detail::Name(name),
+        Detail::OsError(code) => Detail::NameOsError { name, code },
+        other => other,
+    };
+    diag
 }
 
 /// すべてのインデックスの定義から、監視の計画を求める。
@@ -256,6 +278,64 @@ mod tests {
             bag.all().iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["watch.disabled"]
         );
+    }
+
+    fn scoped(scope: &str, d: Diag) -> WatchMessage {
+        WatchMessage::ScopedDiag {
+            scope: scope.to_string(),
+            diag: d,
+        }
+    }
+
+    fn rendered(s: &IndexSet, msg: WatchMessage) -> Vec<String> {
+        let mut bag = DiagBag::new();
+        let mut tree = MemTree::new();
+        let _ = handle_message(s, msg, &mut tree, &mut bag);
+        bag.all().iter().map(Diag::render).collect()
+    }
+
+    /// 警告の詳細に、対象を含むインデックスの名前を加える（WATCH-18）。
+    #[test]
+    fn watcher_scanner_2_2_scoped_diags_name_the_index_that_contains_the_folder() {
+        let s = set();
+        let gone = Diag::new(WatchDiag::RootGone, Detail::None);
+        assert_eq!(
+            rendered(&s, scoped("D:\\b", gone.clone())),
+            vec![format!("{} [name: B]", gone.message)]
+        );
+        let off = Diag::new(WatchDiag::Disabled, Detail::OsError(5));
+        assert_eq!(
+            rendered(&s, scoped("C:\\a\\inner", off.clone())),
+            vec![format!("{} [name: A, os error 5]", off.message)]
+        );
+    }
+
+    #[test]
+    fn watcher_scanner_2_2_a_scope_in_several_indexes_lists_all_names() {
+        let s = set();
+        // `C:` は、A の根の祖先。 `D:` は、B の根の祖先。 両方に重なる範囲はないため、祖先で確かめる。
+        let gone = Diag::new(WatchDiag::RootBack, Detail::None);
+        assert_eq!(
+            rendered(&s, scoped("C:\\", gone.clone())),
+            vec![format!("{} [name: A]", gone.message)]
+        );
+        assert_eq!(
+            with_index_names(gone.clone(), &["A", "B"]).render(),
+            format!("{} [name: A, B]", gone.message)
+        );
+    }
+
+    #[test]
+    fn watcher_scanner_2_2_a_scope_without_an_index_or_a_detail_that_cannot_hold_a_name_is_unchanged()
+     {
+        let s = set();
+        let gone = Diag::new(WatchDiag::RootGone, Detail::None);
+        assert_eq!(
+            rendered(&s, scoped("E:\\x", gone.clone())),
+            vec![gone.render()]
+        );
+        let counted = Diag::new(WatchDiag::AccessDenied, Detail::Count(3));
+        assert_eq!(with_index_names(counted.clone(), &["A"]), counted);
     }
 
     #[test]

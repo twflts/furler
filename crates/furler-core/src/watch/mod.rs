@@ -28,6 +28,13 @@ pub enum WatchMessage {
     },
     /// 利用者に示す警告。
     Diag(crate::common::diag::Diag),
+    /// 監視の対象（`scope`）に起きた警告。 ワーカーが、対象を含むインデックスの名前を、詳細に加える（WATCH-18）。
+    ScopedDiag {
+        /// 対象のパス（報告用）。
+        scope: String,
+        /// 警告。
+        diag: crate::common::diag::Diag,
+    },
 }
 
 /// 監視と走査が発行する診断の種類。

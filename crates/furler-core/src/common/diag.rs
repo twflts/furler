@@ -153,6 +153,13 @@ pub enum Detail {
     Count(u64),
     /// 利用者が設定ファイルで付けた名前（インデックス名など）。
     Name(SafeText),
+    /// 名前（インデックス名など）と、OS のエラー番号。
+    NameOsError {
+        /// 利用者が設定ファイルで付けた名前。
+        name: SafeText,
+        /// OS のエラー番号。
+        code: u32,
+    },
     /// 読めなかったフォルダーのパス。 ログ専用の診断だけが持つ（`watcher-scanner/4.5`。 `nfr/6.3` の再確認済み）。
     Path(SafeText),
     /// 保存するデータの種類。
@@ -221,6 +228,9 @@ impl Diag {
             Detail::OsError(c) => write!(s, " [os error {c}]"),
             Detail::Count(n) => write!(s, " [count {n}]"),
             Detail::Name(n) => write!(s, " [name: {}]", n.as_str()),
+            Detail::NameOsError { name, code } => {
+                write!(s, " [name: {}, os error {code}]", name.as_str())
+            }
             Detail::Path(p) => write!(s, " [path: {}]", p.as_str()),
             Detail::Store(k) => write!(s, " [{}]", k.label()),
             Detail::Source { file, line } => write!(s, " [at {}:{line}]", file.as_str()),

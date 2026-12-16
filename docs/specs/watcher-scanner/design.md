@@ -328,7 +328,7 @@ impl ScanQueue {
 
 - 1 本のスレッドが、`GetQueuedCompletionStatusEx` で待つ。 待機の時間切れは、`health` の期限である。 期限がなければ、無期限に待つ
 - 監視ごとに、ディレクトリのハンドル（`FILE_LIST_DIRECTORY`、共有は読み取り・書き込み・削除、`FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED`）、`OVERLAPPED`、64 KiB のバッファを持つ。 開く前に、`fs_path` で `\\?\` を付ける
-- 通知のフィルターは、ファイル名とディレクトリ名だけである。 索引は名前だけを使い、内容、属性、サイズ、時刻の変更では何もしないため、受け取らない（ログなどへの書き込みのたびに、監視のスレッドが起きることと、通知のバッファの溢れが減る）
+- 通知のフィルターは、ファイル名とディレクトリ名だけである。 内容、サイズ、時刻の変更は、索引が使わないため、受け取らない。 属性（隠し、システム、OneDrive の状態）の変更も、受け取らない: 受け取ると、ログなどへの書き込みのたびに、監視のスレッドが起き、通知のバッファが溢れやすいため。 属性の変更は、リアルタイムには反映せず、次回の起動の差分走査（`ItemFlags` の変化を更新する）か、再構築の後に反映する
 - 完了ごとに、バッファを復号して `NotifyDecoder` に渡し、イベントの塊を、`index` のワーカーのチャネルへ送る。 次の読み取りは、復号の前に再発行する（通知の隙間を作らない）
 - 完了のエラーと 0 バイトの完了は、`health::step` に渡し、返された `HealthAction` を実行する。 `OpenWatch` で開き直し、`RemoveRoot` でハンドルを閉じる。 停止は、`CancelIoEx` と完了の回収で行う
 
@@ -358,7 +358,7 @@ impl ScanQueue {
 
 ### Error Categories and Responses
 
-- 利用者への警告: `watch.disabled`（`Detail::OsError`）、`watch.root_gone`、`watch.root_back`、`scan.access_denied`（`Detail::Count`）。 読めなかったフォルダーのパスは、`scan.skipped_folder`（`Detail::Path`）として、ログにだけ残す（要件 4.5。 画面の警告は、パスを含めない。 `nfr/6.3` が禁じる検索語、検索結果のファイル名、実行履歴ではないため）。 それ以外の診断は、パスをログに残さない。 対象のパスは、利用者の設定にあり、警告の `Detail::Name` に、インデックスの名前だけを入れる
+- 利用者への警告: `watch.disabled`（`Detail::OsError`）、`watch.root_gone`、`watch.root_back`、`scan.access_denied`（`Detail::Count`）。 読めなかったフォルダーのパスは、`scan.skipped_folder`（`Detail::Path`）として、ログにだけ残す（要件 4.5。 画面の警告は、パスを含めない。 `nfr/6.3` が禁じる検索語、検索結果のファイル名、実行履歴ではないため）。 それ以外の診断は、パスをログに残さない。 対象のパスは、利用者の設定にあり、警告には入れない。 監視のスレッドは、警告に対象のパス（`WatchMessage::ScopedDiag` の `scope`）を付けて送り、ワーカーが、対象を含むインデックスの名前を、詳細（`Detail::Name`。 `watch.disabled` は `Detail::NameOsError`）に入れる。 複数のインデックスに含まれるときは、`, ` で並べる
 - 再試行: 層は `health` の 1 つだけである。 `Retrying` は、冪等な操作（監視の開き直し）だけを再試行する
 
 

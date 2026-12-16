@@ -213,6 +213,14 @@ impl Runner<'_> {
         let _ = self.ctx.tx.send(m);
     }
 
+    /// 監視の対象の警告を送る。 ワーカーが、対象を含むインデックスの名前を加える（WATCH-18）。
+    fn warn(&self, w: &Watch, kind: WatchDiag, detail: Detail) {
+        self.send(WatchMessage::ScopedDiag {
+            scope: w.spec.report_path.clone(),
+            diag: Diag::new(kind, detail),
+        });
+    }
+
     /// 状態の遷移で、自動反映が止まっている監視の数を更新する。
     fn count_degraded(&self, from: RootState, to: RootState) {
         use std::sync::atomic::Ordering;
@@ -252,19 +260,10 @@ impl Runner<'_> {
                         });
                     }
                     HealthAction::WarnDisabled(code) => {
-                        self.send(WatchMessage::Diag(Diag::new(
-                            WatchDiag::Disabled,
-                            Detail::OsError(code),
-                        )));
+                        self.warn(w, WatchDiag::Disabled, Detail::OsError(code));
                     }
-                    HealthAction::WarnGone => self.send(WatchMessage::Diag(Diag::new(
-                        WatchDiag::RootGone,
-                        Detail::None,
-                    ))),
-                    HealthAction::NoteBack => self.send(WatchMessage::Diag(Diag::new(
-                        WatchDiag::RootBack,
-                        Detail::None,
-                    ))),
+                    HealthAction::WarnGone => self.warn(w, WatchDiag::RootGone, Detail::None),
+                    HealthAction::NoteBack => self.warn(w, WatchDiag::RootBack, Detail::None),
                     HealthAction::RemoveRoot => {
                         self.send(WatchMessage::Events(vec![ChangeEvent::Removed {
                             path: EventPath::new(w.spec.report_path.clone()),

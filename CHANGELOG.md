@@ -86,6 +86,7 @@ Add the long-path prefix to a child of a drive root when probing a lone-surrogat
 Probe the exact UTF-16 name when an Added or Renamed event has no kind and its name contains a lone surrogate; document that folders with such names are handled by their replaced name (IDX-10).
 Route an operating-system abort of a watched folder's read to the retry and existence check instead of reissuing it without limit (WATCH-12).
 Scan a carried-over index on reload when a watch was in retry, gone or disabled state, and start the new watcher before cleaning orphan snapshots (WATCH-13).
+Name the affected index in the watcher warnings (`watch.disabled`, `watch.root_gone`, `watch.root_back`), and document that attribute changes are applied by the next differential scan (WATCH-18).
 
 
 ## [0.1.0] - 2026-12-11
