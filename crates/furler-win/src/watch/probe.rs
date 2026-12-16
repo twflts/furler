@@ -1,6 +1,6 @@
 //! 属性の取得と、対象の存在の確認（`watcher-scanner/1.1`）。
 
-use crate::fs_path::{to_extended, wide};
+use crate::fs_path::{extended_child, to_extended, wide};
 use furler_core::index::event::{Attrs, EntryKind, Probe};
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_DIRECTORY, GetFileAttributesExW, GetFileExInfoStandard,
@@ -50,9 +50,7 @@ impl Probe for WinProbe {
     fn probe_exact(&mut self, path: &str, exact: &[u16]) -> Option<(EntryKind, Attrs)> {
         // 親のディレクトリのパスに、元の UTF-16 の名前を連結する（置換した名前では、存在しないため）。
         let parent = path.rsplit_once('\\').map_or("", |(p, _)| p);
-        let mut units: Vec<u16> = to_extended(parent).encode_utf16().collect();
-        units.push(u16::from(b'\\'));
-        units.extend_from_slice(exact);
+        let mut units = extended_child(parent, exact);
         units.push(0);
         query(&units)
     }

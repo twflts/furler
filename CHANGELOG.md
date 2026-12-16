@@ -82,6 +82,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - While the confirmation dialog for clearing the history is open, pressing the Furler hotkey no longer hides the window behind the dialog or resets the dialog state. When Windows cannot return the monitor or window rectangle (right after a display change or a remote desktop disconnect), Furler no longer shrinks the window to 1 pixel or saves its position as (0, 0).
 - Quitting Furler while the icon cache (`icons.bin`) is being saved in the background now waits for the save to finish, and a leftover `icons.bin.tmp` from an interrupted save is removed at the next start.
 Report `watch.disabled` when the file watcher cannot start, and cancel a running scan first when stopping, with the stop and cancel flags written under the queue lock (WATCH-08, WATCH-09).
+Add the long-path prefix to a child of a drive root when probing a lone-surrogate name, check the 32,767-unit limit after the prefix is added, and leave a UNC path without a server name unchanged (WATCH-11, WATCH-19).
 
 
 ## [0.1.0] - 2026-12-11
