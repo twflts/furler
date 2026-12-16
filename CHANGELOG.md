@@ -4,6 +4,35 @@ All notable changes to Furler are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.2.0] - Unreleased
+
+This version reorganizes the settings file. **It is a breaking change: Furler 0.2.0 does not read the old setting names.** See "Migrating from version 0.1.x" in the README for the full list.
+
+### Migrating
+
+1. Run `furler-inspect.exe --migrate-config <old config.toml> --out <new file>`. The command converts the settings to the new syntax, never overwrites a file, and never changes the old file.
+2. Check every line that starts with `# TODO:` in the result, replace `config.toml` with it, and choose "Reload settings".
+
+If you do not convert, a setting with an old name keeps its default and Furler shows the warning `config.migrated_key` with the old name and the new name.
+
+### Changed (breaking)
+
+- Indexes: `default_index` and `index_exclude` moved to `[indexes]` (`default`, `exclude`). The two index forms (`[[index]]` and `[index.<name>]`) became one array, `[[indexes.index]]`. `match` of a definition is now `match_target`.
+- Search: `regex_and` and `regex_and_bracket` (true or false) became one value, `regex_and = "off"`, `"space"`, or `"bracket_aware"`. A `regex_and_max_terms` that has no effect now gets a warning.
+- Key bindings: assignments moved from directly under `[keys]` to `[keys.bindings]`, and `[keys.external]` moved to `[keys.apps]`. `"none"` is replaced by `"block"` (swallows the key) and `"passthrough"` (removes the default assignment and passes the key to the input box).
+- External applications: `[[external]]` became `[[launch.apps]]`. In `args`, `{N}` now expands to one quoted argument and `{N:raw}` expands without quotes (before, `{N}` had no quotes and `{N:quote}` had them). Diagnostic IDs `external.*` became `launch.*`.
+- Argument input targets: `[[args_ext]]` (`use`, `external_name`, `args_input`) became `[[launch.extensions]]` (`ext`, `methods`). `methods` is an array of `"open"`, `"cmd"`, and names of `[[launch.apps]]`.
+- Appearance: the icon, warning, and background settings moved to `[ui.icons]`, `[ui.warnings]`, `[ui.list] rows`, and `[ui.backdrop]`. The row settings moved from `[ui.row]` to `[ui.list]` (and `default_decoration` also to `[ui.status]`). The selected row settings moved to `[ui.list.selection]`, and `[ui.list.colors] hover` became `hover_background`.
+- A background color no longer makes its area opaque. Write an opacity (for example `background_opacity = 100`) to paint the area opaque.
+- With a background material, `classic` uses the same default layer as `modern` (50 % for light, 30 % for dark). Before, it showed only the material.
+- `[ui.window] border_width` no longer sets the border of the input box.
+
+### Added
+
+- `furler-inspect.exe --migrate-config` converts a 0.1.x settings file to the new syntax.
+- A value that you choose from a fixed list of words ignores the case and the spaces around it everywhere. `face` and `cjk_face` accept a font name as a string or an array.
+
+
 ## [0.1.1] - 2026-12-15
 
 ### Changed
@@ -112,5 +141,6 @@ Fix two GUI test scripts: the short-name case of verify_path_rules no longer wri
 First public release. See [README.md](README.md).
 
 
+[0.2.0]: https://github.com/twflts/furler/compare/0.1.1...0.2.0
 [0.1.1]: https://github.com/twflts/furler/compare/0.1...0.1.1
 [0.1.0]: https://github.com/twflts/furler/releases/tag/0.1
