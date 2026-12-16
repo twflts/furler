@@ -11,6 +11,16 @@ Windows 実機で、2026-12-12 の全体レビュー（`bug_reports/20261212`。
 - ACT-01: Tab が効かない対象で、理由の行が出る。 `verify_actions_args.ps1` の `AR-REASON-*`
 - UIR-03: 名前が長い対象でも、入力欄が、ウィンドウの内側に残る。 `verify_actions_args.ps1` の `AR-LONG-LABEL`
 
+Medium・Low の修正は、`tests\gui\verify_review_m4.ps1`（区分 `review_m4`、ID `RM4-*`）で確かめる。 約 3 分。 アプリケーションは起動せず、Enter は送らない。
+
+- WATCH-13、WATCH-18: 監視の対象を消して作り直し、F5 で再読み込みした後、増えたファイルが見つかる。 警告に、インデックスの名前が付く。 `RM4-WATCH13-diff`、`RM4-WATCH18-name`
+- WATCH-09: 走査の途中で終了を要求しても、5 秒以内に終わる。 `RM4-WATCH09-exit`
+- WIN-17: 終了の保存が失敗したとき、ログに `store.write_failed` が残る。 `RM4-WIN17-log`
+- WIN-08: Mica、タイトル バー、入力欄の背景色を、F5 で切り替えても、終了しない。 `RM4-WIN08-alive`、`RM4-WIN08-input`
+- KEY-06: Ctrl+Backspace と Ctrl+Space で、入力欄に文字が入らない。 `RM4-KEY06-*`
+- KEY-08: 履歴の消去の確認の表示中に、ホットキーを押しても、ウィンドウとダイアログが残る。 `RM4-KEY08-*`
+- WIN-12: 前回の取り残しの `icons.bin.tmp` が消え、終了の保存の後、`icons.bin` だけが残る。 `RM4-WIN12-*`
+
 判定は、`python3 scripts/check_gui_evidence.py dist/verify/<区分>/<日時>` を実行し、出力をそのまま報告する。
 
 
@@ -89,3 +99,31 @@ Windows 10、または Windows 11 21H2（build 22621 未満）の環境がある
 1. 検索語 `foo` を入力し、`Ctrl+Tab`（External Launcher）に入る。 入力欄に `x` を足し、`Tab`（引数入力モード）に入り、`Esc` で戻る。 入力欄が `foo` に戻り、一覧も `foo` の結果であることを確かめる
 2. `foo` で `Ctrl+Tab` に入り、`F5` で設定を再読み込みする。 入力欄の `foo` が、消えないことを確かめる
 3. 実行ファイル A を `Insert` で選び、`Tab` で引数入力モードに入る。 別の行 B に移動し、`Tab` を押す。 対象が B に替わる（ラベルの名前が B になる）ことを確かめる
+
+
+### WATCH-08、WATCH-12、KEY-11、WIN-13: 再現できない失敗の経路
+
+自動でも、通常の実機でも、再現できない。 コードの確認と、型検査（`cargo clippy --target x86_64-pc-windows-gnu`）だけで、実機では確認しない。 結果は、`RM4-MANUAL-WATCH08`、`RM4-MANUAL-WATCH12`、`RM4-MANUAL-KEY11`、`RM4-MANUAL-WIN13` に、`MANUAL` のまま残す。
+
+- WATCH-08: 完了ポートの作成の失敗が要る
+- WATCH-12: 稼働中の媒体の強制取り外しが要る。 USB メモリーの対象の監視中に、取り外して、CPU 使用率が上がり続けないことを確かめてもよい（任意）
+- KEY-11: `PostThreadMessageW` の失敗が要る。 通常の操作（`hook_keys` を変える再読み込み、終了）で、固まらないことは、`verify_keys.ps1` が覆う
+- WIN-13: `GetMonitorInfoW` の失敗が要る。 モニターの抜き差し（ドッキングの取り外しなど）の後に、F5 とホットキーでウィンドウが画面内に出ることを確かめてもよい（任意）
+
+
+### WIN-17: トレイ メニューの表示中のホットキー
+
+1. Furler を起動し、ウィンドウを表示する
+2. 通知領域のアイコンを右クリックして、メニューを出す
+3. メニューを出したまま、ホットキー（既定は `Win+Ctrl+I`）を押す。 ウィンドウが隠れないことを確かめる。 メニューを閉じる（Esc）
+
+結果は、`RM4-MANUAL-WIN17-tray` に記録する。
+
+
+### WIN-18: タイトル バーと位置の復元
+
+1. `[ui.window] title_bar = true` と `[ui] remember_position = true` を設定し、Furler を起動する
+2. ウィンドウを、画面の左端の近くへ動かして閉じ、ホットキーで開き直す
+3. 位置が、右へ約 7 画素ずれていく（開き直すたびに、右へ動く）ことがないことを確かめる。 ずれるときは、ずれの量を知らせる（`DWMWA_EXTENDED_FRAME_BOUNDS` の補正は、まだ入れていない）
+
+結果は、`RM4-MANUAL-WIN18` に記録する。

@@ -132,6 +132,16 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - RV-WIN02-cpu: 実体のない候補を表示したまま 5 秒待つ間の CPU 時間が 1.5 秒未満。 判定: `checks.csv`
 - 手作業: RV-WIN04-open
 
+全体レビューの Medium・Low の修正（`verify_review_m4.ps1`。 区分 `review_m4`。 手順書は `docs/verification/review_20261212_runbook.md`）。 `-Scenario A,B` のように、シナリオ（A〜F）を選んで再実行できる（実行していない項目は MISSING になる）:
+
+- A: RM4-WATCH-start（前提）、RM4-WATCH18-name、RM4-WATCH13-diff。 監視の対象のフォルダーを消し、10 秒以内に作り直して、F5 で再読み込みする。 判定: `checks.csv`
+- B: RM4-WATCH09-exit。 Windows のフォルダー全体を走査している途中の終了が、5 秒未満
+- C: RM4-WIN17-log。 スナップショットを共有なしで開いて、終了の保存を失敗させ、ログの `store.write_failed` を探す
+- D: RM4-WIN08-alive、RM4-WIN08-input。 Mica、タイトル バー、背景色を、F5 で 4 回切り替える
+- E: RM4-KEY06-ctrl-backspace、RM4-KEY06-ctrl-space、RM4-KEY08-dialog-shown、RM4-KEY08-window、RM4-KEY08-dialog。 クリップボードを上書きする
+- F: RM4-WIN12-stale-tmp、RM4-WIN12-icons
+- 手作業: RM4-MANUAL-WATCH08、WATCH12、KEY11、WIN13、WIN17-tray、WIN18、ACT06
+
 設定の再読み込み（`verify_ui_reload.ps1`。 BUG-07、OPT-01）:
 
 - RL-R2-icons、R3-icons、R4-icons: アイコンの有無の切り替え。 b にすると、R1 と違う。 a にすると、R1 と同じ。 b に戻すと、R2 と同じ。 判定: `diff_list`、`same_list`

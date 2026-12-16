@@ -1,0 +1,17 @@
+# Furler の設定（verify_review_m4.ps1。 Ctrl+Space、Ctrl+Backspace の入力と、確認のダイアログの表示中のホットキー）。 UTF-8。
+# キーは既定のまま。 ホットキーは Ctrl+Alt+F9（RegisterHotKey）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[hotkey]
+keys = ["C-A-F9"]
+
+[ui]
+rows = 10
+close_on_blur = false
