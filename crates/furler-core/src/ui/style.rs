@@ -5,7 +5,7 @@
 //! 角と背景の素材は、Windows の DWM の属性で実現する。 属性の値への変換は、`furler-win` の `look` が行う。
 
 use super::fontcfg::FontConfig;
-use super::theme::{Palette, Rgb, SysColors, UserStyle, hover_color};
+use super::theme::{Palette, Rgb, SysColors, hover_color};
 use super::wincolor::{WindowsColor, derive_dim, ensure_contrast, mix, windows_color_value};
 
 /// 外観のスタイル（`[ui] style`）。
@@ -228,8 +228,8 @@ pub fn style_spacing(style: UiStyle) -> StyleSpacing {
     }
 }
 
-/// 寸法を、利用者の指定、スタイルの既定の順に決める（`ui/13.2`）。 入力ボックスの枠は、`[ui.input]`、`[ui.window]`、
-/// スタイルの順に引き継ぐ（領域、全体、スタイル）。
+/// 寸法を、利用者の指定、スタイルの既定の順に決める（`ui/13.2`）。 入力ボックスの枠は、`[ui.input]`、スタイルの順に決め、
+/// ウィンドウの枠の太さは波及しない（`config-redesign/10.5`）。
 #[must_use]
 pub fn resolve_spacing(style: UiStyle, user: &UserSpacing) -> StyleSpacing {
     let d = style_spacing(style);
@@ -237,10 +237,7 @@ pub fn resolve_spacing(style: UiStyle, user: &UserSpacing) -> StyleSpacing {
         window_padding: user.window_padding.unwrap_or(d.window_padding),
         window_border: user.window_border.unwrap_or(d.window_border),
         gap: user.gap.unwrap_or(d.gap),
-        input_border: user
-            .input_border
-            .or(user.window_border)
-            .unwrap_or(d.input_border),
+        input_border: user.input_border.unwrap_or(d.input_border),
         input_padding_x: user.input_padding_x.unwrap_or(d.input_padding_x),
         input_padding_y: user.input_padding_y.unwrap_or(d.input_padding_y),
         input_label_gap: user.input_label_gap.unwrap_or(d.input_label_gap),
@@ -496,28 +493,29 @@ pub fn backdrop_hidden(in_use: Backdrop, opacities: &Opacities, status_visible: 
     in_use.alpha_buffer() && opacities.all_opaque(status_visible)
 }
 
-/// 背景の不透明度を、部分ごとに決める（`ui/13.14`、`13.17`）。
+/// 背景の不透明度を、部分ごとに決める（`ui/13.14`、`13.17`、`config-redesign/10`）。
 ///
 /// `backdrop` は、実際に使う素材（`backdrop_in_use` の結果）である。 `None` なら、すべて不透明にする（素材を
-/// 表示できない間に、半透明の面が黒く見えないため）。 それ以外は、部分ごとに次の順で決める。
-/// - 領域の中: 領域の指定、全体の指定、背景の色の指定（その領域か全体にあれば不透明）、スタイルの既定
-/// - マージン: 領域の指定、全体のマージンの指定、全体の指定、全体の背景の色の指定、スタイルの既定
-/// - 選択した行: 指定、既定（不透明）。 全体の指定を引き継がない
+/// 表示できない間に、半透明の面が黒く見えないため）。 それ以外は、部分ごとに次の順で決める。 背景の色の指定は、
+/// 不透明度に影響しない（色だけを変えて、素材を見せ続けられる）。
+/// - 領域の中: 領域の指定、全体の指定、スタイルの既定
+/// - マージン: 領域の指定、全体のマージンの指定、全体の指定、スタイルの既定
+/// - 選択した行: 指定、既定（不透明）。 全体の指定を引き継がない。 `selected_follows_list` のときは、一覧、全体の指定が既定になる
 ///
-/// 背景の色の指定を、不透明度の指定より後に置くのは、不透明度を書かない利用者の、背景の色の意味（その色で塗る）を
-/// 変えないためである。
+/// `layer_dark` は、一覧と状態の既定の層（ライト 50 %、ダーク 30 %。 `modern` と `classic` で同じ）を選ぶ。
+/// `selected_follows_list` は、選択した行の既定が、利用者が書いた一覧の不透明度に合わせるか（`modern`、または `transparent`）。
+/// 層の選択と、選択した行の追従は、別の判定である（`classic` の素材では、層を使い、選択した行は合わせない）。
 #[must_use]
 pub fn resolve_opacity(
     backdrop: Backdrop,
     user: &UserOpacity,
-    colors: &UserStyle,
-    layer_dark: Option<bool>,
+    layer_dark: bool,
+    selected_follows_list: bool,
 ) -> Opacities {
-    // 素材の上の層（`ui/16.7`）は、`modern` だけの既定（`Some(配色がダークか)`）。 `classic` は、従来どおり、素材だけ（0）。
-    let area_default = match layer_dark {
-        Some(true) => STYLE_AREA_OPACITY_DARK,
-        Some(false) => STYLE_AREA_OPACITY_LIGHT,
-        None => 0,
+    let area_default = if layer_dark {
+        STYLE_AREA_OPACITY_DARK
+    } else {
+        STYLE_AREA_OPACITY_LIGHT
     };
     if !backdrop.alpha_buffer() {
         let opaque = AreaOpacity {
@@ -531,41 +529,29 @@ pub fn resolve_opacity(
             selected: OPAQUE,
         };
     }
-    let global_bg = colors.global.has_background();
-    let by_color = |has_color: bool| (has_color || global_bg).then_some(OPAQUE);
-    let inner = |area: Option<u8>, has_color: bool, style: u8| {
-        area.or(user.window)
-            .or_else(|| by_color(has_color))
-            .unwrap_or(style)
-    };
+    let inner = |area: Option<u8>, style: u8| area.or(user.window).unwrap_or(style);
     let margin = |area: Option<u8>| {
         area.or(user.window_margin)
             .or(user.window)
-            .or_else(|| by_color(false))
             .unwrap_or(STYLE_MARGIN_OPACITY)
     };
     Opacities {
         input: AreaOpacity {
-            inner: inner(
-                user.input,
-                colors.input.has_background(),
-                STYLE_INPUT_OPACITY,
-            ),
+            inner: inner(user.input, STYLE_INPUT_OPACITY),
             margin: margin(user.input_margin),
         },
         list: AreaOpacity {
-            inner: inner(user.list, colors.list.has_background(), area_default),
+            inner: inner(user.list, area_default),
             margin: margin(user.list_margin),
         },
         status: AreaOpacity {
-            inner: inner(user.status, colors.status.has_background(), area_default),
+            inner: inner(user.status, area_default),
             margin: margin(user.status_margin),
         },
-        // `modern` は、利用者が一覧（または全体）の不透明度を書いたとき、選択した行の既定を、それに合わせる（`ui/16.13`）。
-        // 書かなければ、不透明（素材の上の層の既定には合わせない。 薄い塗りが、ほぼ見えなくなるため）。 `classic` は従来どおり。
+        // 利用者が一覧（または全体）の不透明度を書いたとき、選択した行の既定を、それに合わせる（`ui/16.13`）。
+        // 書かなければ、不透明（素材の上の層の既定には合わせない。 薄い塗りが、ほぼ見えなくなるため）。
         selected: user.selected.unwrap_or_else(|| {
-            let follows = layer_dark.is_some();
-            follows
+            selected_follows_list
                 .then(|| user.list.or(user.window))
                 .flatten()
                 .unwrap_or(DEFAULT_SELECTED_OPACITY)
@@ -657,16 +643,14 @@ pub fn opacity_ignored(in_use: Backdrop, high_contrast: bool, user: &UserOpacity
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::theme::UserColors;
     use crate::ui::wincolor::{AccentShades, TEXT_CONTRAST_MIN, contrast_ratio};
 
     fn area(inner: u8, margin: u8) -> AreaOpacity {
         AreaOpacity { inner, margin }
     }
 
-    /// 素材を使わない間は、指定によらず、すべて不透明。
-    /// `transparent`: 素材と同じく、領域ごとの不透明度で決め、既定は層（`classic` も。 `layer_dark` が `Some`）。 `layered` と
-    /// `none` は、すべて不透明（全体のアルファは OS が掛ける）。 `alpha_buffer` と `uses_material` の分類（`ui/17`）。
+    /// `transparent`: 素材と同じく、領域ごとの不透明度で決め、既定は層（`classic` も）。 `layered` と `none` は、
+    /// すべて不透明（全体のアルファは OS が掛ける）。 `alpha_buffer` と `uses_material` の分類（`ui/17`）。
     #[test]
     fn ui_17_the_new_backdrops_are_classified_and_resolved() {
         assert_eq!(
@@ -689,11 +673,10 @@ mod tests {
                 "{b:?}"
             );
         }
-        let none = UserStyle::default();
         let user = UserOpacity::default();
-        // 層の既定（`classic` も、`layer_dark` が `Some` なら）。
-        let light = resolve_opacity(Backdrop::Transparent, &user, &none, Some(false));
-        let dark = resolve_opacity(Backdrop::Transparent, &user, &none, Some(true));
+        // 層の既定。
+        let light = resolve_opacity(Backdrop::Transparent, &user, false, true);
+        let dark = resolve_opacity(Backdrop::Transparent, &user, true, true);
         assert_eq!((light.list.inner, light.status.inner), (50, 50));
         assert_eq!((dark.list.inner, dark.status.inner), (30, 30));
         // 設定が優先する。
@@ -702,26 +685,26 @@ mod tests {
             ..user
         };
         assert_eq!(
-            resolve_opacity(Backdrop::Transparent, &w, &none, Some(false))
+            resolve_opacity(Backdrop::Transparent, &w, false, true)
                 .list
                 .inner,
             10
         );
         // 選択した行は、`classic` の `transparent` でも、書いた不透明度に合わせる（`ui/16.13`、`17.2`）。
         assert_eq!(
-            resolve_opacity(Backdrop::Transparent, &w, &none, Some(true)).selected,
+            resolve_opacity(Backdrop::Transparent, &w, true, true).selected,
             10
         );
         // `none` と `layered` は、すべて不透明（`layered` の全体のアルファは OS が掛ける）。
         for b in [Backdrop::None, Backdrop::Layered] {
             assert!(
-                resolve_opacity(b, &w, &none, Some(false)).all_opaque(true),
+                resolve_opacity(b, &w, false, true).all_opaque(true),
                 "{b:?}"
             );
             assert!(opacity_ignored(b, false, &w), "{b:?}");
             assert!(!opacity_ignored(b, false, &user), "{b:?}");
             assert!(
-                !backdrop_hidden(b, &resolve_opacity(b, &w, &none, Some(false)), true),
+                !backdrop_hidden(b, &resolve_opacity(b, &w, false, true), true),
                 "{b:?}"
             );
         }
@@ -729,7 +712,7 @@ mod tests {
         assert!(!opacity_ignored(Backdrop::Transparent, false, &w));
         assert!(!backdrop_hidden(
             Backdrop::Transparent,
-            &resolve_opacity(Backdrop::Transparent, &user, &none, Some(false)),
+            &resolve_opacity(Backdrop::Transparent, &user, false, true),
             true,
         ));
         assert!(backdrop_hidden(
@@ -740,20 +723,19 @@ mod tests {
                     window: Some(100),
                     ..user
                 },
-                &none,
-                Some(false)
+                false,
+                true,
             ),
             true,
         ));
     }
 
-    /// `modern` は、一覧か全体の不透明度を書いたとき、選択した行の既定を、それに合わせる。 `selected_background_opacity` が
-    /// 優先する。 書かなければ不透明。 `classic` と、素材がない間は、従来どおり（`ui/16.13`）。
+    /// 選択した行の既定は、`selected_follows_list` のとき、一覧か全体の不透明度を書いたら、それに合わせる。
+    /// `[ui.list.selection] background_opacity` が優先する。 書かなければ不透明。 合わせないとき、素材がない間は、従来どおり（`ui/16.13`）。
     #[test]
-    fn ui_16_13_modern_selected_opacity_follows_the_list_opacity_only_when_written() {
-        let none = UserStyle::default();
-        let sel = |backdrop, user: &UserOpacity, layer| {
-            resolve_opacity(backdrop, user, &none, layer).selected
+    fn ui_16_13_selected_opacity_follows_the_list_opacity_only_when_written() {
+        let sel = |backdrop, user: &UserOpacity, follows| {
+            resolve_opacity(backdrop, user, false, follows).selected
         };
         let w25 = UserOpacity {
             window: Some(25),
@@ -764,47 +746,27 @@ mod tests {
             ..w25
         };
         // 全体の指定に従う。 一覧の指定が、全体より優先する。
-        assert_eq!(sel(Backdrop::Mica, &w25, Some(false)), 25);
-        assert_eq!(sel(Backdrop::Mica, &l40, Some(true)), 40);
+        assert_eq!(sel(Backdrop::Mica, &w25, true), 25);
+        assert_eq!(sel(Backdrop::Mica, &l40, true), 40);
         // 状態の行の指定には従わない。
         let st = UserOpacity {
             status: Some(10),
             ..UserOpacity::default()
         };
-        assert_eq!(sel(Backdrop::Mica, &st, Some(false)), OPAQUE);
+        assert_eq!(sel(Backdrop::Mica, &st, true), OPAQUE);
         // 書かなければ、不透明（層の既定 50、30 には合わせない）。
-        assert_eq!(
-            sel(Backdrop::Mica, &UserOpacity::default(), Some(false)),
-            OPAQUE
-        );
-        assert_eq!(
-            sel(Backdrop::Mica, &UserOpacity::default(), Some(true)),
-            OPAQUE
-        );
-        // `selected_background_opacity` が優先する（0 と 100 を含む）。
+        assert_eq!(sel(Backdrop::Mica, &UserOpacity::default(), true), OPAQUE);
+        // 指定が優先する（0 と 100 を含む）。
         for v in [0, 70, 100] {
             let u = UserOpacity {
                 selected: Some(v),
                 ..l40
             };
-            assert_eq!(sel(Backdrop::Mica, &u, Some(false)), v);
+            assert_eq!(sel(Backdrop::Mica, &u, true), v);
         }
-        // `classic` は、合わせない。 素材がない間は、不透明。
-        assert_eq!(sel(Backdrop::Mica, &w25, None), OPAQUE);
-        assert_eq!(sel(Backdrop::None, &w25, Some(false)), OPAQUE);
-        // 背景の色の指定で、一覧が不透明になる場合も、不透明度を書かなければ、不透明。
-        let mut colored = UserStyle::default();
-        colored.list.background = Some(Rgb(1, 2, 3));
-        assert_eq!(
-            resolve_opacity(
-                Backdrop::Mica,
-                &UserOpacity::default(),
-                &colored,
-                Some(false)
-            )
-            .selected,
-            OPAQUE
-        );
+        // 合わせないとき（`classic` の素材）は、層を使うが、選択した行は、不透明のまま。 素材がない間も、不透明。
+        assert_eq!(sel(Backdrop::Mica, &w25, false), OPAQUE);
+        assert_eq!(sel(Backdrop::None, &w25, true), OPAQUE);
     }
 
     #[test]
@@ -815,7 +777,7 @@ mod tests {
             selected: Some(30),
             ..UserOpacity::default()
         };
-        let o = resolve_opacity(Backdrop::None, &user, &UserStyle::default(), Some(false));
+        let o = resolve_opacity(Backdrop::None, &user, false, true);
         assert_eq!(
             o,
             Opacities {
@@ -828,91 +790,66 @@ mod tests {
         assert!(o.all_opaque(true));
     }
 
-    /// 指定がなければ、スタイルの既定（入力 100、一覧と状態はライト 50・ダーク 30、マージン 0、選択 100。 `ui/16.7`）。
+    /// 指定がなければ、既定（入力 100、一覧と状態はライト 50・ダーク 30、マージン 0、選択 100。 `ui/16.7`）。
+    /// `classic` も同じである（`config-redesign/10.3`）。
     #[test]
     fn ui_13_14_defaults_keep_the_input_opaque_and_show_the_backdrop_elsewhere() {
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &UserStyle::default(),
-            Some(false),
-        );
-        assert_eq!(
-            o,
-            Opacities {
-                input: area(100, 0),
-                list: area(50, 0),
-                status: area(50, 0),
-                selected: 100,
-            }
-        );
-        assert!(!o.all_opaque(true));
-        // ダークの内容の層は、薄い（30。 `ui/16.7`）。 入力、マージン、選択は、ライトと同じ。
-        let d = resolve_opacity(
-            Backdrop::Acrylic,
-            &UserOpacity::default(),
-            &UserStyle::default(),
-            Some(true),
-        );
-        assert_eq!(
-            d,
-            Opacities {
-                input: area(100, 0),
-                list: area(30, 0),
-                status: area(30, 0),
-                selected: 100,
-            }
-        );
-        // `classic`（層の指定なし）は、従来どおり、一覧と状態を素材だけにする（`ui/16.7`）。
-        let classic = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &UserStyle::default(),
-            None,
-        );
-        assert_eq!(
-            classic,
-            Opacities {
-                input: area(100, 0),
-                list: area(0, 0),
-                status: area(0, 0),
-                selected: 100,
-            }
-        );
+        let user = UserOpacity::default();
+        for follows in [true, false] {
+            let o = resolve_opacity(Backdrop::Mica, &user, false, follows);
+            assert_eq!(
+                o,
+                Opacities {
+                    input: area(100, 0),
+                    list: area(50, 0),
+                    status: area(50, 0),
+                    selected: 100,
+                },
+                "follows = {follows}"
+            );
+            assert!(!o.all_opaque(true));
+            // ダークの内容の層は、薄い（30。 `ui/16.7`）。 入力、マージン、選択は、ライトと同じ。
+            let d = resolve_opacity(Backdrop::Acrylic, &user, true, follows);
+            assert_eq!(
+                d,
+                Opacities {
+                    input: area(100, 0),
+                    list: area(30, 0),
+                    status: area(30, 0),
+                    selected: 100,
+                },
+                "follows = {follows}"
+            );
+        }
         // 利用者の `background_opacity = 0` は、層を使わず、素材だけにする。
         let user = UserOpacity {
             window: Some(0),
             ..UserOpacity::default()
         };
-        let o = resolve_opacity(Backdrop::Mica, &user, &UserStyle::default(), Some(true));
+        let o = resolve_opacity(Backdrop::Mica, &user, true, true);
         assert_eq!((o.list, o.status), (area(0, 0), area(0, 0)));
     }
 
-    /// 引き継ぎの順序: 領域の指定、全体の指定。 マージンは、領域、全体のマージン、全体の順。 選択は、`classic` は全体を引き継がず、`modern` は全体の指定が既定になる。
+    /// 引き継ぎの順序: 領域の指定、全体の指定。 マージンは、領域、全体のマージン、全体の順。 選択は、追従しないとき全体を引き継がず、追従するとき全体の指定が既定になる。
     #[test]
     fn ui_13_14_area_then_window_and_margin_falls_back_to_the_window_opacity() {
         let window_only = UserOpacity {
             window: Some(40),
             ..UserOpacity::default()
         };
-        let o = resolve_opacity(
-            Backdrop::MicaAlt,
-            &window_only,
-            &UserStyle::default(),
-            Some(false),
-        );
+        let o = resolve_opacity(Backdrop::MicaAlt, &window_only, false, true);
         assert_eq!(
             o,
             Opacities {
                 input: area(40, 40),
                 list: area(40, 40),
                 status: area(40, 40),
-                // `modern` は、全体の指定を、選択した行の既定にする（`ui/16.13`）。
+                // 追従するときは、全体の指定を、選択した行の既定にする（`ui/16.13`）。
                 selected: 40,
             }
         );
-        // `classic` は、全体の指定を引き継がない。
-        let classic = resolve_opacity(Backdrop::MicaAlt, &window_only, &UserStyle::default(), None);
+        // 追従しないときは、全体の指定を引き継がない。
+        let classic = resolve_opacity(Backdrop::MicaAlt, &window_only, false, false);
         assert_eq!(classic.selected, 100);
         let mixed = UserOpacity {
             window: Some(40),
@@ -923,12 +860,7 @@ mod tests {
             selected: Some(60),
             ..UserOpacity::default()
         };
-        let o = resolve_opacity(
-            Backdrop::Acrylic,
-            &mixed,
-            &UserStyle::default(),
-            Some(false),
-        );
+        let o = resolve_opacity(Backdrop::Acrylic, &mixed, false, true);
         assert_eq!(
             o,
             Opacities {
@@ -944,131 +876,11 @@ mod tests {
             status_margin: Some(55),
             ..UserOpacity::default()
         };
-        let o = resolve_opacity(Backdrop::Mica, &margins, &UserStyle::default(), Some(false));
+        let o = resolve_opacity(Backdrop::Mica, &margins, false, true);
         assert_eq!(
             (o.input, o.list, o.status),
             (area(100, 30), area(50, 0), area(50, 55))
         );
-    }
-
-    /// 背景の色の指定は、不透明度の指定がないときだけ、不透明にする。 全体の色は、マージンも不透明にする。
-    /// Windows の色の名前による背景の指定も、背景の色の指定と同じに、領域を不透明にする（`ui/15`）。
-    #[test]
-    fn ui_15_a_named_background_color_makes_the_part_opaque_like_a_plain_one() {
-        use crate::ui::theme::InputUserColors;
-        use crate::ui::wincolor::WindowsColor;
-        let named = Some(WindowsColor::Accent);
-        let mut user = UserStyle::default();
-        user.list.refs.background = named;
-        user.status.refs.background = named;
-        let o = resolve_opacity(Backdrop::Mica, &UserOpacity::default(), &user, Some(false));
-        assert_eq!((o.list, o.status), (area(100, 0), area(100, 0)));
-        let input = UserStyle {
-            input: InputUserColors {
-                refs: crate::ui::wincolor::WindowsRefs {
-                    background: named,
-                    ..Default::default()
-                },
-                ..InputUserColors::default()
-            },
-            ..UserStyle::default()
-        };
-        // 入力ボックスの既定は、もともと不透明（100）。 名前の指定が、他の領域を変えないことを確かめる。
-        let o = resolve_opacity(Backdrop::Mica, &UserOpacity::default(), &input, Some(false));
-        assert_eq!((o.list, o.status), (area(50, 0), area(50, 0)));
-        let mut global = UserStyle::default();
-        global.global.refs.background = named;
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &global,
-            Some(false),
-        );
-        assert_eq!((o.list, o.status), (area(100, 100), area(100, 100)));
-        // 色の指定がなければ、既定のまま。
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &UserStyle::default(),
-            Some(false),
-        );
-        assert_eq!((o.list, o.status), (area(50, 0), area(50, 0)));
-    }
-
-    #[test]
-    fn ui_13_14_a_background_color_makes_the_part_opaque_only_without_an_opacity() {
-        let red = Some(Rgb(0xFF, 0, 0));
-        let list_color = UserStyle {
-            list: UserColors {
-                background: red,
-                ..UserColors::default()
-            },
-            ..UserStyle::default()
-        };
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &list_color,
-            Some(false),
-        );
-        assert_eq!(
-            (o.input, o.list, o.status),
-            (area(100, 0), area(100, 0), area(50, 0))
-        );
-        let status_color = UserStyle {
-            status: UserColors {
-                background: red,
-                ..UserColors::default()
-            },
-            ..UserStyle::default()
-        };
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &status_color,
-            Some(false),
-        );
-        assert_eq!((o.list, o.status), (area(50, 0), area(100, 0)));
-        let global = UserStyle {
-            global: UserColors {
-                background: red,
-                ..UserColors::default()
-            },
-            ..UserStyle::default()
-        };
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &global,
-            Some(false),
-        );
-        assert!(o.all_opaque(true), "{o:?}");
-        // 不透明度の指定があれば、色を指定しても、その不透明度で塗る。
-        let user = UserOpacity {
-            window: Some(50),
-            ..UserOpacity::default()
-        };
-        let o = resolve_opacity(Backdrop::Mica, &user, &global, Some(false));
-        assert_eq!((o.list, o.status), (area(50, 50), area(50, 50)));
-        let o = resolve_opacity(Backdrop::Mica, &user, &list_color, Some(false));
-        assert_eq!(o.list, area(50, 50));
-        // 入力ボックスの色を指定し、全体の不透明度だけがあるときも、その不透明度で塗る。
-        let input_color = UserStyle {
-            input: crate::ui::theme::InputUserColors {
-                background: red,
-                ..Default::default()
-            },
-            ..UserStyle::default()
-        };
-        let o = resolve_opacity(Backdrop::Mica, &user, &input_color, Some(false));
-        assert_eq!(o.input, area(50, 50));
-        let o = resolve_opacity(
-            Backdrop::Mica,
-            &UserOpacity::default(),
-            &input_color,
-            Some(false),
-        );
-        assert_eq!(o.input, area(100, 0));
     }
 
     /// すべて不透明かは、7 つの部分のすべてを見る（1 つでも 100 未満なら偽）。
@@ -1351,7 +1163,8 @@ mod tests {
     }
 
     #[test]
-    fn ui_13_2_user_spacing_wins_and_the_input_border_inherits_the_window_border() {
+    fn config_redesign_10_5_user_spacing_wins_and_the_window_border_does_not_reach_the_input_border()
+     {
         let none = UserSpacing::default();
         assert_eq!(
             resolve_spacing(UiStyle::Modern, &none),
@@ -1377,7 +1190,7 @@ mod tests {
                 window_padding: 2,
                 window_border: 3,
                 gap: 5,
-                input_border: 3,
+                input_border: style_spacing(UiStyle::Modern).input_border,
                 input_padding_x: 11,
                 input_padding_y: 12,
                 input_label_gap: 13,

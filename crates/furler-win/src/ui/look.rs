@@ -14,7 +14,6 @@ use furler_core::ui::style::{
     Backdrop, Corner, EditPlan, Opacities, UserOpacity, backdrop_hidden, backdrop_in_use,
     edit_plan, opacity_alpha, opacity_ignored, resolve_opacity,
 };
-use furler_core::ui::theme::UserStyle;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Graphics::Dwm::{
     DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW,
@@ -84,12 +83,7 @@ impl Default for LookState {
             extended: false,
             layered_alpha: None,
             in_use: Backdrop::None,
-            opacities: resolve_opacity(
-                Backdrop::None,
-                &UserOpacity::default(),
-                &UserStyle::default(),
-                None,
-            ),
+            opacities: resolve_opacity(Backdrop::None, &UserOpacity::default(), false, false),
             edit: EditPlan::default(),
             edit_subclass_ok: true,
             backdrop_disabled: false,
@@ -333,7 +327,7 @@ fn sync_layered() {
 /// が、色とブラシを持つため）。 `reextend` が偽なら、フレームの拡張は、使うかどうかが変わるときだけ渡す（全体に広げる
 /// ため、配置が変わっても、渡し直す必要がない）。
 pub fn sync_backdrop(reextend: bool) {
-    let Some((hwnd, edit, requested, attribute_ok, extended, colors, user, warned, before, look)) =
+    let Some((hwnd, edit, requested, attribute_ok, extended, user, warned, before, look)) =
         with_app(|a| {
             let ui = &a.settings.ui;
             (
@@ -342,7 +336,6 @@ pub fn sync_backdrop(reextend: bool) {
                 a.look.applied_backdrop,
                 a.look.backdrop_attribute_ok,
                 a.look.extended,
-                ui.user_style(),
                 ui.user_opacity(),
                 (a.look.hidden_warned, a.look.opacity_warned),
                 (a.look.in_use, a.look.opacities),
@@ -382,9 +375,16 @@ pub fn sync_backdrop(reextend: bool) {
         warn(UiDiag::BackdropUnsupported, extend_hr);
     }
     let hc = high_contrast();
-    // 素材の上の層の既定は、`modern` だけ（`ui/16.7`）。 `classic` は、従来どおり素材だけ。
-    let layer_dark = with_app(|a| a.settings.ui.layer_dark(os_apps_use_dark(), in_use)).flatten();
-    let opacities = resolve_opacity(in_use, &user, &colors, layer_dark);
+    // 素材の上の層は、スタイルによらず、配色で選ぶ（`ui/16.7`、`config-redesign/10.3`）。 選択した行が一覧の不透明度に
+    // 追従するのは、`modern` または `transparent` のときだけ。
+    let (layer_dark, selected_follows_list) = with_app(|a| {
+        (
+            a.settings.ui.layer_dark(os_apps_use_dark()),
+            a.settings.ui.selected_follows_list(in_use),
+        )
+    })
+    .unwrap_or((false, false));
+    let opacities = resolve_opacity(in_use, &user, layer_dark, selected_follows_list);
     let status_visible = with_app(|a| a.settings.ui.status.visible).unwrap_or(true);
     let hidden = backdrop_hidden(in_use, &opacities, status_visible);
     let ignored = opacity_ignored(in_use, hc, &user);

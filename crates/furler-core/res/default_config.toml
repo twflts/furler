@@ -198,11 +198,10 @@ include = ["*.lnk", "*.url"]
 # background_opacity = 0                  # with a backdrop: default background opacity of each area, in percent
 #                                         # (0: backdrop only, 100: opaque). Only the background shows the backdrop;
 #                                         # text, borders, icons and the caret stay opaque. Default: the input box 100,
-#                                         # the list and the status line 50 (light theme) or 30 (dark theme) for "modern", a thin
-#                                         # layer of the background color over the backdrop, and 0 for "classic"; or 100 for an
-#                                         # area with a background color
+#                                         # the list and the status line 50 (light theme) or 30 (dark theme), a thin
+#                                         # layer of the background color over the backdrop ("modern" and "classic").
+#                                         # A background color does not change the opacity: write an opacity to paint an area opaque.
 #                                         # "transparent": no material; only the backgrounds are see-through (text stays opaque).
-#                                         # Default layer: 50 (light theme) or 30 (dark theme), for "classic" too.
 #                                         # "layered": the whole window (text included) uses window_opacity; the area
 #                                         # opacities below have no effect.
 # window_opacity = 80                     # with "layered": opacity of the whole window, in percent (10-100)
@@ -210,7 +209,7 @@ include = ["*.lnk", "*.url"]
 #                                         # between the areas (default: background_opacity, then 0)
 #
 # [ui.input]
-# border_width = 1                        # input box border (0-8; default: [ui.window] border_width, then the style)
+# border_width = 1                        # input box border (0-8; default: the style)
 # padding_x = 8                           # inside the input box: border to text (0-32)
 # padding_y = 8                           # (0-32)
 # label_gap = 8                           # between the label ("Args: ...", "External Launcher: ...", "Run:") and the text you type (0-32)

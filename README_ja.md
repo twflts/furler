@@ -502,8 +502,8 @@ defaults = "basic"
 | `[ui.input]`、`[ui.list]`、`[ui.status]` の `margin_opacity` | 各区画のマージン     | `[ui.backdrop] margin_opacity`                                  |
 | `[ui.list.selection] background_opacity`                     | 選択した行           | `100`（`modern` は、`background_opacity` を書いたとき、その値） |
 
-- スタイルの既定は、入力ボックスの中が `100`、マージンが `0` である。 一覧と状態の行の中は、`"modern"` が、素材と `"transparent"` を使うとき、ライト `50`、ダーク `30`（背景の色の薄い層）、`"classic"` は、素材のとき `0`（素材だけ）、`"transparent"` のとき、`"modern"` と同じ `50`、`30` である
-- 背景の色を書き、不透明度を書かない領域は、従来どおり、その色で不透明に塗る（全体の背景の色は、マージンも不透明にする）。 色と不透明度を両方書くと、その色が半透明になる
+- 既定は、入力ボックスの中が `100`、マージンが `0` である。 一覧と状態の行の中は、素材か `"transparent"` を使うとき、背景の色の薄い層（ライト `50`、ダーク `30`）になる。 `"classic"` と `"modern"` は、同じ層を使う
+- 背景の色は、不透明度を変えない。 背景の色を書き、不透明度を書かなくても、その領域は、上の既定の不透明度のままで、色を通して素材が透ける。 領域を不透明に塗るには、不透明度（例: `background_opacity = 100`）を書く。 バージョン 0.1 では、背景の色を書くと、その領域が不透明になった。 `furler-inspect --migrate-config` は、必要な箇所に `background_opacity = 100` を足して、以前の見た目を保つ
 - `[ui.list.selection] background_opacity = 0` にすると、選択した行は、文字の色（`[ui.list.selection]` の `foreground`）でしか見分けられない
 - タイトルバー（`title_bar = true`）の素材は、Windows が描くため、不透明度の対象外である
 - 背景の素材を使わない間（`type = "none"`、`"layered"`、または Windows が対応しない）に不透明度を書くと、使われないことを、1 回だけ警告する
@@ -645,7 +645,7 @@ indicator_color = "windows_accent"
 | `[ui.input] height`                       | 入力ボックスの高さ（枠を含む）                                          | 16〜128、`"auto"`           |
 | `[ui.status] row_padding`、`line_spacing` | 状態の行の上下、行間                                                    | `4`、`8`（`3`、`6`）        |
 
-- `[ui.input] border_width` を省略すると、`[ui.window] border_width` を引き継ぐ（どちらもなければ、スタイルの既定）。 `[ui.status]` の範囲は、`[ui.list]` と同じ
+- `[ui.input] border_width` を省略すると、スタイルの既定になる。 `[ui.window] border_width` は、入力ボックスの枠に影響しない。 `[ui.status]` の範囲は、`[ui.list]` と同じ
 
 アイコンの大きさ（`[ui.icons] size`）、行と入力欄の高さも、96 DPI の画素で書く。
 

@@ -501,8 +501,8 @@ While a background material or `"transparent"` (`[ui.backdrop] type`) is in use,
 | `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.backdrop] margin_opacity`                                          |
 | `[ui.list.selection] background_opacity`                     | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
 
-- The style defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row: `"modern"`, when it uses a material or `"transparent"`, uses `50` for light and `30` for dark (a light layer of the background color). `"classic"` uses `0` (only the material) for a material, and the same `50` and `30` as `"modern"` for `"transparent"`
-- An area for which you write a background color but no opacity is painted opaque with that color, as before (the overall background color makes the margins opaque too). If you write both a color and an opacity, that color becomes semi-transparent
+- The defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row, a light layer of the background color (`50` for light, `30` for dark) applies when a material or `"transparent"` is in use. `"classic"` and `"modern"` use the same layer
+- A background color does not change the opacity. If you write a background color but no opacity, the area keeps the default opacity above, and the material shows through the color. Write an opacity (for example `background_opacity = 100`) to paint the area opaque. This differs from version 0.1, where a background color made the area opaque. `furler-inspect --migrate-config` keeps the old look by adding `background_opacity = 100` where it is needed
 - With `[ui.list.selection] background_opacity = 0`, you can tell the selected row only by its text color (`foreground` of `[ui.list.selection]`)
 - Windows draws the material of the title bar (`title_bar = true`), so opacity does not apply to it
 - If you write an opacity while no background material is in use (`type = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
@@ -644,7 +644,7 @@ Write padding and gap values in pixels at 96 DPI. They scale with the DPI of the
 | `[ui.input] height`                       | Height of the input box (including the border)                                           | 16 to 128, `"auto"`          |
 | `[ui.status] row_padding`, `line_spacing` | Top and bottom padding and line spacing of the status row                                | `4`, `8` (`3`, `6`)          |
 
-- If you omit `[ui.input] border_width`, it inherits `[ui.window] border_width` (or, if neither is set, the default of the style). The ranges of `[ui.status]` are the same as those of `[ui.list]`
+- If you omit `[ui.input] border_width`, the default of the style applies. `[ui.window] border_width` does not change the border of the input box. The ranges of `[ui.status]` are the same as those of `[ui.list]`
 
 The icon size (`[ui.icons] size`) and the heights of rows and the input box are also written in pixels at 96 DPI.
 

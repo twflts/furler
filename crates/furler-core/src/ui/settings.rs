@@ -511,12 +511,18 @@ impl UiSettings {
             .unwrap_or(self.style == UiStyle::Modern)
     }
 
-    /// 素材の上の層の引数（`resolve_opacity`。 `ui/16.7`）。 `modern` は `Some(配色がダークか)`、`classic` は、従来どおり
-    /// 素材だけ（`None`）。 `os_dark` は、OS のアプリのテーマがダークか。
+    /// 素材の上の層の選択（`resolve_opacity`。 `ui/16.7`、`config-redesign/10.3`）。 配色がダークなら真（層は、ライト 50 %、ダーク 30 %）。
+    /// `modern` と `classic` で同じである。 `os_dark` は、OS のアプリのテーマがダークか。
     #[must_use]
-    pub fn layer_dark(&self, os_dark: bool, backdrop: Backdrop) -> Option<bool> {
-        (self.style == UiStyle::Modern || backdrop == Backdrop::Transparent)
-            .then(|| self.theme.is_dark(os_dark))
+    pub fn layer_dark(&self, os_dark: bool) -> bool {
+        self.theme.is_dark(os_dark)
+    }
+
+    /// 選択した行の不透明度の既定が、利用者が書いた一覧の不透明度に追従するか（`ui/16.13`、`17.2`）。 `modern`、または
+    /// `transparent` のときだけである。 層の選択（`layer_dark`）とは、別の判定である。
+    #[must_use]
+    pub fn selected_follows_list(&self, backdrop: Backdrop) -> bool {
+        self.style == UiStyle::Modern || backdrop == Backdrop::Transparent
     }
 
     /// `layered` のときの、ウィンドウの全体の不透明度（%。 `ui/17.3`）。 `layered` でなければ `None`。
@@ -1687,29 +1693,26 @@ mod tests {
         assert!(!s.hover_enabled() && !s.focus_line_enabled());
         assert_eq!(s.item_corner_px(96), 0);
         assert_eq!(s.item_corner_px(192), 0);
-        assert_eq!(
-            (
-                s.layer_dark(false, Backdrop::Mica),
-                s.layer_dark(true, Backdrop::Mica)
-            ),
-            (None, None)
-        );
+        // `classic` も、層は、`modern` と同じ（ライト 50、ダーク 30）。 選択した行は、`transparent` 以外は、追従しない。
+        assert_eq!((s.layer_dark(false), s.layer_dark(true)), (false, true));
+        assert!(!s.selected_follows_list(Backdrop::Mica));
+        assert!(s.selected_follows_list(Backdrop::Transparent));
         assert!(!s.avoids_accent_text_on_acrylic());
-        let layerless = resolve_opacity(
-            Backdrop::Mica,
-            &s.user_opacity(),
-            &s.user_style(),
-            s.layer_dark(true, Backdrop::Mica),
-        );
+        let layer = |os_dark| {
+            resolve_opacity(
+                Backdrop::Mica,
+                &s.user_opacity(),
+                s.layer_dark(os_dark),
+                s.selected_follows_list(Backdrop::Mica),
+            )
+        };
+        let light = layer(false);
         assert_eq!(
-            (
-                layerless.list.inner,
-                layerless.status.inner,
-                layerless.input.inner
-            ),
-            (0, 0, 100),
-            "素材の上は、従来どおり、一覧と状態が素材だけ"
+            (light.list.inner, light.status.inner, light.input.inner),
+            (50, 50, 100),
+            "`classic` の素材の上は、ライトの層"
         );
+        assert_eq!(layer(true).list.inner, 30, "ダークの層");
         assert!(!s.list.same_as_input);
         assert!(s.input.font == FontConfig::default() && s.list.font == FontConfig::default());
         let mut bag = DiagBag::new();
@@ -1732,27 +1735,18 @@ mod tests {
     fn ui_13_1_without_a_style_the_modern_defaults_are_used() {
         let (s, _, ids) = read_checked("");
         // `modern` の既定: 層はテーマで決まり（ライト 50、ダーク 30）、Acrylic の文字の規則を使う（`ui/16.7`、`16.8`）。
-        assert_eq!(
-            (
-                s.layer_dark(false, Backdrop::Mica),
-                s.layer_dark(true, Backdrop::Mica)
-            ),
-            (Some(false), Some(true))
-        );
+        assert_eq!((s.layer_dark(false), s.layer_dark(true)), (false, true));
+        assert!(s.selected_follows_list(Backdrop::Mica));
         assert!(s.avoids_accent_text_on_acrylic());
         let light = resolve_opacity(
             Backdrop::Mica,
             &s.user_opacity(),
-            &s.user_style(),
-            s.layer_dark(false, Backdrop::Mica),
+            s.layer_dark(false),
+            s.selected_follows_list(Backdrop::Mica),
         );
         assert_eq!((light.list.inner, light.status.inner), (50, 50));
         let (dark, _, _) = read_checked("[ui]\ntheme = \"dark\"\n");
-        assert_eq!(
-            dark.layer_dark(false, Backdrop::Mica),
-            Some(true),
-            "テーマの指定が、OS に優先する"
-        );
+        assert!(dark.layer_dark(false), "テーマの指定が、OS に優先する");
         assert!(ids.is_empty());
         assert_eq!(s.style, UiStyle::Modern);
         let m = crate::ui::style::style_spacing(UiStyle::Modern);
@@ -1836,18 +1830,25 @@ mod tests {
         assert_eq!(s.window.window_opacity, Some(30));
     }
 
-    /// `layer_dark`: `transparent` は、スタイルによらず層を使う（`classic` も）。 素材は `modern` だけ（`ui/17.2`、`16.7`）。
+    /// 層の選択は、スタイルによらず、配色（テーマ、OS）で決まる。 選択した行の追従は、`modern`、または `transparent`
+    /// のときだけである（`ui/17.2`、`16.7`、`config-redesign/10.3`）。
     #[test]
-    fn ui_17_2_transparent_uses_the_layer_in_both_styles() {
+    fn ui_17_2_the_layer_follows_the_theme_and_the_selection_follows_only_modern_or_transparent() {
         let classic = read("[ui]\nstyle = \"classic\"\ntheme = \"dark\"\n").0;
         let modern = read("[ui]\nstyle = \"modern\"\ntheme = \"light\"\n").0;
-        assert_eq!(classic.layer_dark(false, Backdrop::Transparent), Some(true));
-        assert_eq!(classic.layer_dark(false, Backdrop::Mica), None);
-        assert_eq!(classic.layer_dark(false, Backdrop::None), None);
-        assert_eq!(classic.layer_dark(false, Backdrop::Layered), None);
-        assert_eq!(modern.layer_dark(true, Backdrop::Transparent), Some(false));
-        assert_eq!(modern.layer_dark(true, Backdrop::Mica), Some(false));
-        assert_eq!(modern.layer_dark(true, Backdrop::Layered), Some(false));
+        assert!(classic.layer_dark(false));
+        assert!(!modern.layer_dark(true));
+        for (s, b, want) in [
+            (&classic, Backdrop::Transparent, true),
+            (&classic, Backdrop::Mica, false),
+            (&classic, Backdrop::None, false),
+            (&classic, Backdrop::Layered, false),
+            (&modern, Backdrop::Transparent, true),
+            (&modern, Backdrop::Mica, true),
+            (&modern, Backdrop::Layered, true),
+        ] {
+            assert_eq!(s.selected_follows_list(b), want, "{:?} {b:?}", s.style);
+        }
     }
 
     #[test]
@@ -2004,7 +2005,7 @@ mod tests {
             Spacing {
                 window_padding: 12,
                 border_width: 2,
-                input_border_width: 2,
+                input_border_width: 1,
                 gap: 6,
                 input_padding_x: 9,
                 input_padding_y: 8,
@@ -2749,5 +2750,32 @@ mod tests {
             }
         );
         assert_eq!(s.colors, d.colors);
+    }
+
+    /// config-redesign/10.1、10.2: 背景色の指定は、不透明度を 100 % にしない。 不透明度を書いたときは、その値を使う。
+    #[test]
+    fn config_redesign_10_1_a_background_color_does_not_change_the_opacity() {
+        let opacity = |text: &str| {
+            let (s, _) = read(text);
+            resolve_opacity(
+                Backdrop::Mica,
+                &s.user_opacity(),
+                s.layer_dark(false),
+                s.selected_follows_list(Backdrop::Mica),
+            )
+        };
+        let plain = opacity("");
+        for text in [
+            "[ui.colors]\nbackground = \"#102030\"\n",
+            "[ui.list.colors]\nbackground = \"#102030\"\n[ui.status.colors]\nbackground = \"windows_accent\"\n",
+            "[ui.input.colors]\nbackground = \"#102030\"\n",
+        ] {
+            assert_eq!(opacity(text), plain, "{text}");
+        }
+        let written = opacity(
+            "[ui.list.colors]\nbackground = \"#102030\"\n[ui.list]\nbackground_opacity = 70\n",
+        );
+        assert_eq!(written.list.inner, 70);
+        assert_eq!(written.status.inner, plain.status.inner);
     }
 }

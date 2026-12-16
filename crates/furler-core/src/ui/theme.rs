@@ -169,25 +169,11 @@ pub struct UserColors {
     pub refs: WindowsRefs,
 }
 
-impl UserColors {
-    /// 背景の色の指定があるか。 Windows の色の名前による指定も含む（`ui/13.14` の不透明度の既定が、背景の色の指定を見る）。
-    #[must_use]
-    pub fn has_background(&self) -> bool {
-        self.background.is_some() || self.refs.background.is_some()
-    }
-}
-
 impl InputUserColors {
     /// カーソルの色の指定があるか。 Windows の色の名前による指定も含む（`ui/13.18`）。
     #[must_use]
     pub fn has_caret(&self) -> bool {
         self.caret.is_some() || self.refs.caret.is_some()
-    }
-
-    /// 背景の色の指定があるか。 Windows の色の名前による指定も含む。
-    #[must_use]
-    pub fn has_background(&self) -> bool {
-        self.background.is_some() || self.refs.background.is_some()
     }
 }
 
@@ -1872,60 +1858,29 @@ mod tests {
         .style;
         assert_eq!(a.list.sel_fg, Rgb(0xFF, 0xFF, 0xFF));
     }
-    /// 背景とカーソルの色の指定の有無は、`#RRGGBB` と、Windows の色の名前の、どちらでも真になる。
+    /// カーソルの色の指定の有無は、`#RRGGBB` と、Windows の色の名前の、どちらでも真になる。
     #[test]
-    fn ui_15_has_background_and_caret_count_both_plain_and_named_colors() {
-        let name = Some(WindowsColor::Accent);
-        let refs = |f: fn(&mut WindowsRefs, Option<WindowsColor>)| {
-            let mut r = WindowsRefs::default();
-            f(&mut r, name);
-            r
-        };
+    fn ui_15_has_caret_counts_both_plain_and_named_colors() {
         let none = InputUserColors::default();
-        assert!(!none.has_background() && !none.has_caret());
-        let plain_bg = InputUserColors {
-            background: Some(Rgb(1, 2, 3)),
-            ..none
-        };
-        assert!(plain_bg.has_background() && !plain_bg.has_caret());
-        let named_bg = InputUserColors {
-            refs: refs(|r, n| r.background = n),
-            ..none
-        };
-        assert!(named_bg.has_background() && !named_bg.has_caret());
+        assert!(!none.has_caret());
         let plain_caret = InputUserColors {
             caret: Some(Rgb(1, 2, 3)),
             ..none
         };
-        assert!(plain_caret.has_caret() && !plain_caret.has_background());
+        assert!(plain_caret.has_caret());
         let named_caret = InputUserColors {
-            refs: refs(|r, n| r.caret = n),
+            refs: WindowsRefs {
+                caret: Some(WindowsColor::Accent),
+                ..WindowsRefs::default()
+            },
             ..none
         };
-        assert!(named_caret.has_caret() && !named_caret.has_background());
-        // 一覧と全体の表（`UserColors`）。
-        let u = UserColors::default();
-        assert!(!u.has_background());
-        assert!(
-            UserColors {
-                background: Some(Rgb(1, 2, 3)),
-                ..u
-            }
-            .has_background()
-        );
-        assert!(
-            UserColors {
-                refs: refs(|r, n| r.background = n),
-                ..u
-            }
-            .has_background()
-        );
-        assert!(
-            !UserColors {
-                refs: refs(|r, n| r.accent = n),
-                ..u
-            }
-            .has_background()
-        );
+        assert!(named_caret.has_caret());
+        // 背景の指定は、カーソルの有無に関係しない。
+        let background = InputUserColors {
+            background: Some(Rgb(1, 2, 3)),
+            ..none
+        };
+        assert!(!background.has_caret());
     }
 }
