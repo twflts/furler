@@ -468,7 +468,7 @@ pub fn convert(old_text: &str) -> Result<Converted, ConvertError>;
 - `ui.list.selected_background_opacity`、`selected_background_strength`、`selection_indicator`、`selection_indicator_width` → `ui.list.selection.background_opacity`、`background_strength`、`indicator`、`indicator_width`
 - `ui.list.colors.hover` → `ui.list.colors.hover_background`
 
-背景色の指定による不透明化（旧）を保つ変換: 旧設定で、領域（入力、一覧、状態）または全体の背景色が書かれ、その領域の不透明度が書かれていないとき、変換は、その領域の `background_opacity = 100` を足し、`# TODO:` を付ける。 全体の背景色が書かれ、全体のマージンの不透明度が書かれていないときは、`ui.backdrop.margin_opacity = 100` を足す。 旧設定の見た目を保つためである。 素材を使わない構成では、`ui.opacity_ignored` の警告になり得る旨を、`# TODO:` に書く
+背景色の指定による不透明化（旧）を保つ変換: 旧設定が、背景の素材または透過（`ui.window.backdrop` が `mica`、`acrylic`、`mica_alt`、`transparent`）を書き、領域（入力、一覧、状態）または全体の背景色を書き、その領域の不透明度を書いていないとき、変換は、その領域の `background_opacity = 100` を足し、`# TODO:` を付ける。 全体の背景色が書かれ、全体のマージンの不透明度が書かれていないときは、`ui.backdrop.margin_opacity = 100` を足す。 旧設定の見た目を保つためである。 背景の種類を書いていない旧設定（既定の素材は、スタイルと OS の対応で決まる）では、不透明度を足さず、背景色の不透明化が失われること、必要なら不透明度を書くことを、`# TODO:` に書く。 そうすることで、素材を使わない構成の変換結果が、`ui.opacity_ignored` の警告にならない
 
 
 ## 診断
@@ -524,7 +524,7 @@ pub fn convert(old_text: &str) -> Result<Converted, ConvertError>;
 - キー（要件 6）: `[keys]` 直下の誤記が未知のキー、`block` と `passthrough` の挙動（キーマップの結果）、`none` の拒否、重複の規則、IME の変換中の規則、`[keys.apps]` の名前の照合
 - 外部起動（要件 7、8）: `methods` の全組合せ（現行の `use` × `external_name` × `args_input` の試験を、新しい構文に移す）、拡張子の誤りが設定全体を巻き込まないこと、`{N}` と `{N:raw}` の引用の結果、`{N:quote}` の無効化、要素の一部の警告
 - UI（要件 9、10、11）: 26 キーの移行先の読み取り、対応表の完全性（旧 105 キーのすべてが「移る」か「変更なし」に分類され、重複と欠落が 0）、背景色の指定が不透明度を変えないこと、`classic` の既定の層（素材があるとき）、選択行の追従が `modern` と `transparent` に限られること、`border_width` が入力の枠へ波及しないこと、`get_enum` の `trim` と大文字と小文字の規約（列挙値ごとの 1 試験）、`face` の空の文字列
-- 要件 12: 既定の設定の内蔵の文字列が診断なしで読める（既存の試験を新しいスキーマで通す）。 README の設定の例を読む試験（`appconfig.rs` の `readmes()`）が、新しい見出しと例で通る。 既定の設定を読んだ結果が、旧い既定の設定を変換して読んだ結果と同じこと
+- 要件 12: 既定の設定の内蔵の文字列が診断なしで読める（既存の試験を新しいスキーマで通す）。 README の設定の例を読む試験（`appconfig.rs` の `readmes()`）が、新しい見出しと例で通る。 既定の設定を読んだ結果が、旧い既定の設定を変換して読んだ結果と同じこと（`furler-tools` の試験。 旧い既定の設定の読み取り結果は、旧い読み取りが残る時点で、期待値の fixture として保存する）
 
 
 ### 変異テスト
