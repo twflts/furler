@@ -213,6 +213,14 @@ mod native {
 
     impl HookApi for WinHookApi {
         fn install(&mut self, keys: &[HookKey]) -> Result<(), u32> {
+            // フックのスレッドが、異常終了していたら、設置し直す（生きているふりをして、何も判定しない状態にしない）。
+            if self
+                .running
+                .as_ref()
+                .is_some_and(|r| r.handle.is_finished())
+            {
+                self.running = None;
+            }
             if self.running.is_some() {
                 if let Ok(mut guard) = STATE.lock()
                     && let Some(state) = guard.as_mut()
@@ -256,12 +264,30 @@ mod native {
 
         fn uninstall(&mut self) {
             if let Some(r) = self.running.take() {
-                // SAFETY: スレッド番号は、`hook_thread` が、メッセージ キューを作った後に返したもの。 値だけを渡す。
-                unsafe { PostThreadMessageW(r.thread_id, WM_QUIT, 0, 0) };
-                let _ = r.handle.join();
+                stop_hook_thread(r);
             }
             set_state(None);
         }
+    }
+
+    /// `WM_QUIT` の投稿を、再試行する回数と間隔。
+    const QUIT_POST_ATTEMPTS: u32 = 50;
+    const QUIT_POST_INTERVAL: std::time::Duration = std::time::Duration::from_millis(10);
+
+    /// フックのスレッドに `WM_QUIT` を投稿し、終了を待つ。 投稿が失敗し続けると、スレッドは `GetMessageW` で待ち続けるため、
+    /// 終了の待ち（`join`）で、画面のスレッドが止まる。 上限を超えたら、待たずに、スレッドを切り離す
+    /// （状態は、呼び出し側が空にするため、フックは何も判定せず、入力を渡す）。 KEY-11。
+    fn stop_hook_thread(r: Running) {
+        for _ in 0..QUIT_POST_ATTEMPTS {
+            // SAFETY: スレッド番号は、`hook_thread` が、メッセージ キューを作った後に返したもの。 値だけを渡す。
+            let posted = unsafe { PostThreadMessageW(r.thread_id, WM_QUIT, 0, 0) };
+            if posted != 0 || r.handle.is_finished() {
+                let _ = r.handle.join();
+                return;
+            }
+            std::thread::sleep(QUIT_POST_INTERVAL);
+        }
+        // 切り離す（`JoinHandle` を捨てる）。
     }
 
     /// フックを設置し、メッセージ ループを回す。 低レベル フックの手続きは、設置したスレッドのメッセージ ループで呼ばれる。
