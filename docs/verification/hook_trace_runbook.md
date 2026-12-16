@@ -1,6 +1,6 @@
 # フックの診断ログの採取手順（Emacs で Win+A が不発の調査）
 
-`hook_keys = ["W-a"]` が、Emacs（`runemacs.exe`）の前面で働かない原因を調べるために、診断用のビルド（`furler-hooktrace.exe`）でログを採取する手順である。 診断用のビルドは、配布しない。 採取したログは、利用者が `tmp\` に置き、Claude が読む。
+`hook_keys = ["W-a"]` が、Emacs（`runemacs.exe`）の前面で働かない原因を調べるために、診断用のビルド（`furler-hooktrace.exe`）でログを採取する手順である。 診断用のビルドは、配布物の `tools\furler-hooktrace.exe` に入っている。 開発の環境では、`build\build_run.ps1 -Step TestTools` が `dist\bin\test\` にも作る。 採取したログは、利用者が `tmp\` に置き、Claude が読む。
 
 
 ## 記録される内容
@@ -16,8 +16,8 @@
 
 ## 準備
 
-1. `dist\bin` の `furler.exe` を終了する（通知領域のアイコンから「終了」）
-2. `build\build_run.ps1 -Step TestTools` を実行する。 `dist\logs\testtools_latest.log` の末尾の `# exit:` が 0 であり、`dist\bin\test\furler-hooktrace.exe` があることを確認する
+1. `dist\bin` の `furler.exe` を終了する（通知領域のアイコンから「Quit」）
+2. `build\build_run.ps1 -Step TestTools` を実行する。 `dist\logs\testtools_latest.log` の末尾の `# exit:` が 0 であり、`dist\bin\test\furler-hooktrace.exe` があることを確認する（配布物を使う場合は、この手順は要らない。 `tools\furler-hooktrace.exe` を使う）
 3. `%LOCALAPPDATA%\Furler\hook_trace.log` が、すでにあれば、削除する
 4. 設定は、普段どおり（`hook_keys = ["W-a"]`）にする。 `keys` の `Win+Ctrl+I` も、そのままにする
 
@@ -60,7 +60,7 @@
 
 ## AutoHotkey との切り分け
 
-利用者の AutoHotkey のスクリプト（`AutoHotkey_v2.ahk`）は、`#a::#^a` を無効にしているが、`InstallKeybdHook()` と `~LWin::Send("{Blind}{vkE8}")`（Win を押すたびに `vkE8` を注入する）が有効である。 AutoHotkey が動いていると、(a) AutoHotkey のフックが、入力の経路に入る、(b) スタート メニューが、AutoHotkey の `vkE8` で抑えられ、Furler 自身のマスクを確認できない。 最初の診断ログでは、Win の飲み込みが、Emacs か AutoHotkey かを、区別できなかった。 診断用のビルドは、入力の出どころを区別する情報（`extra`。 注入したプログラムが付ける値。 AutoHotkey は、自分の入力に、固定の値を付ける）と、`vkE8` の入力を、記録するようにした。
+Win キーを割り当て直すソフトウェアの例として、AutoHotkey のスクリプトが、`InstallKeybdHook()` と `~LWin::Send("{Blind}{vkE8}")`（Win を押すたびに `vkE8` を注入する）を使う場合がある。 このとき、`Win+A` に別の割り当て（`#a::#^a` など）があれば、それも切り分けの対象にする。 AutoHotkey が動いていると、(a) AutoHotkey のフックが、入力の経路に入る、(b) スタート メニューが、AutoHotkey の `vkE8` で抑えられ、Furler 自身のマスクを確認できない。 最初の診断ログでは、Win の飲み込みが、Emacs か AutoHotkey かを、区別できなかった。 診断用のビルドは、入力の出どころを区別する情報（`extra`。 注入したプログラムが付ける値。 AutoHotkey は、自分の入力に、固定の値を付ける）と、`vkE8` の入力を、記録するようにした。
 
 次の実験を、順に行う。 実験ごとに、`%LOCALAPPDATA%\Furler\hook_trace.log` を削除してから行い、終わったら、`tmp\hook_trace_E1.log` のように、実験の番号をつけて保存する。 Furler は、再ビルドした `furler-hooktrace.exe`（`-Step Release,TestTools`）を使う。
 

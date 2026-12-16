@@ -9,7 +9,7 @@ Windows 実機で、候補の行とラベルの文字の装飾（太字、斜体
 
 - ビルド: `dist\bin\furler.exe` が、要件 14 の実装を含むこと（`powershell -ExecutionPolicy Bypass -File build\build_run.ps1 -Step Release,TestTools`）
 - 試験データ: `%TEMP%\furler-v2\ui\kinds`（スクリプトが、なければ作る）。 ファイル `furler_k_a1.txt` などと、フォルダー `furler_k_b2` などと、フォルダーへのジャンクション `furler_k_appli_junction` が、名前の順に並ぶ
-- Furler を終了しておく（通知領域のアイコンから「終了」）
+- Furler を終了しておく（通知領域のアイコンから「Quit」）
 - 実行中は、マウスとキーボードに触れない
 
 

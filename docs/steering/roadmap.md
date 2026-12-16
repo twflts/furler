@@ -52,12 +52,12 @@ Furler の開発を、機能単位の 9 仕様に分ける。 各仕様は `docs
 
 見出しは cc-sdd のスキルが読み取るため、英語のままにする。
 
-- [ ] nfr -- 製品全体の非機能の基準と、設定・データの保存先などの共通の規則。 Dependencies: none
-- [ ] path-rules -- インデックスの対象と除外のパターンの構文、照合、設定の誤りの扱い。 Dependencies: nfr
-- [ ] index -- インデックスの定義と作成、複数の保持、変更の反映、スナップショット。 Dependencies: nfr, path-rules
-- [ ] watcher-scanner -- 変更の検知、ディレクトリの列挙、起動時の差分走査、回復。 Dependencies: index, path-rules
-- [ ] search -- 絞り込み、検索モード（部分一致、ワイルドカード、正規表現）、AND、対象の範囲。 Dependencies: index, path-rules
-- [ ] actions -- 対象と対象リストの選択、OS の関連付けによる実行、外部アプリへの受け渡し、実行モード。 Dependencies: search, nfr
-- [ ] history-ranking -- 実行履歴による順位付け。 Dependencies: search, actions
-- [ ] keybindings-modes -- キー割り当てのカスタマイズ、呼び出しキー、モードの切り替え。 Dependencies: index, search, actions
-- [ ] ui -- ウィンドウ、入力、候補の表示、アイコン、制御文字の可視化、警告の表示。 Dependencies: search, actions, history-ranking, keybindings-modes
+- [x] nfr -- 製品全体の非機能の基準と、設定・データの保存先などの共通の規則。 Dependencies: none
+- [x] path-rules -- インデックスの対象と除外のパターンの構文、照合、設定の誤りの扱い。 Dependencies: nfr
+- [x] index -- インデックスの定義と作成、複数の保持、変更の反映、スナップショット。 Dependencies: nfr, path-rules
+- [x] watcher-scanner -- 変更の検知、ディレクトリの列挙、起動時の差分走査、回復。 Dependencies: index, path-rules
+- [x] search -- 絞り込み、検索モード（部分一致、ワイルドカード、正規表現）、AND、対象の範囲。 Dependencies: index, path-rules
+- [x] actions -- 対象と対象リストの選択、OS の関連付けによる実行、外部アプリへの受け渡し、実行モード。 Dependencies: search, nfr
+- [x] history-ranking -- 実行履歴による順位付け。 Dependencies: search, actions
+- [x] keybindings-modes -- キー割り当てのカスタマイズ、呼び出しキー、モードの切り替え。 Dependencies: index, search, actions
+- [x] ui -- ウィンドウ、入力、候補の表示、アイコン、制御文字の可視化、警告の表示。 Dependencies: search, actions, history-ranking, keybindings-modes

@@ -5,8 +5,8 @@
 
 ## 概要
 
-Furler は、仮想ワークスペースに 3 つの crate を置く。 OS 非依存のコア（`furler-core`）、Win32 層（`furler-win`）、アプリのバイナリ（`furler`）である。
-依存の向きは「`furler` → `furler-win` → `furler-core`」で、コアは `unsafe` を使わず、Windows 以外の OS でもビルドとテストができる。
+Furler は、仮想ワークスペースに 4 つの crate を置く。 OS 非依存のコア（`furler-core`）、Win32 層（`furler-win`）、アプリのバイナリ（`furler`）、診断ツール（`furler-tools`）である。
+依存の向きは「`furler` → `furler-win` → `furler-core`」と「`furler-tools` → `furler-win`、`furler-core`」で、コアは `unsafe` を使わず、Windows 以外の OS でもビルドとテストができる。
 本構成は、ユーザが承認した。
 
 
@@ -76,6 +76,16 @@ Windows の API を呼ぶ層である。 次の責務を持つ。
 - `unsafe` はこの層に集約し、各 `unsafe` ブロックに `// SAFETY:` コメントを付ける。
 
 Windows 以外では、空またはスタブとし、`cargo test --workspace` が Linux で通るようにする。
+
+
+### furler-tools
+
+診断ツールの crate である。 利用者の環境の調査に使う実行ファイルを置き、配布物の `tools/` に入れる。 次の責務を持つ。
+
+- 保存ファイル（履歴、スナップショット、設定）の表示（`furler-inspect`）。 形式を読む処理は、コアの関数を使う。
+- 状態のレポート（`furler-report`）。 利用者の情報を伏せて出力する。 OS を呼ぶ収集は、Win32 層を使う。
+
+製品のバイナリ（`furler`）は、この crate に依存しない。
 
 
 ### furler

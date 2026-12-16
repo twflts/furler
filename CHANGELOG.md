@@ -100,6 +100,7 @@ Return early from the ranking when the history alone fills the result, and find 
 Fix the documentation checkers: `check_ui_format_doc.py` no longer rejects the decoration key `underline`, `check_requirements.py` accepts several verification classes such as `V1、V2`, and `check_win_api.py` skips the cmd.exe strings used as test input (D-09).
 Fix the READMEs and the default config comments: the key/value wording of `[keys]` and `[keys.external]`, the `truncate` limit of `name`, `transparent` for the caret, `Equal`, `{N:quote}`, the history `--list` and the External Launcher label (DOC-01, DOC-02, DOC-18).
 Include the README images in the release zip, reject same-named files in deeper folders when checking the zip, and count several verification classes in the requirements overview (DOC-04, DOC-05, DOC-06, BLD-02).
+Bring the steering documents, the repository layout, the research links and the verification runbooks in line with the code (DOC-07 to DOC-11).
 
 
 ## [0.1.0] - 2026-12-11

@@ -1,6 +1,6 @@
 # Windows 11 のデザイン ガイドと Furler の外観の照合
 
-作成日: 2026-12-11 01:04 JST / 最終更新日: 2026-12-11 01:24 JST / 依頼: `backdrop = "mica"` など Windows 11 のスタイルにした場合に、UI がデザイン ガイドに合致するか、改善できる箇所があるかの確認 / 経過: `log.md`
+作成日: 2026-12-11 01:04 JST / 最終更新日: 2026-12-11 01:24 JST / 依頼: `backdrop = "mica"` など Windows 11 のスタイルにした場合に、UI がデザイン ガイドに合致するか、改善できる箇所があるかの確認 / 経過: 作業用の記録（リポジトリに含めない）の `log.md`
 
 
 ## 結論
@@ -81,7 +81,7 @@
 
 ## 参考文献
 
-前回までの原文は、`evidence/microsoft_learn/quotes.json`、`evidence/guidelines2/quotes.json`、`evidence/winui_source/quotes.json` にある。 今回の原文は、`evidence/guidelines3/quotes.json`（id は括弧内）にある。 URL の接頭辞は、`https://learn.microsoft.com/en-us/windows/apps/` である。
+前回までの原文は、作業用の記録（リポジトリに含めない）の `evidence/microsoft_learn/quotes.json`、`evidence/guidelines2/quotes.json`、`evidence/winui_source/quotes.json` にある。 今回の原文は、作業用の記録（リポジトリに含めない）の `evidence/guidelines3/quotes.json`（id は括弧内）にある。 URL の接頭辞は、`https://learn.microsoft.com/en-us/windows/apps/` である。
 
 - Microsoft, "Geometry in Windows 11"（`design/signature-experiences/geometry`。 G2〜G7）
 - Microsoft, "Layering and elevation in Windows apps"（`design/signature-experiences/layering`。 L1〜L5）

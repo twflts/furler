@@ -1,6 +1,6 @@
 # 色の設定の整合性と、ログの WARN の原因の調査
 
-作成日: 2026-12-10 22:37 JST / 最終更新日: 2026-12-11 00:54 JST / 依頼: `tmp/current` の config.toml とログの WARN の原因の確認、リスト行の選択色を Windows の色に合わせる案、色の設定の整合性の確認 / 経過: `log.md`
+作成日: 2026-12-10 22:37 JST / 最終更新日: 2026-12-11 00:54 JST / 依頼: `tmp/current` の config.toml とログの WARN の原因の確認、リスト行の選択色を Windows の色に合わせる案、色の設定の整合性の確認 / 経過: 作業用の記録（リポジトリに含めない）の `log.md`
 
 
 ## 結論
@@ -110,7 +110,7 @@
 
 ### Microsoft の指針
 
-原文は、`evidence/microsoft_learn/quotes.json`（37 件。 `verify_quotes.py` で全件一致）にある。 URL は、参考文献に示す。
+原文は、作業用の記録（リポジトリに含めない）の `evidence/microsoft_learn/quotes.json`（37 件。 `verify_quotes.py` で全件一致）にある。 URL は、参考文献に示す。
 
 - 選択した行の背景の色を定める規範は、取得した文書にない。 `ListView` の既定の説明は、ホバーが薄い灰色、選択が薄い青である [^4]
 - 選択の指標（左端の縦線）の記述は、取得した文書にない。 WinUI のソースにある（次節）
@@ -124,7 +124,7 @@
 
 ### WinUI 3 の既定の値
 
-原文は、`evidence/winui_source/quotes.json`（71 件。 全件一致）にある。 取得元は `microsoft/microsoft-ui-xaml` の `controls/dev/CommonStyles/`（辞書名: Default がダーク、Light がライト）である。 [^10]
+原文は、作業用の記録（リポジトリに含めない）の `evidence/winui_source/quotes.json`（71 件。 全件一致）にある。 取得元は `microsoft/microsoft-ui-xaml` の `controls/dev/CommonStyles/`（辞書名: Default がダーク、Light がライト）である。 [^10]
 
 | 項目                                                   | ライト                   | ダーク                    |
 |--------------------------------------------------------|--------------------------|---------------------------|
@@ -203,7 +203,7 @@
 
 ### Mica と UI の指針が定める色
 
-原文は、`evidence/guidelines2/quotes.json`（60 件。 `verify_quotes.py` で全件一致）にある。 URL の接頭辞は `https://learn.microsoft.com/en-us/windows/` である。
+原文は、作業用の記録（リポジトリに含めない）の `evidence/guidelines2/quotes.json`（60 件。 `verify_quotes.py` で全件一致）にある。 URL の接頭辞は `https://learn.microsoft.com/en-us/windows/` である。
 
 - ダークの判定: `UISettings.GetColorValue(UIColorType.Foreground)` が明るければ、ダークである。 "Dark mode is defined as a dark background with a contrasting light foreground." `apps/desktop/modernize/ui/apply-windows-themes`（Q1b）。 変更は `ColorValuesChanged` で検出できる
 - ダークの配色: そのページは、"It does not cover specifics of how to repaint and render your app UI using a Dark mode color set." と書く（Q1f）。 ダークの配色を返す公式の API の記述は、取得したページにない

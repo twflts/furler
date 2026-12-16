@@ -27,8 +27,8 @@ OS 非依存のコアと、Win32 の呼び出しを集約した層を、別の c
 
 - `windows-sys`: Win32 のバインディング
 - `memchr`: 部分一致の走査
-- `regex-lite`: パス指定と、正規表現検索の正規表現（候補。Unicode の大文字小文字の無視と `\p{..}` を持たず、`\d`・`\s`・`\w` は ASCII のみ。日本語の扱いは実測で確認する）
-- 圧縮（スナップショット用）: 標準の zstd のフレームで保存する。ライブラリは、Rust のみの `ruzstd` を第一候補とし、圧縮率が不足する場合は、形式を変えずに C バインディングの `zstd` へ切り替えられる。選択は設計で行い、圧縮率と起動時間を実測する
+- `regex-lite`: パス指定と、正規表現検索の正規表現（採用済み。Unicode の大文字小文字の無視と `\p{..}` を持たず、`\d`・`\s`・`\w` は ASCII のみ。入れ子の文字クラスは拒否する）
+- 圧縮（スナップショット用）: 標準の zstd のフレームで保存する。ライブラリは、Rust のみの `ruzstd` 0.9.1 を採用した。圧縮率が不足する場合は、形式を変えずに C バインディングの `zstd` へ切り替えられる
 
 評価の結果（2026-11-10 JST。詳細は `docs/technical_research_report.md`）: `windows-sys`・`memchr`・`regex-lite` は、利用実績が大きく、更新が続いており、OSV の脆弱性の登録が 0 件である。サプライチェーン上の留意点は、`windows-sys` と `memchr` の crates.io 上の所有者が個人 1 名である点である。`Cargo.lock` をコミットして版を固定し、`cargo-deny` で検査する。
 
@@ -101,4 +101,4 @@ cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -
 - **将来採用する場合**: 同じワークスペースの別のバイナリを、第一候補とする
 
 ---
-_updated_at: 2026-11-16 JST（実装との同期。以前の内容は 2026-11-10 JST）。`docs/technical_research_report.md` に基づく（実装は `crates/` にあり、Windows 実機の確認が進行中）。実測で変わる事項（サイズ、メモリ、`regex-lite`）が確定したら更新する。利用者の再レビュー（対象 OS、CPU、ライブラリの評価、検索モード）を反映した_
+_updated_at: 2026-12-16 JST。全体レビュー（DOC-08）で、`regex-lite` と `ruzstd` を採用済みに改めた。以前: 2026-11-16 JST（実装との同期）、2026-11-10 JST。`docs/technical_research_report.md` に基づく（実装は `crates/` にあり、Windows 実機の確認が進行中）。実測で変わる事項（サイズ、メモリ、`regex-lite`）が確定したら更新する。利用者の再レビュー（対象 OS、CPU、ライブラリの評価、検索モード）を反映した_

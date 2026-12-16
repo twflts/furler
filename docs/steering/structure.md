@@ -2,7 +2,7 @@
 
 ## 構造の考え方
 
-機能ごとではなく、依存の向きで crate を分ける。 OS に依存する部分を 1 つの層に閉じ込め、それ以外を OS 非依存のコアにする。 構造は `docs/repository_layout.md` の決定に基づき、`crates/` に実装した（コア、Win32 層、バイナリの 3 crate）。
+機能ごとではなく、依存の向きで crate を分ける。 OS に依存する部分を 1 つの層に閉じ込め、それ以外を OS 非依存のコアにする。 構造は `docs/repository_layout.md` の決定に基づき、`crates/` に実装した（コア、Win32 層、バイナリ、診断ツールの 3 crate）。
 
 
 ## ディレクトリのパターン
@@ -27,6 +27,13 @@
 **役割**: コアと Win32 層を組み合わせる。起動処理、メッセージ ループ、マニフェストとリソースの埋め込み
 
 
+### 診断ツール
+
+**場所**: `crates/furler-tools/`
+**役割**: 利用者の環境の調査に使う実行ファイル。保存ファイルの表示（`furler-inspect`）と、状態のレポート（`furler-report`）。配布物の `tools/` に入る。表示と整形はコア（`furler-core`）の関数を使い、OS を呼ぶ収集は Win32 層（`furler-win`）を使う
+**例**: 保存ファイルの形式を読む処理は、コアに置く。このバイナリには、引数の解釈と出力だけを置く
+
+
 ### 仕様
 
 **場所**: `docs/specs/<仕様名>/`
@@ -42,7 +49,7 @@
 
 ## 命名の規則
 
-- **crate**: `furler-` に機能名を付ける（`furler-core`、`furler-win`）。バイナリは `furler`
+- **crate**: `furler-` に機能名を付ける（`furler-core`、`furler-win`、`furler-tools`）。バイナリは `furler`
 - **仕様**: 小文字のケバブ ケース（`path-rules`）
 - **要件 ID**: `<仕様名>/<N.M>`（例: `search/2.1`）。`N` が要件の番号、`M` が受け入れ基準の番号
 - **関数・モジュール**: Rust の標準（スネーク ケース）。テストの関数名に、受け入れ基準の ID を含める
@@ -52,9 +59,10 @@
 
 ```text
 furler (バイナリ) → furler-win (Win32 層) → furler-core (コア)
+furler-tools (診断ツール) → furler-win (Win32 層)、furler-core (コア)
 ```
 
-- 依存は一方向である。コアは Win32 層とバイナリを知らない
+- 依存は一方向である。コアは Win32 層とバイナリと診断ツールを知らない。製品のバイナリ（`furler`）は、診断ツールを知らない
 - Win32 の API を呼ぶのは、Win32 層だけである。Windows 専用の依存は `[target.'cfg(windows)'.dependencies]` に閉じ、Linux でもワークスペース全体のテストが通る構成にする
 - 検知方式への依存は、変更イベントの型で断つ。コアは、イベントがどの方式から来たかを知らない
 - 同じ値や要件の本文は、1 か所だけに書き、他は参照する
@@ -67,4 +75,4 @@ furler (バイナリ) → furler-win (Win32 層) → furler-core (コア)
 - 補助のスクリプトは、製品のディレクトリ（`crates/`）に置かない
 
 ---
-_updated_at: 2026-11-16 JST。`crates/` の実際の構造（3 crate）と同期した。モジュールの一覧は、各 crate の `lib.rs` と仕様の設計書（`docs/specs/*/design.md`）を正本にする_
+_updated_at: 2026-12-16 JST。`crates/` の実際の構造（4 crate）と同期した。モジュールの一覧は、各 crate の `lib.rs` と仕様の設計書（`docs/specs/*/design.md`）を正本にする_
