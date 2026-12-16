@@ -4,7 +4,7 @@ All notable changes to Furler are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-16
 
 This version reorganizes the settings file. **It is a breaking change: Furler 0.2.0 does not read the old setting names.** See "Migrating from version 0.1.x" in the README for the full list.
 
