@@ -32,3 +32,8 @@ timing-trace = []
 
 [lints]
 workspace = true
+
+# 差分走査の性能の試験（`watcher-scanner/3.4`）。 `--ignored` で実行する。
+[[test]]
+name = "index_perf"
+path = "perf/index_perf.rs"

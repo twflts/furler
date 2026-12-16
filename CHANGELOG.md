@@ -94,6 +94,7 @@ Stop reporting the contents of a mistyped, skipped or over-limit table as unknow
 Keep the previous input box brush until the next rebuild, free both brushes at exit, and discard a new invisible caret bitmap when `CreateCaret` fails (WIN-08).
 Report an icon cache write failure that occurs when the cache is given up on a reload (WIN-12).
 Bring the watcher design in line with the code (module list, signatures, `Modified`) and describe real-time watching and its warnings in both READMEs (WATCH-19).
+Keep the rebuilt child lists in the cache during a differential scan, so a compaction in the middle of the scan no longer makes it quadratic in the number of folders (IDX-03, WATCH-07).
 
 
 ## [0.1.0] - 2026-12-11

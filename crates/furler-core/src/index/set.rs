@@ -636,12 +636,20 @@ impl IndexSet {
         let slot = self.slots.get(index)?;
         let data = lock_read(&slot.data);
         let dir = data.find_dir(dir_path)?;
-        let cached = lock_mutex(&slot.diff_lists);
+        let mut cached = lock_mutex(&slot.diff_lists);
         let local;
-        // 圧縮や差し替えの後は、開始時の一覧の番号が別の項目を指すため、作り直す（全体レビュー I4）。
-        let lists = match cached.as_ref() {
-            Some((epoch, l)) if *epoch == data.version().epoch => l,
-            _ => {
+        // 圧縮や差し替えの後は、開始時の一覧の番号が別の項目を指すため、作り直す（全体レビュー I4）。 差分走査の間は、作り直した
+        // 一覧を、キャッシュに書き戻す。 捨てると、残りの全ディレクトリで、全項目の一覧を作り直し、`O(D * N)` になる
+        // （全体レビュー IDX-03）。
+        let epoch = data.version().epoch;
+        let lists = match cached.as_mut() {
+            Some(entry) => {
+                if entry.0 != epoch {
+                    *entry = (epoch, data.child_lists());
+                }
+                &entry.1
+            }
+            None => {
                 local = data.child_lists();
                 &local
             }
