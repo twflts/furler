@@ -273,12 +273,15 @@ impl Runner<'_> {
             // 取り消した読み取りの完了。 閉じる途中なら、ハンドルを閉じる。
             if !matches!(w.state, RootState::Watching { .. }) {
                 w.close_now();
-            } else if let Err(c) = w.issue_read() {
+            } else {
+                // 自分で取り消したのは、監視を止める途中だけ（状態は、すでに `Watching` ではない）。 `Watching` のまま
+                // 取り消されたのは、OS（媒体の取り外し、フィルタードライバー）による失敗である。 読み取りを黙って
+                // 出し直すと、失敗のたびに繰り返して終わらないため、再試行の回数と、フォルダーの存在の確認に回す（WATCH-12）。
                 self.drive(
                     w,
                     key,
                     HealthInput::ReadFailed {
-                        code: c,
+                        code,
                         root_exists: root_exists(&w.spec),
                     },
                 );
