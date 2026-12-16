@@ -29,16 +29,12 @@ pub enum WinTapMode {
 }
 
 impl WinTapMode {
-    /// 設定の値から作る。 大文字小文字を区別しない。 未知の値は `None`。
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "off" => Some(Self::Off),
-            "swallow" => Some(Self::Swallow),
-            "mask" => Some(Self::Mask),
-            _ => None,
-        }
-    }
+    /// 設定の語彙（`Section::get_enum` に渡す。 `config-redesign/11.1`）。
+    pub const NAMES: &'static [(&'static str, Self)] = &[
+        ("off", Self::Off),
+        ("swallow", Self::Swallow),
+        ("mask", Self::Mask),
+    ];
 }
 
 /// 入力 1 つに対する、対処の結果。
@@ -162,12 +158,9 @@ mod tests {
     }
 
     #[test]
-    fn keybindings_modes_6_13_parse_accepts_three_values_case_insensitively() {
-        assert_eq!(WinTapMode::parse("off"), Some(WinTapMode::Off));
-        assert_eq!(WinTapMode::parse(" Swallow "), Some(WinTapMode::Swallow));
-        assert_eq!(WinTapMode::parse("MASK"), Some(WinTapMode::Mask));
-        assert_eq!(WinTapMode::parse(""), None);
-        assert_eq!(WinTapMode::parse("on"), None);
+    fn keybindings_modes_6_13_the_names_are_off_swallow_and_mask() {
+        let names: Vec<&str> = WinTapMode::NAMES.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, ["off", "swallow", "mask"]);
         assert_eq!(WinTapMode::default(), WinTapMode::Off);
     }
 

@@ -291,8 +291,9 @@ mod tests {
             [
                 "[keys]",
                 "defaults = \"all\"",
+                "[keys.bindings]",
                 "\"C-z\" = \"none\"",
-                "[keys.external]"
+                "[keys.apps]"
             ]
             .iter()
             .all(|k| text.contains(&format!("\n{k}"))),
@@ -336,7 +337,7 @@ mod tests {
             while let Some(open) = rest.find("```toml\n") {
                 let body = &rest[open + "```toml\n".len()..];
                 let close = body.find("```").expect("the block closes");
-                // 例の `[keys.external]` が指す外部アプリケーションの定義を足す。
+                // 例の `[keys.apps]` が指す外部アプリケーションの定義を足す。
                 // 既定の設定（インデックスの定義を持つ）の後ろに、例を置く。
                 let text = format!(
                     "{DEFAULT_CONFIG_TEXT}\n{}\n[[external]]\nname = \"Editor\"\nexe = 'C:\\Tools\\editor.exe'\n",
@@ -707,7 +708,7 @@ mod tests {
     #[test]
     fn keybindings_modes_4_1_every_section_is_read_and_unknown_keys_are_reported_once() {
         let text = format!(
-            "{DEFAULT_CONFIG_TEXT}\n[history]\nenabled = false\n[hotkey]\nkeys = [\"C-A-k\"]\n[keys]\n\"C-w\" = \"quit\"\n[ui]\nrows = 5\nbogus = 1\n[search]\nmax_query_chars = 50\n"
+            "{DEFAULT_CONFIG_TEXT}\n[history]\nenabled = false\n[hotkey]\nkeys = [\"C-A-k\"]\n[keys.bindings]\n\"C-w\" = \"quit\"\n[ui]\nrows = 5\nbogus = 1\n[search]\nmax_query_chars = 50\n"
         );
         let (s, ids) = read(&text);
         assert!(!s.history.enabled);

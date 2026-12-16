@@ -17,16 +17,12 @@ pub enum DefaultSet {
 }
 
 impl DefaultSet {
-    /// 設定の値から。 未知の値は `None`。
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "all" => Some(Self::All),
-            "basic" => Some(Self::Basic),
-            "none" => Some(Self::None),
-            _ => None,
-        }
-    }
+    /// 設定の語彙（`Section::get_enum` に渡す。 `config-redesign/11.1`）。
+    pub const NAMES: &'static [(&'static str, Self)] = &[
+        ("all", Self::All),
+        ("basic", Self::Basic),
+        ("none", Self::None),
+    ];
 }
 
 /// キーから機能への割り当て。 `Action::None` は、キーを入力欄に渡さない割り当て。
@@ -233,16 +229,8 @@ mod tests {
     #[test]
     fn keybindings_modes_2_5_default_sets_are_all_basic_and_none() {
         assert_eq!(DefaultSet::default(), DefaultSet::All);
-        for (text, set) in [
-            ("all", DefaultSet::All),
-            ("basic", DefaultSet::Basic),
-            ("none", DefaultSet::None),
-        ] {
-            assert_eq!(DefaultSet::parse(text), Some(set), "{text}");
-        }
-        for text in ["", "All", "BASIC", "minimal", " none"] {
-            assert_eq!(DefaultSet::parse(text), None, "{text:?}");
-        }
+        let names: Vec<&str> = DefaultSet::NAMES.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, ["all", "basic", "none"]);
         assert!(default_chords(DefaultSet::None).is_empty());
         let basic = default_chords(DefaultSet::Basic);
         let expect = [

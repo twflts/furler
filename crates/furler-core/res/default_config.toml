@@ -88,21 +88,24 @@ include = ["*.lnk", "*.url"]
 #   Shift is only given with "S-" ("C-A" is Ctrl+A, not Ctrl+Shift+A).
 #   The "Ctrl+A" style is not accepted.
 #
-# In [keys], one line sets one key:  "key" = "action".
-# defaults selects the default keys: "all" (default), "basic" (only Enter, Esc, the arrow keys,
-# PageUp and PageDown) or "none". A key you set replaces the default of the same key, and an
-# action can have several keys. "none" as the action removes the key from the actions and keeps
-# it from reaching the input box (for example "C-z" = "none").
+# defaults (written directly under [keys]) selects the default keys: "all" (default), "basic"
+# (only Enter, Esc, the arrow keys, PageUp and PageDown) or "none".
+# In [keys.bindings], one line sets one key:  "key" = "action". A key you set replaces the
+# default of the same key, and an action can have several keys. "none" as the action removes
+# the key from the actions and keeps it from reaching the input box (for example "C-z" = "none").
 # Same key twice with the same action counts once; with different actions, the key is ignored.
+# Any other key directly under [keys] is ignored with a warning.
 # [keys]
 # defaults = "all"
+#
+# [keys.bindings]
 # "C-j" = "move_down"
 # "C-k" = "move_up"
 # "C-z" = "none"
 # "F5" = "reload_config"
 #
 # Keys for the applications defined with [[external]]: "key" = "application name".
-# [keys.external]
+# [keys.apps]
 # "C-A-e" = "Editor"
 
 # ---- Search --------------------------------------------------------------

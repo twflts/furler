@@ -71,22 +71,22 @@ An invalid value is replaced with its default for that item only, with a warning
 
 These are the tables and keys you can set. The section in the right column explains each one.
 
-| Table and key                            | Description                                               | Section                                                                         |
-|------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
-| `[indexes]` (`default`, `exclude`)       | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
-| `[[indexes.index]]`                      | Index definitions                                         | [Indexes](#indexes)                                                             |
-| `[hotkey]`                               | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
-| `[keys]`, `[keys.external]`              | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
-| `[search]`                               | Search method and search text limits                      | [Search](#search)                                                               |
-| `[history]`                              | Ranking by history                                        | [History](#history)                                                             |
-| `[ui]`                                   | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.window]`                            | Saved position, title bar, padding, border                | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.font]`, `[ui.colors]`               | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
-| `[ui.input]`, `[ui.list]`, `[ui.status]` | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
-| `[[ui.row.line]]`, `[[ui.status.line]]`  | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
-| `[ui.row]`, `[ui.input.label]`           | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
-| `[[external]]`                           | External applications                                     | [External applications](#external-applications)                                 |
-| `[[args_ext]]`                           | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
+| Table and key                              | Description                                               | Section                                                                         |
+|--------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
+| `[indexes]` (`default`, `exclude`)         | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
+| `[[indexes.index]]`                        | Index definitions                                         | [Indexes](#indexes)                                                             |
+| `[hotkey]`                                 | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
+| `[keys]`, `[keys.bindings]`, `[keys.apps]` | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
+| `[search]`                                 | Search method and search text limits                      | [Search](#search)                                                               |
+| `[history]`                                | Ranking by history                                        | [History](#history)                                                             |
+| `[ui]`                                     | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.window]`                              | Saved position, title bar, padding, border                | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.font]`, `[ui.colors]`                 | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
+| `[ui.input]`, `[ui.list]`, `[ui.status]`   | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
+| `[[ui.row.line]]`, `[[ui.status.line]]`    | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
+| `[ui.row]`, `[ui.input.label]`             | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
+| `[[external]]`                             | External applications                                     | [External applications](#external-applications)                                 |
+| `[[args_ext]]`                             | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
 
 
 ### Indexes
@@ -225,10 +225,10 @@ win_tap_guard = "swallow"
 
 ### Key bindings
 
-`[keys]` assigns a function to each key (`"key" = "function"`). You can assign several keys to one function. A key you write replaces the default assignment of the same key. Default keys you do not write stay.
+`[keys.bindings]` assigns a function to each key (`"key" = "function"`). You can assign several keys to one function. A key you write replaces the default assignment of the same key. Default keys you do not write stay.
 
 ```toml
-[keys]
+[keys.bindings]
 "C-j" = "move_down"          # Adds C-j to the default Down and C-n
 "C-n" = "quit"               # Replaces the default of C-n (move_down) with quit
 "C-z" = "none"               # Assigns C-z to no function, and does not pass it to the input box
@@ -280,6 +280,8 @@ You cannot assign keys that only type a character (letters, digits, and symbols 
 ```toml
 [keys]
 defaults = "basic"
+
+[keys.bindings]
 "C-n" = "move_down"
 "C-p" = "move_up"
 ```
@@ -288,10 +290,10 @@ A value of `none` assigns the key to no function and does not pass it to the inp
 
 - If you write the same key twice in different notations (`"C-a"` and `"C-A"`) with the same value, Furler treats them as one. With different values, Furler ignores the specification of that key and shows a warning
 - Furler shows a warning if no key is assigned to `execute` (for example, when `defaults = "none"` removes `Enter`)
-- The old notation that used the function name as the key (`move_up = ["Up"]`) is not accepted. Furler ignores it with a warning
+- Furler reads only `defaults`, `bindings`, and `apps` directly under `[keys]`. Any other key there (including a misspelled name) is ignored with an unknown-setting warning. In particular, the old notation that wrote a key directly under `[keys]` (`"C-j" = "move_down"`) is not read; Furler warns and names `[keys.bindings]`
 
 
-The functions you can assign (the values of `[keys]`) and their default keys are as follows.
+The functions you can assign (the values of `[keys.bindings]`) and their default keys are as follows.
 
 
 #### Run and select
@@ -341,10 +343,10 @@ While `cycle_kind_filter` filters the results, the status row shows `Files` or `
 | `save_snapshot` | Saves the index (snapshot) | `C-s`        |
 | `clear_history` | Clears the history         | `C-S-Delete` |
 
-`[keys.external]` assigns the `name` of an `[[external]]` to each key (`"key" = "name"`). Names match without regard to case. External applications have no default keys (see the section on external applications).
+`[keys.apps]` assigns the `name` of an `[[external]]` to each key (`"key" = "name"`). Names match without regard to case. External applications have no default keys (see the section on external applications).
 
 ```toml
-[keys.external]
+[keys.apps]
 "C-A-e" = "Editor"
 ```
 
@@ -858,22 +860,22 @@ A type error or a color format error makes only that item unspecified, with a wa
 
 ### External applications
 
-`[[external]]` registers applications that Furler starts with the selected target. You call a registered application with a per-name key in `[keys.external]` (external applications have no default keys).
+`[[external]]` registers applications that Furler starts with the selected target. You call a registered application with a per-name key in `[keys.apps]` (external applications have no default keys).
 
 There are four operations that open a target with an external application or with a file association. The definition of how to start goes in `[[external]]`, and the mapping to extensions goes in `[[args_ext]]` (see "Argument input targets").
 
-| Operation                   | Behavior                                                                        | Settings used                     | Arguments                                   |
-|-----------------------------|---------------------------------------------------------------------------------|-----------------------------------|---------------------------------------------|
-| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                 | none                              | none                                        |
-| A key in `[keys.external]`  | Opens the selected targets (several are allowed) with that external application | `[[external]]`, `[keys.external]` | Only the `args` format                      |
-| `Tab` (argument input mode) | Runs with the default method for the extension, with the typed arguments        | `[[args_ext]]`, `[[external]]`    | The typed text (`{args}`, `{1}`, and so on) |
-| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                      | `[[args_ext]]`, `[[external]]`    | none (you can add them with `Tab`)          |
+| Operation                   | Behavior                                                                        | Settings used                  | Arguments                                   |
+|-----------------------------|---------------------------------------------------------------------------------|--------------------------------|---------------------------------------------|
+| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                 | none                           | none                                        |
+| A key in `[keys.apps]`      | Opens the selected targets (several are allowed) with that external application | `[[external]]`, `[keys.apps]`  | Only the `args` format                      |
+| `Tab` (argument input mode) | Runs with the default method for the extension, with the typed arguments        | `[[args_ext]]`, `[[external]]` | The typed text (`{args}`, `{1}`, and so on) |
+| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                      | `[[args_ext]]`, `[[external]]` | none (you can add them with `Tab`)          |
 
 The keys of `[[external]]` are as follows.
 
 | Key     | Description                 | Default                              | Notes                                                          |
 |---------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
-| `name`  | Name (required)             | none                                 | Becomes the value in `[keys.external]`                         |
+| `name`  | Name (required)             | none                                 | Becomes the value in `[keys.apps]`                             |
 | `exe`   | Executable (required)       | none                                 | Expands `%NAME%`. A bare name is searched in `PATH`            |
 | `args`  | Array of argument strings   | none                                 | One argument per element. If omitted, starts without arguments |
 | `dir`   | Working directory           | Parent directory of the first target | none                                                           |
@@ -908,7 +910,7 @@ exe = 'C:\Tools\diff.exe'
 args = ["{paths}"]
 dir = 'C:\Work'
 
-[keys.external]
+[keys.apps]
 "C-A-e" = "Editor"
 "C-A-d" = "Diff"
 ```
@@ -937,7 +939,7 @@ use = "cmd"
 
 - Write `ext` without a dot (`"txt"`). Case is ignored. Furler matches it against the last extension of the file name. Folders and files with no extension are not targets
 - `use` can be omitted when `args_input = false`
-- `external_name` is case-insensitive. The first built-in method in the array is the default method; if there is none, the first element is (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.external]`
+- `external_name` is case-insensitive. The first built-in method in the array is the default method; if there is none, the first element is (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.apps]`
 - For an extension with `args_input` set to `false`, pressing `Tab` does not enter the argument input mode and shows that it cannot take arguments
 
 The values of `use` are as follows.
@@ -1035,7 +1037,7 @@ external_name = ["open", "Bz", "Vim"]
 - The External Launcher mode opens even for a target that has only one method. If the target is not exactly one target that can take arguments (multiple selection, a folder, an extension with `args_input = false`, or an extension with no definition in `[[args_ext]]`), Furler does not enter the mode and shows the reason near the input box (`No application is available to start this item with.`). It is not available in the run mode
 - When you return with `Esc` or `C-Tab`, the window does not close. When you entered from the normal list, the search text and the position in the list stay as they were
 - While in the External Launcher mode, mouse clicks change nothing
-- The normal `Enter` does not use `[[args_ext]]` and opens with the file association. It does not change the default application of each extension. To use an external application, use `C-Tab`, the argument input mode (`Tab`), or a key in `[keys.external]`
+- The normal `Enter` does not use `[[args_ext]]` and opens with the file association. It does not change the default application of each extension. To use an external application, use `C-Tab`, the argument input mode (`Tab`), or a key in `[keys.apps]`
 
 
 #### Typing arguments with the list of methods still shown
@@ -1065,7 +1067,7 @@ With a `use = "external"` method, you can embed the text typed in the argument i
 
 An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[external]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
 
-- For launches that do not use the argument input mode (`Enter`, a key in `[keys.external]`, and immediate runs from `C-Tab`), there is no input, so elements such as `{args}` and `{1}` are omitted
+- For launches that do not use the argument input mode (`Enter`, a key in `[keys.apps]`, and immediate runs from `C-Tab`), there is no input, so elements such as `{args}` and `{1}` are omitted
 - `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element. If you combine them with other characters, as in `"--opt={1}"`, they are not expanded and are passed as written. So that you notice, Furler shows a warning with the name of the definition (the definition stays valid). Only `{path}` can be combined with other characters, as in `"--file={path}"`
 
 ```toml

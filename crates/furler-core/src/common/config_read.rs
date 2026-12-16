@@ -209,6 +209,13 @@ impl ConfigDoc {
         Some(value)
     }
 
+    /// `path` の表の直下のキーの名前。 表でなければ空。 読んだ印は付けない。 旧キーの検出（`config_legacy`）が使う。
+    pub(crate) fn table_keys(&self, path: &[&str]) -> Vec<String> {
+        self.lookup_path(path)
+            .and_then(Value::as_table)
+            .map_or_else(Vec::new, |t| t.keys().cloned().collect())
+    }
+
     /// `path` を、読み済みにし、配下を未知のキーとして探さない。 旧キーの検出が呼ぶ。
     pub(crate) fn mark_handled(&self, path: &[&str]) {
         let joined = path.iter().fold(String::new(), |acc, key| join(&acc, key));

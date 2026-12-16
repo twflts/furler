@@ -6,6 +6,7 @@
 
 use super::config_read::ConfigDoc;
 use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText};
+use crate::keys::chord::parse_chord;
 use toml::Value;
 
 /// 旧キーとみなす値の型。 新しいスキーマが、同じパスを別の型で使う場合だけ、限る。
@@ -34,6 +35,8 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     legacy("default_index", "indexes.default"),
     legacy("index_exclude", "indexes.exclude"),
     legacy("index", "indexes.index"),
+    // キー割り当て（`[keys]` 直下の旧い割り当ては、`report_legacy_chords` が扱う）
+    legacy("keys.external", "keys.apps"),
     // 検索（`regex_and` は、旧は真偽値、新は文字列。 真偽値のときだけ旧キー）
     LegacyKey {
         old: "search.regex_and",
@@ -58,6 +61,25 @@ const fn legacy(old: &'static str, new: &'static str) -> LegacyKey {
 /// [`LEGACY_KEYS`] の旧キーを検出して、診断を出し、読み済みにする。 設定の読み取りの先頭で、1 回だけ呼ぶ。
 pub fn report_legacy(doc: &ConfigDoc, bag: &mut DiagBag) {
     report_legacy_in(doc, LEGACY_KEYS, bag);
+    report_legacy_chords(doc, bag);
+}
+
+/// `[keys]` 直下の旧い割り当て（キーの表記を左辺にしたキー）を、キーごとに案内する。 キーの表記として読めないキーは、
+/// 旧キーでなく、通常の未知のキー（誤記）として、`report_unknown` が扱う（`config-redesign/6.4`）。
+fn report_legacy_chords(doc: &ConfigDoc, bag: &mut DiagBag) {
+    for key in doc.table_keys(&["keys"]) {
+        if matches!(key.as_str(), "defaults" | "bindings" | "apps") || parse_chord(&key).is_err() {
+            continue;
+        }
+        doc.mark_handled(&["keys", &key]);
+        bag.push(Diag::new(
+            CommonDiag::ConfigMigratedKey,
+            Detail::Moved {
+                old: SafeText::from_config(&format!("keys.{key}")),
+                new: "keys.bindings",
+            },
+        ));
+    }
 }
 
 /// 表を指定して検出する（試験で、任意の表を使うため）。
