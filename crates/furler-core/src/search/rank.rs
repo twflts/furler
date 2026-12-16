@@ -193,17 +193,28 @@ pub fn select_top(
             .then_with(|| cmp_kind(view, order, a.0, b.0))
             .then_with(|| cmp_items(view, a.0, b.0))
     });
+    let any_history_hit = !hist.is_empty();
     hist.truncate(limit);
     let need = limit - hist.len();
+    // 履歴だけで上限に達したら、残りを選ばない（全体レビュー SRCH-12）。
+    if need == 0 {
+        return hist.into_iter().map(|(id, _)| id).collect();
+    }
 
-    let rest: Vec<u32> = if history.is_empty() {
-        matches.to_vec()
-    } else {
+    // 履歴にない項目。 `matches` と履歴の番号は、どちらも昇順のため、2 本のポインタで求める（項目ごとの二分探索をしない）。
+    // 一致した項目に、履歴の項目がなければ、そのまま使う。
+    let rest: Vec<u32> = if any_history_hit {
+        let mut ranked = history.ranks.iter().map(|r| r.0).peekable();
         matches
             .iter()
             .copied()
-            .filter(|id| history.ranks.binary_search_by_key(id, |r| r.0).is_err())
+            .filter(|&id| {
+                while ranked.next_if(|&r| r < id).is_some() {}
+                ranked.peek() != Some(&id)
+            })
             .collect()
+    } else {
+        matches.to_vec()
     };
     // 種類で並べる場合は、先にする種類から、名前とパスの順で選ぶ。
     let (first, second): (Vec<u32>, Vec<u32>) = match order {
