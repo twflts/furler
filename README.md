@@ -355,18 +355,17 @@ Furler splits the search text into words at half-width spaces and finds the item
 
 `[search]` specifies the search methods and the limits of the search text.
 
-| Key                   | Description                                                           | Default                              | Notes                                     |
-|-----------------------|-----------------------------------------------------------------------|--------------------------------------|-------------------------------------------|
-| `modes`               | Array of search methods. The first is the default                     | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
-| `max_query_chars`     | Maximum number of characters in the search text                       | `1024`                               | 1 to 1024                                 |
-| `regex_and`           | In regular expressions, treats a half-width space as an AND separator | `false`                              | Write a space inside a term as `\x20`     |
-| `regex_and_max_terms` | Maximum number of terms for `regex_and`                               | `8`                                  | 1 to 1000                                 |
-| `regex_and_bracket`   | With `regex_and`, does not treat a space inside `[ ]` as a separator  | `false`                              | none                                      |
-| `kind_order`          | The order in which result kinds are compared                          | `"none"`                             | `"folders_first"`, `"files_first"`        |
+| Key                   | Description                                             | Default                              | Notes                                     |
+|-----------------------|---------------------------------------------------------|--------------------------------------|-------------------------------------------|
+| `modes`               | Array of search methods. The first is the default       | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
+| `max_query_chars`     | Maximum number of characters in the search text         | `1024`                               | 1 to 1024                                 |
+| `regex_and`           | AND behavior of the regular expression mode             | `"off"`                              | `"space"`, `"bracket_aware"` (see below)  |
+| `regex_and_max_terms` | Maximum number of terms when `regex_and` is not `"off"` | `8`                                  | 1 to 1000                                 |
+| `kind_order`          | The order in which result kinds are compared            | `"none"`                             | `"folders_first"`, `"files_first"`        |
 
 - The values of `modes` are `"substring"` (partial match), `"wildcard"` (wildcard), and `"regex"` (regular expression). You can reorder them and list only some. An empty array, an unknown name, or a duplicate is an error: Furler shows a warning and uses the default order
-- While `regex_and` is `false`, the regular expression mode treats the whole search text (including half-width spaces) as one regular expression
-- Search text that exceeds `regex_and_max_terms` is treated as invalid
+- `regex_and` set to `"off"` makes the regular expression mode treat the whole search text (including half-width spaces) as one regular expression. `"space"` separates terms at half-width spaces and matches only names that match every term (write a space inside a term as `\x20`). `"bracket_aware"` works like `"space"`, but does not separate at a space inside `[ ]` or right after `\`
+- Search text that exceeds `regex_and_max_terms` is treated as invalid. Writing `regex_and_max_terms` while `regex_and` is `"off"` shows a warning, because the key is not used
 - `kind_order` set to `"none"` does not order by kind. `"folders_first"` puts folders first and `"files_first"` puts files first. The kind is compared after the history value, and results with different history values are not reordered. A junction counts as a folder, and a link to a file counts as a file
 
 

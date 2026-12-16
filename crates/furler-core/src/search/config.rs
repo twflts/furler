@@ -12,6 +12,8 @@ pub enum SearchDiag {
     ModesInvalid,
     /// 検索のスレッドを作れなかった。 検索の要求は、実行されない。
     EngineNotStarted,
+    /// `regex_and` が `off` なのに、`regex_and_max_terms` が書かれている（使われない）。
+    RegexAndUnused,
 }
 
 impl DiagKind for SearchDiag {
@@ -19,12 +21,13 @@ impl DiagKind for SearchDiag {
         match self {
             Self::ModesInvalid => "search.modes_invalid",
             Self::EngineNotStarted => "search.engine_not_started",
+            Self::RegexAndUnused => "search.regex_and_unused",
         }
     }
 
     fn severity(self) -> Severity {
         match self {
-            Self::ModesInvalid => Severity::Warn,
+            Self::ModesInvalid | Self::RegexAndUnused => Severity::Warn,
             Self::EngineNotStarted => Severity::Error,
         }
     }
@@ -37,6 +40,9 @@ impl DiagKind for SearchDiag {
             Self::EngineNotStarted => {
                 "The search thread could not be started. Search is unavailable."
             }
+            Self::RegexAndUnused => {
+                "regex_and_max_terms has no effect while regex_and is \"off\". Set regex_and to \"space\" or \"bracket_aware\"."
+            }
         }
     }
 }
@@ -48,14 +54,33 @@ pub struct SearchConfig {
     pub modes: Vec<Mode>,
     /// 検索語の文字数の上限。
     pub max_query_chars: usize,
-    /// 正規表現のモードで、半角スペースを AND の区切りにする。
-    pub regex_and: bool,
-    /// `regex_and` の語の数の上限。
+    /// 正規表現のモードでの、AND の動作。
+    pub regex_and: RegexAnd,
+    /// `regex_and` が `Off` でないときの、語の数の上限。
     pub regex_and_max_terms: usize,
-    /// `regex_and` のとき、`[ ]` の内側の半角スペースを区切りにしない。
-    pub regex_and_bracket: bool,
     /// 種類の並び（`search/5.5`）。
     pub kind_order: KindOrder,
+}
+
+/// 正規表現のモードでの、AND の動作（`[search] regex_and`。 `config-redesign/5.1`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RegexAnd {
+    /// AND にしない。 検索語の全体を 1 つのパターンにする（既定）。
+    #[default]
+    Off,
+    /// 半角スペースで区切り、すべてに一致する。
+    Space,
+    /// 半角スペースで区切る。 `[ ]` の内側と、`\` の次の 1 文字は、区切りにしない。
+    BracketAware,
+}
+
+impl RegexAnd {
+    /// 設定の語彙（`get_enum` に渡す）。
+    const NAMES: &'static [(&'static str, Self)] = &[
+        ("off", Self::Off),
+        ("space", Self::Space),
+        ("bracket_aware", Self::BracketAware),
+    ];
 }
 
 /// 種類の並び（`[search] kind_order`）。 履歴の値の次に比べる。
@@ -90,9 +115,8 @@ impl Default for SearchConfig {
         Self {
             modes: Mode::default_order(),
             max_query_chars: 1_024,
-            regex_and: false,
+            regex_and: RegexAnd::Off,
             regex_and_max_terms: 8,
-            regex_and_bracket: false,
             kind_order: KindOrder::None,
         }
     }
@@ -121,14 +145,24 @@ pub fn read_search(doc: &ConfigDoc, bag: &mut DiagBag) -> SearchConfig {
         d.max_query_chars as i64,
         bag,
     );
-    let regex_and = sec.get_bool("regex_and", d.regex_and, bag);
+    let regex_and = sec
+        .get_enum("regex_and", RegexAnd::NAMES, bag)
+        .unwrap_or(d.regex_and);
     let max_terms = sec.get_int(
         "regex_and_max_terms",
         1..=1_000,
         d.regex_and_max_terms as i64,
         bag,
     );
-    let regex_and_bracket = sec.get_bool("regex_and_bracket", d.regex_and_bracket, bag);
+    if regex_and == RegexAnd::Off && sec.contains("regex_and_max_terms") {
+        bag.push(Diag::new(
+            SearchDiag::RegexAndUnused,
+            Detail::Key {
+                key: SafeText::from_config("search.regex_and_max_terms"),
+                line: None,
+            },
+        ));
+    }
     let kind_order = match sec.get_opt_str("kind_order", bag) {
         None => d.kind_order,
         Some(s) => KindOrder::from_name(&s).unwrap_or_else(|| {
@@ -147,7 +181,6 @@ pub fn read_search(doc: &ConfigDoc, bag: &mut DiagBag) -> SearchConfig {
         max_query_chars: usize::try_from(max_query_chars).unwrap_or(d.max_query_chars),
         regex_and,
         regex_and_max_terms: usize::try_from(max_terms).unwrap_or(d.regex_and_max_terms),
-        regex_and_bracket,
         kind_order,
     }
 }
@@ -192,7 +225,7 @@ mod tests {
         let (c, bag) = read("");
         assert_eq!(c, SearchConfig::default());
         assert!(bag.all().is_empty());
-        assert!(!c.regex_and && !c.regex_and_bracket);
+        assert_eq!(c.regex_and, RegexAnd::Off);
         assert_eq!((c.max_query_chars, c.regex_and_max_terms), (1024, 8));
     }
 
@@ -210,11 +243,11 @@ mod tests {
     #[test]
     fn search_3_3_valid_orders_and_subsets_are_accepted() {
         let (c, bag) = read(
-            "[search]\nmodes = [\"regex\", \"Substring\"]\nregex_and = true\nregex_and_bracket = true\nregex_and_max_terms = 3\nmax_query_chars = 50\n",
+            "[search]\nmodes = [\"regex\", \"Substring\"]\nregex_and = \"Bracket_Aware\"\nregex_and_max_terms = 3\nmax_query_chars = 50\n",
         );
         assert!(bag.all().is_empty(), "{:?}", ids(&bag));
         assert_eq!(c.modes, vec![Mode::Regex, Mode::Substring]);
-        assert!(c.regex_and && c.regex_and_bracket);
+        assert_eq!(c.regex_and, RegexAnd::BracketAware);
         assert_eq!((c.max_query_chars, c.regex_and_max_terms), (50, 3));
     }
 
@@ -238,9 +271,9 @@ mod tests {
     #[test]
     fn search_1_7_out_of_range_numbers_use_the_default_for_that_item_only() {
         let (c, bag) =
-            read("[search]\nmax_query_chars = 0\nregex_and_max_terms = 0\nregex_and = true\n");
+            read("[search]\nmax_query_chars = 0\nregex_and_max_terms = 0\nregex_and = \"space\"\n");
         assert_eq!((c.max_query_chars, c.regex_and_max_terms), (1024, 8));
-        assert!(c.regex_and);
+        assert_eq!(c.regex_and, RegexAnd::Space);
         assert_eq!(
             ids(&bag),
             vec!["config.invalid_value", "config.invalid_value"]
@@ -249,11 +282,83 @@ mod tests {
         assert_eq!(c.max_query_chars, 1024);
     }
 
+    /// config-redesign/5.1: `regex_and` は、3 つの値のどれかである。 前後の空白と大文字小文字を区別しない。
+    #[test]
+    fn config_redesign_5_1_regex_and_takes_the_three_values() {
+        for (text, want) in [
+            ("off", RegexAnd::Off),
+            ("space", RegexAnd::Space),
+            (" Bracket_Aware ", RegexAnd::BracketAware),
+        ] {
+            let (c, bag) = read(&format!("[search]\nregex_and = \"{text}\"\n"));
+            assert_eq!(c.regex_and, want, "{text}");
+            assert!(bag.all().is_empty(), "{text}: {:?}", ids(&bag));
+        }
+    }
+
+    /// config-redesign/5.1: 未知の値と型の誤りは、その項目だけ `off` にして、型の誤りとして 1 回警告する。
+    #[test]
+    fn config_redesign_5_1_an_unknown_regex_and_is_off_with_one_warning() {
+        for text in ["\"on\"", "\"\"", "2", "[\"space\"]"] {
+            let (c, bag) = read(&format!("[search]\nregex_and = {text}\n"));
+            assert_eq!(c.regex_and, RegexAnd::Off, "{text}");
+            assert_eq!(ids(&bag), vec!["config.invalid_value"], "{text}");
+        }
+    }
+
+    /// config-redesign/5.2: `off` のとき（書かない場合を含む）に `regex_and_max_terms` を書くと、使われないことを警告する。
+    #[test]
+    fn config_redesign_5_2_max_terms_with_regex_and_off_warns_that_it_is_unused() {
+        for text in [
+            "regex_and_max_terms = 5\n",
+            "regex_and = \"off\"\nregex_and_max_terms = 5\n",
+        ] {
+            let (c, bag) = read(&format!("[search]\n{text}"));
+            assert_eq!(c.regex_and_max_terms, 5, "{text}");
+            assert_eq!(ids(&bag), vec!["search.regex_and_unused"], "{text}");
+            assert!(bag.all()[0].render().contains("search.regex_and_max_terms"));
+        }
+        for text in [
+            "regex_and = \"space\"\nregex_and_max_terms = 5\n",
+            "regex_and = \"off\"\n",
+            "",
+        ] {
+            let (_, bag) = read(&format!("[search]\n{text}"));
+            assert!(bag.all().is_empty(), "{text}: {:?}", ids(&bag));
+        }
+    }
+
+    /// config-redesign/2.1: 旧い真偽値の `regex_and` は、型の誤りでなく、移行の案内になる。 旧い `regex_and_bracket` も同じ。
+    #[test]
+    fn config_redesign_2_1_old_boolean_regex_and_is_reported_as_migrated_only() {
+        use crate::common::config_legacy::report_legacy;
+        let mut bag = DiagBag::new();
+        let ConfigLoad::Loaded(doc) = parse(
+            b"[search]\nregex_and = true\nregex_and_bracket = true\n",
+            &mut bag,
+        ) else {
+            panic!()
+        };
+        report_legacy(&doc, &mut bag);
+        let c = read_search(&doc, &mut bag);
+        doc.report_unknown(&mut bag);
+        assert_eq!(c.regex_and, RegexAnd::Off);
+        assert_eq!(
+            ids(&bag),
+            vec!["config.migrated_key", "config.migrated_key"],
+            "{:?}",
+            bag.all().iter().map(|d| d.render()).collect::<Vec<_>>()
+        );
+    }
+
     /// 診断の文は、種類ごとに異なる、空でない英語の文である（同じ文なら、利用者が原因を区別できない）。
     #[test]
     fn search_3_3_diagnostic_messages_are_distinct_english_sentences() {
         let a = SearchDiag::ModesInvalid.message();
         let b = SearchDiag::EngineNotStarted.message();
+        let c = SearchDiag::RegexAndUnused.message();
+        assert!(c.is_ascii() && c.contains("regex_and_max_terms"), "{c}");
+        assert!(c != a && c != b);
         assert!(a.is_ascii() && a.contains("modes"), "{a}");
         assert!(b.is_ascii() && b.contains("search thread"), "{b}");
         assert_ne!(a, b);

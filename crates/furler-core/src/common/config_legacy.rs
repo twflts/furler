@@ -34,6 +34,16 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     legacy("default_index", "indexes.default"),
     legacy("index_exclude", "indexes.exclude"),
     legacy("index", "indexes.index"),
+    // 検索（`regex_and` は、旧は真偽値、新は文字列。 真偽値のときだけ旧キー）
+    LegacyKey {
+        old: "search.regex_and",
+        new: "search.regex_and = \"space\" or \"bracket_aware\"",
+        when: LegacyWhen::Bool,
+    },
+    legacy(
+        "search.regex_and_bracket",
+        "search.regex_and = \"bracket_aware\"",
+    ),
 ];
 
 /// 型によらず旧キーである項目。

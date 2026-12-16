@@ -1,9 +1,9 @@
 //! 検索語の解釈（`search/1.1`〜`1.4`、`1.7`、`2.7`、`2.10`）。
 //!
 //! 部分一致とワイルドカードは、半角スペース（U+0020）だけで語に区切り、空の語を作らない。 全角スペースは通常の文字である。
-//! 正規表現は、`regex_and` が無効なら、検索語の全体を 1 つの語にし、有効なら、半角スペースで区切る。
+//! 正規表現は、`regex_and` が `off` なら、検索語の全体を 1 つの語にし、有効なら、半角スペースで区切る。
 
-use super::config::SearchConfig;
+use super::config::{RegexAnd, SearchConfig};
 use super::mode::Mode;
 use crate::rules::pattern::class_end;
 
@@ -109,7 +109,7 @@ pub fn parse_query(raw: &str, mode: Mode, cfg: &SearchConfig) -> Result<Query, Q
     }
     let terms = match mode {
         Mode::Substring | Mode::Wildcard => split_spaces(raw),
-        Mode::Regex if !cfg.regex_and => {
+        Mode::Regex if cfg.regex_and == RegexAnd::Off => {
             if raw.is_empty() {
                 Vec::new()
             } else {
@@ -117,7 +117,7 @@ pub fn parse_query(raw: &str, mode: Mode, cfg: &SearchConfig) -> Result<Query, Q
             }
         }
         Mode::Regex => {
-            let t = if cfg.regex_and_bracket {
+            let t = if cfg.regex_and == RegexAnd::BracketAware {
                 split_spaces_bracket_aware(raw)
             } else {
                 split_spaces(raw)
@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn search_2_5_regex_and_splits_by_spaces_and_limits_the_number_of_terms() {
         let c = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         assert_eq!(terms(" foo  bar ", Mode::Regex, &c), s(&["foo", "bar"]));
@@ -229,8 +229,7 @@ mod tests {
     #[test]
     fn search_2_10_spaces_inside_brackets_are_kept_when_enabled() {
         let c = SearchConfig {
-            regex_and: true,
-            regex_and_bracket: true,
+            regex_and: RegexAnd::BracketAware,
             ..SearchConfig::default()
         };
         assert_eq!(terms("[a b] c", Mode::Regex, &c), s(&["[a b]", "c"]));
@@ -246,7 +245,7 @@ mod tests {
         assert_eq!(terms("[a b", Mode::Regex, &c), s(&["[a", "b"]));
         // 無効のとき（既定）は、括弧の内側でも区切る。
         let off = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         assert_eq!(terms("[a b] c", Mode::Regex, &off), s(&["[a", "b]", "c"]));

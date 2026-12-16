@@ -109,10 +109,9 @@ include = ["*.lnk", "*.url"]
 # [search]
 # modes = ["substring", "wildcard", "regex"]
 # kind_order = "none"                     # "none", "folders_first" or "files_first" (after history)
-# max_query_chars = 1024                  # longest query, in characters (1-1000000)
-# regex_and = false                       # true: in the regex mode, spaces separate terms (AND); write \x20 for a space
-# regex_and_max_terms = 8                 # most terms with regex_and (1-1000)
-# regex_and_bracket = false               # true: a space inside [ ] does not separate terms
+# max_query_chars = 1024                  # longest query, in characters (1-1024)
+# regex_and = "off"                       # in the regex mode: "off" (the whole query is one pattern), "space" (spaces separate terms: AND; write \x20 for a space) or "bracket_aware" (like "space", but a space inside [ ] or after \ does not separate)
+# regex_and_max_terms = 8                 # most terms (1-1000); used only when regex_and is not "off"
 
 # ---- History -------------------------------------------------------------
 # Programs you run often or recently are listed first. Set enabled = false to turn it off.

@@ -188,7 +188,7 @@ fn merge_ranges(ranges: &mut Vec<Range<usize>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::config::SearchConfig;
+    use crate::search::config::{RegexAnd, SearchConfig};
     use crate::search::query::parse_query;
 
     fn build(raw: &str, mode: Mode, cfg: &SearchConfig) -> Result<Matcher, QueryError> {
@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn search_2_5_regex_and_requires_every_pattern_and_keeps_spaces_via_x20() {
         let cfg = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         let x = build("foo bar", Mode::Regex, &cfg).unwrap();
@@ -295,7 +295,7 @@ mod tests {
         // ワイルドカードは、どの文字列も有効。
         assert!(build("(", Mode::Wildcard, &SearchConfig::default()).is_ok());
         let cfg = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         assert_eq!(
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn search_2_4_thread_local_clones_give_identical_results() {
         let cfg = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         for (raw, mode) in [
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn ui_14_6_regex_hit_ranges_merge_matches_of_all_patterns() {
         let and_cfg = SearchConfig {
-            regex_and: true,
+            regex_and: RegexAnd::Space,
             ..SearchConfig::default()
         };
         let h = build("[0-9]+ x*", Mode::Regex, &and_cfg).unwrap();

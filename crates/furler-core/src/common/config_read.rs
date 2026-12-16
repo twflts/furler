@@ -60,6 +60,8 @@ pub struct ConfigDoc {
     used: RefCell<HashSet<String>>,
     /// 配下のキーを、まとめて読み済みとするパス（型を誤った値、読み飛ばした表）。 未知のキーの探索は、その中に入らない（CFG-07）。
     skipped: RefCell<HashSet<String>>,
+    /// 旧キーとして報告したパス。 同じパスを新しいキーとして読んだとき、型の誤りを、二重に警告しない。
+    legacy: RefCell<HashSet<String>>,
 }
 
 /// 配列の要素。
@@ -142,6 +144,7 @@ pub fn parse(bytes: &[u8], bag: &mut DiagBag) -> ConfigLoad {
             root,
             used: RefCell::new(HashSet::new()),
             skipped: RefCell::new(HashSet::new()),
+            legacy: RefCell::new(HashSet::new()),
         }),
         Err(e) => {
             let line = e.span().map_or(0, |s| line_of(text, s.start));
@@ -216,6 +219,7 @@ impl ConfigDoc {
             parent = join(&parent, key);
             self.used.borrow_mut().insert(parent.clone());
         }
+        self.legacy.borrow_mut().insert(joined.clone());
         self.skipped.borrow_mut().insert(joined);
     }
 
@@ -281,6 +285,10 @@ impl<'a> Section<'a> {
 
     /// 値の誤りを警告し、その配下のキーを、未知のキーとして探さない（誤った型の表や配列の中身を、連鎖して報告しない）。
     fn invalid(&self, path: &str, bag: &mut DiagBag) {
+        // 旧キーとして報告済みのパス（`config_legacy`）は、型の誤りとして、二重に警告しない。
+        if self.doc.legacy.borrow().contains(path) {
+            return;
+        }
         self.doc.skipped.borrow_mut().insert(path.to_string());
         bag.push(Diag::new(CommonDiag::ConfigInvalidValue, key_detail(path)));
     }

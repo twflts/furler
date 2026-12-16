@@ -3,7 +3,7 @@
 //! `Searcher` は、1 件の要求を実行する（絞り込みの状態を持つ）。 `SearchEngine` は、1 本のスレッドで、最新の要求だけを実行し、
 //! 実行中に新しい要求が来たら、走査を中断する。 結果は、要求の番号を持ち、受け取る側は、最新の番号だけを表示する。
 
-use super::config::SearchConfig;
+use super::config::{RegexAnd, SearchConfig};
 use super::matcher::Matcher;
 use super::mode::{KindFilter, Mode};
 use super::query::{Query, QueryError, parse_query};
@@ -86,7 +86,7 @@ struct LastScan {
     dir_gen: u64,
     len: u32,
     terms: Vec<String>,
-    regex_and: bool,
+    regex_and: RegexAnd,
     matches: Vec<u32>,
 }
 
@@ -103,7 +103,9 @@ fn can_refine(prev: &LastScan, q: &Query, cfg: &SearchConfig) -> bool {
         }),
         // 前回の語の集合が、今回の語の集合に含まれる。
         Mode::Wildcard => prev.terms.iter().all(|p| q.terms.contains(p)),
-        Mode::Regex if cfg.regex_and => prev.terms.iter().all(|p| q.terms.contains(p)),
+        Mode::Regex if cfg.regex_and != RegexAnd::Off => {
+            prev.terms.iter().all(|p| q.terms.contains(p))
+        }
         // AND なしの正規表現は、検索語の全体が 1 つのパターンのため、絞り込めない。
         Mode::Regex => false,
     }

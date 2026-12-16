@@ -1,6 +1,6 @@
 //! 絞り込みと検索のワーカーの試験（T-refine、T-engine。 `search/1.7`、`2.8`、`3.5`、`4.4`、`5.1`、`5.2`）。
 
-use super::config::SearchConfig;
+use super::config::{RegexAnd, SearchConfig};
 use super::engine::{SearchEngine, SearchOutcome, SearchRequest, Searcher, describe};
 use super::mode::Mode;
 use super::query::QueryError;
@@ -111,7 +111,11 @@ fn search_5_1_refined_results_equal_full_search_for_random_query_sequences() {
         let files = random_files(&mut rng, 150);
         let (set, mut tree) = make_set(target, &files);
         let cfg = SearchConfig {
-            regex_and: round % 2 == 0,
+            regex_and: if round % 2 == 0 {
+                RegexAnd::Space
+            } else {
+                RegexAnd::Off
+            },
             ..SearchConfig::default()
         };
         let mut refined = Searcher::new(cfg.clone());
@@ -217,7 +221,7 @@ fn search_5_1_regex_refines_only_when_and_is_enabled() {
     let files: Vec<String> = vec!["C:\\r\\ab".into(), "C:\\r\\a".into()];
     let (set, _) = make_set(SearchTarget::Name, &files);
     let and = SearchConfig {
-        regex_and: true,
+        regex_and: RegexAnd::Space,
         ..SearchConfig::default()
     };
     let mut s = Searcher::new(and);
@@ -239,7 +243,7 @@ fn search_2_6_set_config_applies_the_new_settings_to_the_next_search() {
     let r = done(run(&mut s, &set, &req(1, 0, Mode::Regex, "a b")));
     assert_eq!(r.total, 1, "AND なし: 検索語の全体が 1 つのパターン");
     s.set_config(SearchConfig {
-        regex_and: true,
+        regex_and: RegexAnd::Space,
         ..SearchConfig::default()
     });
     let r = done(run(&mut s, &set, &req(2, 0, Mode::Regex, "a b")));
@@ -266,7 +270,7 @@ fn search_1_7_and_2_8_invalid_queries_return_invalid_without_scanning() {
         })
     );
     let and = SearchConfig {
-        regex_and: true,
+        regex_and: RegexAnd::Space,
         ..SearchConfig::default()
     };
     let mut s2 = Searcher::new(and);
