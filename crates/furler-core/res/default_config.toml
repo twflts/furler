@@ -234,6 +234,9 @@ include = ["*.lnk", "*.url"]
 #
 # [ui.list]
 # rows = 10                               # number of result rows (1-30)
+# default_decoration = true               # false: no built-in decoration in the results (extension underline, selection mark and warning colors)
+# allow_plain_extension = false           # true: allow an extension that looks like the rest of the name (not recommended).
+#                                         # Otherwise Furler flips the extension underline and warns once
 # row_padding = 4                         # above and below each result (0-16)
 # line_spacing = 8                        # added to the text height (0-32)
 # row_height = "auto"                     # height of each result: "auto" or pixels (12-128)
@@ -259,6 +262,7 @@ include = ["*.lnk", "*.url"]
 #
 # [ui.status]
 # visible = true                          # false: hide the status line (warnings are written to the log only)
+# default_decoration = true               # false: no built-in decoration in the status line (the warning color of notices)
 # row_padding = 4                         # (0-16)
 # line_spacing = 8                        # (0-32)
 # background_opacity = 0                  # (0-100; not used while the status line is hidden)
@@ -268,20 +272,16 @@ include = ["*.lnk", "*.url"]
 # [ui.status.colors]                      # background, foreground, dim, accent, mark
 # mark = "#FF8A3D"
 #
-# Result row layout. This is the default layout plus "kind" after the name:
+# Result row layout ([[ui.list.line]]). This is the default layout plus "kind" after the name:
 # "\" for a folder and "@" for a link or junction (dir, link, system, cloud and file set the text).
-# [[ui.row.line]]
+# [[ui.list.line]]
 # elements = [{ type = "mark", suffix = " " }, { type = "icon" }, { type = "name" }, { type = "kind", prefix = " " }, { type = "fill" }, { type = "dir", color = "dim", truncate = "start" }]
 #
 # Text decoration (bold, italic, underline, strike, color) with rules. Rules apply in order; a later rule wins per attribute.
 # match: "all" (default), "ext", "stem", "hit" (the part that matches your search) or "regex" (with pattern).
 # when: dir, link, system, cloud, pinned (true or false) and index (the index name).
 # Selected rows ignore colors (the selection color is used). Marks for control characters are never decorated.
-# [ui.row]
-# defaults = "all"                        # "none": no built-in decoration (extension underline, mark and warning colors)
-# allow_plain_extension = false           # true: allow an extension that looks like the rest of the name (not recommended).
-#                                         # Otherwise Furler flips the extension underline and warns once
-# [[ui.row.line]]
+# [[ui.list.line]]
 # elements = [{ type = "mark", suffix = " " }, { type = "icon" }, { type = "name", styles = [{ match = "regex", pattern = '^\d{8}_', color = "dim" }, { match = "hit", bold = true }, { when = { cloud = true }, italic = true }] }, { type = "fill" }, { type = "dir", color = "dim", truncate = "start" }]
 #
 # With a high-contrast theme, Furler uses the system colors and ignores the colors above

@@ -71,22 +71,22 @@ An invalid value is replaced with its default for that item only, with a warning
 
 These are the tables and keys you can set. The section in the right column explains each one.
 
-| Table and key                              | Description                                               | Section                                                                         |
-|--------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
-| `[indexes]` (`default`, `exclude`)         | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
-| `[[indexes.index]]`                        | Index definitions                                         | [Indexes](#indexes)                                                             |
-| `[hotkey]`                                 | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
-| `[keys]`, `[keys.bindings]`, `[keys.apps]` | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
-| `[search]`                                 | Search method and search text limits                      | [Search](#search)                                                               |
-| `[history]`                                | Ranking by history                                        | [History](#history)                                                             |
-| `[ui]`                                     | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.window]`, `[ui.backdrop]`             | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.font]`, `[ui.colors]`                 | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
-| `[ui.input]`, `[ui.list]`, `[ui.status]`   | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
-| `[[ui.row.line]]`, `[[ui.status.line]]`    | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
-| `[ui.row]`, `[ui.input.label]`             | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
-| `[[launch.apps]]`                          | External applications                                     | [External applications](#external-applications)                                 |
-| `[[launch.extensions]]`                    | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
+| Table and key                                  | Description                                               | Section                                                                         |
+|------------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
+| `[indexes]` (`default`, `exclude`)             | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
+| `[[indexes.index]]`                            | Index definitions                                         | [Indexes](#indexes)                                                             |
+| `[hotkey]`                                     | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
+| `[keys]`, `[keys.bindings]`, `[keys.apps]`     | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
+| `[search]`                                     | Search method and search text limits                      | [Search](#search)                                                               |
+| `[history]`                                    | Ranking by history                                        | [History](#history)                                                             |
+| `[ui]`                                         | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.window]`, `[ui.backdrop]`                 | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.font]`, `[ui.colors]`                     | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
+| `[ui.input]`, `[ui.list]`, `[ui.status]`       | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
+| `[[ui.list.line]]`, `[[ui.status.line]]`       | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
+| `[ui.list]`, `[ui.status]`, `[ui.input.label]` | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
+| `[[launch.apps]]`                              | External applications                                     | [External applications](#external-applications)                                 |
+| `[[launch.extensions]]`                        | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
 
 
 ### Indexes
@@ -692,13 +692,13 @@ line_spacing = 0
 
 The result rows and the status row use a format that is a list of elements, so you can rearrange their content and order. If you write no format, the default format is used.
 
-- `[[ui.row.line]]`: the format of the row of one result. Writing several makes one result span several lines
+- `[[ui.list.line]]`: the format of the row of one result. Writing several makes one result span several lines
 - `[[ui.status.line]]`: the format of the status row. Writing several makes the status span several lines
 
 A line is written with `elements` (an array of elements). An element is a table whose `type` gives its kind.
 
 ```toml
-[[ui.row.line]]
+[[ui.list.line]]
 elements = [
   { type = "mark", suffix = " " },
   { type = "icon" },
@@ -768,7 +768,7 @@ With the following keys, `kind` can change the string for each kind. Furler conc
 | `file`   | File to which none of the above applies    | `""`    |
 
 ```toml
-[[ui.row.line]]
+[[ui.list.line]]
 elements = [
   { type = "mark", suffix = " " },
   { type = "icon" },
@@ -791,7 +791,7 @@ The default result row is one line: `mark` (followed by a space), `icon`, `name`
 You can specify bold, italic, underline, strikethrough, and color for the text of result rows, under conditions. The element keys (`bold`, `italic`, `underline`, `strike`, `color`) apply to the whole element. Settings for part of the text, or for each kind of item, go in `styles` (an array of rules).
 
 ```toml
-[[ui.row.line]]
+[[ui.list.line]]
 elements = [
   { type = "mark", suffix = " " },
   { type = "icon" },
@@ -856,12 +856,15 @@ Rules apply in the order written. When several rules apply to the same character
 By default, the extension is underlined. This display protects you from a disguised extension (`invoice.pdf.exe`), and the extension is kept even when the name is abbreviated. If the rules would make the extension look the same as the preceding characters (decoration and color), Furler reverses the underline of the extension relative to the preceding characters so that it stays distinguishable. When it does this on a row that is not selected, it warns once for each settings load.
 
 ```toml
-[ui.row]
-defaults = "all"                # "none": use none of the default decorations (extension underline, colors of the selection mark and warnings)
+[ui.list]
+default_decoration = true       # false: use none of the default decorations in the results (extension underline, colors of the selection mark and warnings)
 allow_plain_extension = false   # true: allows a display that does not distinguish the extension, without compensating
+
+[ui.status]
+default_decoration = true       # false: use none of the default decorations in the status row (the color of notices)
 ```
 
-- Even with `defaults = "none"`, the compensation for the extension works. Only `allow_plain_extension = true` removes it
+- Even with `default_decoration = false`, the compensation for the extension works. Only `allow_plain_extension = true` removes it
 - A display that does not distinguish the extension makes you miss a disguised extension. Set `true` only if you understand this risk
 
 

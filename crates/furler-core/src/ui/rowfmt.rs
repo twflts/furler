@@ -633,11 +633,11 @@ fn read_format(
     }
 }
 
-/// `[[ui.row.line]]` を読む。 誤りは、書式全体を既定にして警告する（要件 8.6）。
+/// `[[ui.list.line]]` を読む。 誤りは、書式全体を既定にして警告する（要件 8.6）。
 pub fn read_row_format(doc: &ConfigDoc, bag: &mut DiagBag) -> Format {
     read_format(
         doc,
-        "row",
+        "list",
         Context::Row,
         &default_row_format(),
         UiDiag::RowInvalid,
@@ -1159,7 +1159,7 @@ mod tests {
     }
 
     fn one_line(elements: &str) -> String {
-        format!("[[ui.row.line]]\nelements = [{elements}]\n")
+        format!("[[ui.list.line]]\nelements = [{elements}]\n")
     }
 
     #[test]
@@ -1273,12 +1273,12 @@ mod tests {
             one_line("{ type = 3 }"),
             one_line("3"),
             one_line(""),
-            "[[ui.row.line]]\n".to_string(),
-            "[[ui.row.line]]\nelements = \"name\"\n".to_string(),
-            "[ui]\nrow = 3\n".to_string(),
-            "[ui.row]\nline = []\n".to_string(),
+            "[[ui.list.line]]\n".to_string(),
+            "[[ui.list.line]]\nelements = \"name\"\n".to_string(),
+            "[ui]\nlist = 3\n".to_string(),
+            "[ui.list]\nline = []\n".to_string(),
             format!(
-                "{}[[ui.row.line]]\nelements = [{{ type = \"bogus\" }}]\n",
+                "{}[[ui.list.line]]\nelements = [{{ type = \"bogus\" }}]\n",
                 one_line("{ type = \"name\" }")
             ),
         ];
@@ -1288,7 +1288,7 @@ mod tests {
             assert_eq!(ids, vec!["ui.row_invalid"], "{text}");
         }
         // `line` のない表は、書式の指定ではない（`[ui.status]` は、書体や余白だけを持てる）。 既定を使い、警告しない。
-        let (f, ids) = row("[ui.row]\n");
+        let (f, ids) = row("[ui.list]\n");
         assert_eq!(f, default_row_format());
         assert!(ids.is_empty());
     }
@@ -1357,7 +1357,7 @@ mod tests {
     #[test]
     fn ui_8_6_unknown_keys_in_other_places_are_reported_by_the_common_check_once() {
         let (_, ids) =
-            row("[ui.row]\nbogus = 1\n[[ui.row.line]]\nelements = [{ type = \"name\" }]\n");
+            row("[ui.row]\nbogus = 1\n[[ui.list.line]]\nelements = [{ type = \"name\" }]\n");
         assert_eq!(ids, vec!["config.unknown_key"]);
     }
 

@@ -64,6 +64,16 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     ),
     legacy("ui.window.margin_opacity", "ui.backdrop.margin_opacity"),
     legacy("ui.window.window_opacity", "ui.backdrop.window_opacity"),
+    // 行の書式と装飾（`[ui.row]` は、`[ui.list]` と `[ui.status]` に分かれた）
+    legacy(
+        "ui.row.defaults",
+        "ui.list.default_decoration and ui.status.default_decoration",
+    ),
+    legacy(
+        "ui.row.allow_plain_extension",
+        "ui.list.allow_plain_extension",
+    ),
+    legacy("ui.row.line", "ui.list.line"),
     // 検索（`regex_and` は、旧は真偽値、新は文字列。 真偽値のときだけ旧キー）
     LegacyKey {
         old: "search.regex_and",

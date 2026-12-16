@@ -1,4 +1,4 @@
-//! `[ui]` の設定の読み取り（`ui/3.3`、`3.4`、`7.5`、`9.1`、`9.7`、`9.9`、`9.15`、`11.1`、`11.11`、`12.1`、`12.15`）。 `[[ui.row.line]]` と `[[ui.status.line]]` は `rowfmt` が読む。
+//! `[ui]` の設定の読み取り（`ui/3.3`、`3.4`、`7.5`、`9.1`、`9.7`、`9.9`、`9.15`、`11.1`、`11.11`、`12.1`、`12.15`）。 `[[ui.list.line]]` と `[[ui.status.line]]` は `rowfmt` が読む。
 
 use super::decor::RowOptions;
 use super::fontcfg::{AreaFontSet, FontConfig, FontProbe, FontSources, resolve_fonts};
@@ -347,6 +347,8 @@ pub struct StatusSettings {
     pub background_opacity: Option<u8>,
     /// 状態の行の区画のマージンの不透明度（%）。
     pub margin_opacity: Option<u8>,
+    /// 既定の装飾（選択の記号と警告の色）を使うか（`[ui.status] default_decoration`。 `config-redesign/9.4`）。
+    pub default_decoration: bool,
 }
 
 /// `[ui]` の設定。
@@ -386,7 +388,7 @@ pub struct UiSettings {
     pub list: ListSettings,
     /// 状態の外観。
     pub status: StatusSettings,
-    /// 行の装飾の指定（`[ui.row]`。 `ui/14.9`、`14.11`）。
+    /// 候補の行の装飾の指定（`[ui.list]` の `default_decoration` と `allow_plain_extension`。 `ui/14.9`、`14.11`）。
     pub row: RowOptions,
     /// 読めないフォルダーがあるという警告を、画面に出すか。 偽なら、ログにだけ残す。
     pub unreadable_warning: bool,
@@ -395,6 +397,15 @@ pub struct UiSettings {
 }
 
 impl UiSettings {
+    /// 状態の行の装飾の指定（`[ui.status] default_decoration`。 拡張子の補いの許可は、候補の行と同じ設定を使う）。
+    #[must_use]
+    pub fn status_row_options(&self) -> RowOptions {
+        RowOptions {
+            defaults: self.status.default_decoration,
+            allow_plain_extension: self.row.allow_plain_extension,
+        }
+    }
+
     /// 余白と枠の太さ（96 DPI の画素）。
     #[must_use]
     pub fn spacing(&self) -> Spacing {
@@ -626,6 +637,7 @@ impl Default for UiSettings {
             },
             status: StatusSettings {
                 visible: true,
+                default_decoration: true,
                 row_padding: None,
                 line_spacing: None,
                 font: FontConfig::default(),
@@ -648,7 +660,8 @@ pub fn read_ui(
 ) -> UiSettings {
     let d = UiSettings::default();
     let sec = doc.section("ui", bag);
-    let list_sec = sec.subsection_or_empty("list", bag);
+    // `[ui.list]` が表でないときの警告は、書式の読み取り（`rowfmt`）が出す。 ここでは重ねない。
+    let list_sec = sec.subsection_or_empty("list", &mut DiagBag::new());
     let rows = list_sec.get_int("rows", ROWS_MIN..=ROWS_MAX, i64::from(d.rows), bag);
     // 旧い版の真偽値の `ui.icons` は、`config_legacy` が案内済み（型の誤りとして、二重に警告しない）。
     let icons_sec = sec.subsection_or_empty("icons", bag);
@@ -713,7 +726,7 @@ pub fn read_ui(
     let input = read_input(&sec, &d.input, bag);
     let list = read_list(&list_sec, &d.list, bag);
     let status = read_status(&sec, &d.status, bag);
-    let row = read_row_options(&sec, d.row, bag);
+    let row = read_row_options(&list_sec, d.row, bag);
     UiSettings {
         rows: u8::try_from(rows).unwrap_or(d.rows),
         icons,
@@ -1032,30 +1045,11 @@ fn read_label_style(input: &Section<'_>, bag: &mut DiagBag) -> LabelStyle {
     }
 }
 
-/// `[ui.row]` の `defaults` と `allow_plain_extension`（`line` は `rowfmt` が読む）。
-fn read_row_options(sec: &Section<'_>, d: RowOptions, bag: &mut DiagBag) -> RowOptions {
-    // 表でない値の警告は、`rowfmt` が `ui.row_invalid` で出す。
-    if !sec.is_table("row") {
-        return d;
-    }
-    let Some(row) = sec.subsection("row", bag) else {
-        return d;
-    };
-    let defaults = match row.get_opt_str("defaults", bag).as_deref() {
-        None => d.defaults,
-        Some("all") => true,
-        Some("none") => false,
-        Some(_) => {
-            bag.push(Diag::new(
-                CommonDiag::ConfigInvalidValue,
-                key_detail("ui.row.defaults"),
-            ));
-            d.defaults
-        }
-    };
+/// `[ui.list]` の `default_decoration` と `allow_plain_extension`（`line` は `rowfmt` が読む）。
+fn read_row_options(list: &Section<'_>, d: RowOptions, bag: &mut DiagBag) -> RowOptions {
     RowOptions {
-        defaults,
-        allow_plain_extension: row.get_bool("allow_plain_extension", d.allow_plain_extension, bag),
+        defaults: list.get_bool("default_decoration", d.defaults, bag),
+        allow_plain_extension: list.get_bool("allow_plain_extension", d.allow_plain_extension, bag),
     }
 }
 
@@ -1129,6 +1123,7 @@ fn read_status(sec: &Section<'_>, d: &StatusSettings, bag: &mut DiagBag) -> Stat
     };
     StatusSettings {
         visible: s.get_bool("visible", d.visible, bag),
+        default_decoration: s.get_bool("default_decoration", d.default_decoration, bag),
         row_padding: read_px(&s, "row_padding", ROW_PADDING_MAX, bag),
         line_spacing: read_px(&s, "line_spacing", LINE_SPACING_MAX, bag),
         font: s
@@ -2439,8 +2434,8 @@ mod tests {
     fn ui_14_9_row_options_default_when_absent_or_only_lines() {
         for text in [
             "",
-            "[ui.row]\n",
-            "[[ui.row.line]]\nelements = [{ type = \"name\" }]\n",
+            "[ui.list]\n",
+            "[[ui.list.line]]\nelements = [{ type = \"name\" }]\n",
         ] {
             let (s, ids) = read(text);
             assert_eq!(s.row, RowOptions::default(), "{text}");
@@ -2453,11 +2448,13 @@ mod tests {
     /// `defaults` と `allow_plain_extension` を読む。
     #[test]
     fn ui_14_9_row_options_are_read() {
-        let (s, ids) = read("[ui.row]\ndefaults = \"none\"\nallow_plain_extension = true\n");
+        let (s, ids) =
+            read("[ui.list]\ndefault_decoration = false\nallow_plain_extension = true\n");
         assert!(ids.is_empty());
         assert!(!s.row.defaults);
         assert!(s.row.allow_plain_extension);
-        let (s, ids) = read("[ui.row]\ndefaults = \"all\"\nallow_plain_extension = false\n");
+        let (s, ids) =
+            read("[ui.list]\ndefault_decoration = true\nallow_plain_extension = false\n");
         assert!(ids.is_empty());
         assert_eq!(s.row, RowOptions::default());
     }
@@ -2466,9 +2463,9 @@ mod tests {
     #[test]
     fn ui_14_14_invalid_row_options_fall_back_per_item() {
         for text in [
-            "[ui.row]\ndefaults = \"some\"\nallow_plain_extension = true\n",
-            "[ui.row]\ndefaults = 1\nallow_plain_extension = true\n",
-            "[ui.row]\ndefaults = true\nallow_plain_extension = true\n",
+            "[ui.list]\ndefault_decoration = \"some\"\nallow_plain_extension = true\n",
+            "[ui.list]\ndefault_decoration = 1\nallow_plain_extension = true\n",
+            "[ui.list]\ndefault_decoration = \"none\"\nallow_plain_extension = true\n",
         ] {
             let (s, ids) = read(text);
             assert!(s.row.defaults, "{text}: defaults falls back to all");
@@ -2478,12 +2475,13 @@ mod tests {
             );
             assert_eq!(ids, vec!["config.invalid_value"], "{text}");
         }
-        let (s, ids) = read("[ui.row]\ndefaults = \"none\"\nallow_plain_extension = \"yes\"\n");
+        let (s, ids) =
+            read("[ui.list]\ndefault_decoration = false\nallow_plain_extension = \"yes\"\n");
         assert!(!s.row.defaults, "the valid item is kept");
         assert!(!s.row.allow_plain_extension);
         assert_eq!(ids, vec!["config.invalid_value"]);
         // `row` が表でない場合の警告は `rowfmt`（`ui.row_invalid`）が出す。 ここでは重ねない。
-        let (s, ids) = read("[ui]\nrow = 3\n");
+        let (s, ids) = read("[ui]\nlist = 3\n");
         assert_eq!(s.row, RowOptions::default());
         assert!(ids.is_empty(), "{ids:?}");
     }
@@ -2656,5 +2654,62 @@ mod tests {
         );
         assert_eq!(s.backdrop(false), Backdrop::None);
         assert!(s.window.remember_position, "an unmoved key is still read");
+    }
+
+    /// config-redesign/9.4: 既定の装飾は、候補の行（`[ui.list]`）と状態の行（`[ui.status]`）の、それぞれの真偽値で指定する。
+    #[test]
+    fn config_redesign_9_4_default_decoration_is_set_per_area() {
+        let (s, ids) = read("");
+        assert!(ids.is_empty());
+        assert!(s.row.defaults && s.status.default_decoration);
+        assert_eq!(s.status_row_options(), RowOptions::default());
+        let (s, ids) = read("[ui.list]\ndefault_decoration = false\n");
+        assert!(ids.is_empty(), "{ids:?}");
+        assert!(!s.row.defaults && s.status.default_decoration);
+        assert!(s.status_row_options().defaults);
+        let (s, ids) = read("[ui.status]\ndefault_decoration = false\n");
+        assert!(ids.is_empty(), "{ids:?}");
+        assert!(s.row.defaults && !s.status.default_decoration);
+        assert!(!s.status_row_options().defaults);
+        let (s, ids) = read("[ui.status]\ndefault_decoration = \"none\"\n");
+        assert!(
+            s.status.default_decoration,
+            "a wrong type falls back to true"
+        );
+        assert_eq!(ids, vec!["config.invalid_value"]);
+    }
+
+    /// config-redesign/9.5: 状態の行の通知の既定の色は、状態の行の指定（`[ui.status] default_decoration`）で変わる。
+    /// 候補の行の指定には、影響されない。
+    #[test]
+    fn config_redesign_9_5_the_notice_color_follows_the_status_row_setting() {
+        use crate::ui::decor::{DecorEnv, Role, effective_color};
+        use crate::ui::textstyle::ColorSpec;
+        use crate::ui::theme::Palette;
+        let palette = Palette {
+            bg: Rgb(0, 0, 0),
+            fg: Rgb(1, 1, 1),
+            sel_bg: Rgb(0, 0, 0),
+            sel_fg: Rgb(0, 0, 0),
+            dim: Rgb(0, 0, 0),
+            accent: Rgb(0, 0, 0),
+            mark: Rgb(2, 2, 2),
+        };
+        let notice = |s: &UiSettings| {
+            let env = DecorEnv {
+                opts: s.status_row_options(),
+                palette,
+                high_contrast: false,
+            };
+            effective_color(ColorSpec::Default, Role::Notice, false, &env)
+        };
+        let (on, _) = read("[ui.list]\ndefault_decoration = false\n");
+        assert_eq!(
+            notice(&on),
+            Rgb(2, 2, 2),
+            "the list setting does not matter"
+        );
+        let (off, _) = read("[ui.status]\ndefault_decoration = false\n");
+        assert_eq!(notice(&off), Rgb(1, 1, 1));
     }
 }
