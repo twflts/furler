@@ -404,19 +404,6 @@ fn parse_when(rule: &Section<'_>, scratch: &mut DiagBag) -> Option<When> {
     })
 }
 
-/// 規則のキーを、`when` の中を含め、すべて読み済みにする。 誤りの警告は `ui.row_invalid` で出すため、
-/// 規則の数の超過や先の規則の誤りで読まなかった規則が、未知のキーとして重ねて警告されないようにする。
-fn mark_rule_keys(rule: &Section<'_>) {
-    for key in rule.key_names() {
-        rule.mark_read(&key);
-    }
-    if let Some(when) = rule.subsection("when", &mut DiagBag::new()) {
-        for key in when.key_names() {
-            when.mark_read(&key);
-        }
-    }
-}
-
 /// 規則 1 つを読む。 誤りは `None`。
 fn parse_style_rule(sec: &Section<'_>, kind: ElemKind, scratch: &mut DiagBag) -> Option<StyleRule> {
     let keys = sec.key_names();
@@ -480,11 +467,6 @@ fn parse_styles(
     scratch: &mut DiagBag,
 ) -> Option<Vec<StyleRule>> {
     let items = sec.get_array("styles", scratch)?;
-    for item in &items {
-        if let Item::Table(rule_sec) = item {
-            mark_rule_keys(rule_sec);
-        }
-    }
     if items.len() > MAX_STYLE_RULES {
         return None;
     }
@@ -505,9 +487,6 @@ fn parse_styles(
 /// 要素 1 つを検証して読む。 誤りは `None`（書式全体の誤り）。
 fn parse_elem(sec: &Section<'_>, ctx: Context) -> Option<Elem> {
     let keys = sec.key_names();
-    for k in &keys {
-        sec.mark_read(k);
-    }
     let mut scratch = DiagBag::new();
     let kind_name = sec.get_opt_str("type", &mut scratch)?;
     let kind = ElemKind::from_name(&kind_name).filter(|k| k.allowed_in(ctx))?;
@@ -608,6 +587,10 @@ fn read_format(
 ) -> Format {
     let mut scratch = DiagBag::new();
     let ui = doc.section("ui", &mut scratch);
+    // `ui` が表でないことは、`ui` を読む側が警告する。 ここで、書式の誤りを重ねない（CFG-07）。
+    if !scratch.all().is_empty() {
+        return default.clone();
+    }
     let Some(sec) = ui.subsection(section, &mut scratch) else {
         // 書かれていない: 既定を使う。 表でない値は、誤り。
         if !scratch.all().is_empty() {
@@ -634,6 +617,10 @@ fn read_format(
     match parsed {
         Some(lines) => Format { lines },
         None => {
+            // 最初の誤りで読むのをやめるため、残りの行の中身を、未知のキーとして報告しない。
+            for l in &lines {
+                l.skip_all();
+            }
             bag.push(Diag::new(
                 diag,
                 Detail::Key {
@@ -1319,6 +1306,28 @@ mod tests {
             assert!(ids.is_empty(), "{word}: {ids:?}");
             assert_eq!(f.lines[0].elements[0].truncate, want, "{word}");
         }
+    }
+
+    /// 書式の誤りで読まなかった行の中身を、未知のキーとして報告しない。 誤りの警告は、1 件だけにする（CFG-07）。
+    #[test]
+    fn cfg_07_a_bad_line_hides_the_keys_of_every_line_after_it() {
+        let text = format!(
+            "{}{}",
+            one_line("{ type = \"bogus\" }, { type = \"name\", color = \"red\" }"),
+            one_line("{ type = \"name\", mystery = 1 }"),
+        );
+        let (f, ids) = row(&text);
+        assert_eq!(f, default_row_format());
+        assert_eq!(ids, vec!["ui.row_invalid"]);
+    }
+
+    /// `ui` が表でないとき、その誤りだけを報告する。 行と状態の書式の誤りを、別に報告しない（CFG-07）。
+    #[test]
+    fn cfg_07_a_non_table_ui_does_not_add_row_and_status_format_errors() {
+        let (doc, mut bag) = load("ui = \"dark\"\n");
+        assert_eq!(read_row_format(&doc, &mut bag), default_row_format());
+        let _ = read_status_format(&doc, &mut bag);
+        assert!(bag.all().is_empty(), "{:?}", bag.all());
     }
 
     #[test]

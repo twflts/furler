@@ -90,6 +90,7 @@ Name the affected index in the watcher warnings (`watch.disabled`, `watch.root_g
 Stop waiting for the keyboard hook thread when `WM_QUIT` cannot be posted, and install the hook again when its thread has ended (KEY-11).
 Write the diagnostics of the final save and of the last moments of a reload to the log, and treat the tray menu as modal while it is shown (WIN-17).
 Guard against NULL handles in the instance mutex, `GetDC` callers and an unfinished buffered paint, return from `main` on a normal exit, and make the release build fail when the resource file cannot be written (WIN-18, BLD-01).
+Stop reporting the contents of a mistyped, skipped or over-limit table as unknown settings, and keep keys with control characters or an array-like name from colliding with read keys (CFG-07).
 
 
 ## [0.1.0] - 2026-12-11

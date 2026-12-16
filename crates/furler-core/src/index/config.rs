@@ -68,7 +68,6 @@ pub fn read_indexes(
             .collect()
     };
     for (i, (table_name, sec)) in entries.iter().enumerate() {
-        let number = i + 1;
         let name_text = match table_name {
             Some(n) => Some(n.clone()),
             None => sec.get_opt_str("name", bag),
@@ -83,6 +82,8 @@ pub fn read_indexes(
                     CommonDiag::ConfigInvalidValue,
                     key_detail(&format!("index[{i}].name")),
                 ));
+                // 読まないインデックスの中身を、未知のキーとして報告しない（CFG-07）。
+                sec.skip_all();
                 continue;
             }
             _ => {
@@ -90,6 +91,8 @@ pub fn read_indexes(
                     IndexDiag::NameMissing,
                     key_detail(&format!("index[{i}].name")),
                 ));
+                // 読まないインデックスの中身を、未知のキーとして報告しない（CFG-07）。
+                sec.skip_all();
                 continue;
             }
         };
@@ -98,6 +101,7 @@ pub fn read_indexes(
                 IndexDiag::NameDuplicate,
                 Detail::Name(SafeText::from_config(&name)),
             ));
+            sec.skip_all();
             continue;
         }
         let search_target = match target_text.as_deref() {
@@ -112,11 +116,7 @@ pub fn read_indexes(
                 SearchTarget::Name
             }
         };
-        let label_prefix = if number == 0 {
-            String::new()
-        } else {
-            name.clone()
-        };
+        let label_prefix = name.clone();
         // `[[index.definition]]` の定義の後ろに、`paths` から作った定義を並べる（`path-rules/11.1`）。
         let mut definitions =
             read_definitions(&definition_sections, &label_prefix, lookup, root, bag);
@@ -190,6 +190,20 @@ mod tests {
 
     fn ids(bag: &DiagBag) -> Vec<&'static str> {
         bag.all().iter().map(|d| d.id).collect()
+    }
+
+    /// 名前の誤りで読まないインデックスの中身は、未知のキーとして報告しない（CFG-07）。
+    #[test]
+    fn cfg_07_a_skipped_index_does_not_report_its_keys_as_unknown() {
+        let (set, mut bag, doc) = read(
+            "[[index]]\nname = \"A\"\n[[index]]\nname = \"a\"\npaths = ['C:\\x']\n[[index.definition]]\ndir = 'C:\\y'\n[[index]]\npaths = ['C:\\z']\n",
+        );
+        doc.report_unknown(&mut bag);
+        assert_eq!(set.indexes.len(), 1);
+        assert_eq!(
+            ids(&bag),
+            vec!["index.name_duplicate", "index.name_missing"]
+        );
     }
 
     #[test]

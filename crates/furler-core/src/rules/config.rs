@@ -179,6 +179,10 @@ pub fn read_definition(sec: &Section, ctx: &DefCtx, bag: &mut DiagBag) -> Option
     let (include, exclude) = if raw_count > MAX_PATTERNS_PER_DEFINITION {
         push(bag, RulesDiag::TooManyPatterns, ctx, "include");
         ok = false;
+        // 読まない表の中身を、未知のキーとして報告しない（CFG-07）。
+        for item in include_items.into_iter().chain(exclude_items).flatten() {
+            skip_table(&item);
+        }
         (Vec::new(), Vec::new())
     } else {
         let inc = compile_patterns(include_items, "include", target, ctx, bag, &mut ok);
@@ -195,6 +199,13 @@ pub fn read_definition(sec: &Section, ctx: &DefCtx, bag: &mut DiagBag) -> Option
         options,
         ctx.label.to_string(),
     ))
+}
+
+/// 配列の要素が表なら、その中身を、読み済みにする（読まない要素の、未知のキーの報告を防ぐ）。
+fn skip_table(item: &Item) {
+    if let Item::Table(t) = item {
+        t.skip_all();
+    }
 }
 
 /// `[[index.definition]]` の配列から、有効な定義だけを集める。 すべて無効なら、空のリストを返す（扱いは `index` が定める）。
@@ -240,14 +251,18 @@ pub fn read_global_exclude(
     let mut out = Vec::new();
     for (i, item) in items.into_iter().enumerate() {
         if i >= MAX_GLOBAL_EXCLUDE {
-            bag.push(Diag::new(
-                RulesDiag::ExcludeTooMany,
-                Detail::Key {
-                    key: SafeText::from_config("index_exclude"),
-                    line: None,
-                },
-            ));
-            break;
+            // 警告は 1 回だけ。 残りの表は、読まないため、中身を未知のキーとして報告しない（CFG-07）。
+            if i == MAX_GLOBAL_EXCLUDE {
+                bag.push(Diag::new(
+                    RulesDiag::ExcludeTooMany,
+                    Detail::Key {
+                        key: SafeText::from_config("index_exclude"),
+                        line: None,
+                    },
+                ));
+            }
+            skip_table(&item);
+            continue;
         }
         let key = key_of(i);
         let warn = |bag: &mut DiagBag, kind: RulesDiag| {
@@ -324,8 +339,11 @@ pub fn read_paths(
     let mut out = Vec::new();
     for (j, item) in items.into_iter().enumerate() {
         if j >= MAX_PATHS {
-            warn(bag, RulesDiag::PathsTooMany, "paths");
-            break;
+            if j == MAX_PATHS {
+                warn(bag, RulesDiag::PathsTooMany, "paths");
+            }
+            skip_table(&item);
+            continue;
         }
         let key = format!("paths[{j}]");
         let source = match item {
@@ -1136,6 +1154,50 @@ dir = 3
         let defs = read_paths(&doc.root(), "Work", &env, &PROBE, &mut bag);
         doc.report_unknown(&mut bag);
         (defs, bag)
+    }
+
+    /// 上限を超えて読まない正規表現の表は、中身を、未知のキーとして報告しない（CFG-07）。
+    #[test]
+    fn cfg_07_tables_beyond_the_limits_are_not_reported_as_unknown_keys() {
+        let regex = |n: usize| {
+            (0..n)
+                .map(|i| format!("{{ type = \"regex\", pattern = \"a{i}\" }}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let (_, bag) = global(&format!(
+            "index_exclude = [{}]\n",
+            regex(MAX_GLOBAL_EXCLUDE + 3)
+        ));
+        assert_eq!(ids(&bag), vec!["rules.exclude_too_many"]);
+        let wildcard = (0..MAX_PATHS + 3)
+            .map(|i| format!("{{ type = \"wildcard\", pattern = 'C:\\p{i}' }}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let (_, bag) = read_paths_of(&format!("paths = [{wildcard}]\n"));
+        assert_eq!(
+            ids(&bag)
+                .iter()
+                .filter(|i| **i == "rules.paths_too_many")
+                .count(),
+            1
+        );
+        assert!(
+            !ids(&bag).contains(&"config.unknown_key"),
+            "{:?}",
+            ids(&bag)
+        );
+        let (defs, bag, doc) = read_all(
+            &format!(
+                "[[definition]]\ndir = 'C:\\ok'\ninclude = [{}]\n",
+                regex(MAX_PATTERNS_PER_DEFINITION + 1)
+            ),
+            &ok_root(),
+        );
+        let mut bag = bag;
+        doc.report_unknown(&mut bag);
+        assert!(defs.is_empty());
+        assert_eq!(ids(&bag), vec!["rules.too_many_patterns"]);
     }
 
     fn judge_file(d: &Definition, path: &str) -> Judge {

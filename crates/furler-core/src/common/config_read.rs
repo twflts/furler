@@ -58,6 +58,8 @@ pub enum ConfigLoad {
 pub struct ConfigDoc {
     root: Table,
     used: RefCell<HashSet<String>>,
+    /// 配下のキーを、まとめて読み済みとするパス（型を誤った値、読み飛ばした表）。 未知のキーの探索は、その中に入らない（CFG-07）。
+    skipped: RefCell<HashSet<String>>,
     /// 最上位の表ごとに、子のキーを、書かれた順に並べたもの。 `toml` の表は、辞書順に並ぶため、キーの位置から求める。
     key_order: std::collections::HashMap<String, Vec<String>>,
 }
@@ -85,20 +87,44 @@ pub struct Section<'a> {
     path: String,
 }
 
-/// 内部のキーのパスの区切り。 TOML のキーは、制御文字を含められないため、`"a.b" = 1` と `[a]` の `b` が衝突しない（全体レビュー A25）。
+/// 内部のキーのパスの区切り。 キーの名前に含まれていても、`join` が置き換えるため、`"a.b" = 1` と `[a]` の `b`、
+/// 制御文字を含むキー（TOML の基本文字列の `\u001f`）と、`[a]` の `b` が衝突しない（全体レビュー A25、CFG-07）。
 const PATH_SEP: char = '\u{1f}';
+/// 配列の要素の番号の前の印。 `a[0]` という名前の最上位のキーと、`a` の 0 番目の要素が衝突しない（CFG-07）。
+const INDEX_SEP: char = '\u{1e}';
 
 fn join(path: &str, key: &str) -> String {
+    let key = key.replace([PATH_SEP, INDEX_SEP], "\u{FFFD}");
     if path.is_empty() {
-        key.to_string()
+        key
     } else {
         format!("{path}{PATH_SEP}{key}")
     }
 }
 
-/// 診断に出すキーの表記（区切りは `.`）。
+/// 配列 `path` の `i` 番目の要素のパス。
+fn index_path(path: &str, i: usize) -> String {
+    format!("{path}{INDEX_SEP}{i}")
+}
+
+/// 診断に出すキーの表記（区切りは `.`、要素の番号は `[i]`）。
 fn key_detail(path: &str) -> Detail {
-    super::diag::key_detail(&path.replace(PATH_SEP, "."))
+    let mut text = String::new();
+    let mut chars = path.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            PATH_SEP => text.push('.'),
+            INDEX_SEP => {
+                text.push('[');
+                while let Some(d) = chars.next_if(char::is_ascii_digit) {
+                    text.push(d);
+                }
+                text.push(']');
+            }
+            _ => text.push(c),
+        }
+    }
+    super::diag::key_detail(&text)
 }
 
 /// 最上位の表ごとに、子のキーを、書かれた順（キーの位置の順）に並べる。 `toml::de::DeTable` は、キーの位置を持つ
@@ -140,6 +166,7 @@ pub fn parse(bytes: &[u8], bag: &mut DiagBag) -> ConfigLoad {
         Ok(root) => ConfigLoad::Loaded(ConfigDoc {
             root,
             used: RefCell::new(HashSet::new()),
+            skipped: RefCell::new(HashSet::new()),
             key_order: key_order_of(text),
         }),
         Err(e) => {
@@ -197,23 +224,37 @@ impl ConfigDoc {
     /// 読まれなかったキーを、すべて、未知のキーとして警告する。 すべての仕様の読み取りの後に呼ぶ。
     pub fn report_unknown(&self, bag: &mut DiagBag) {
         let used = self.used.borrow();
-        walk_unknown(&self.root, "", &used, 0, bag);
+        let skipped = self.skipped.borrow();
+        walk_unknown(&self.root, "", &used, &skipped, 0, bag);
     }
 }
 
-fn walk_unknown(t: &Table, path: &str, used: &HashSet<String>, depth: usize, bag: &mut DiagBag) {
+fn walk_unknown(
+    t: &Table,
+    path: &str,
+    used: &HashSet<String>,
+    skipped: &HashSet<String>,
+    depth: usize,
+    bag: &mut DiagBag,
+) {
     for (k, v) in t {
         let p = join(path, k);
         if depth >= WALK_DEPTH_MAX || !used.contains(&p) {
             bag.push(Diag::new(CommonDiag::ConfigUnknownKey, key_detail(&p)));
             continue;
         }
+        if skipped.contains(&p) {
+            continue;
+        }
         match v {
-            Value::Table(sub) => walk_unknown(sub, &p, used, depth + 1, bag),
+            Value::Table(sub) => walk_unknown(sub, &p, used, skipped, depth + 1, bag),
             Value::Array(items) => {
                 for (i, item) in items.iter().enumerate() {
-                    if let Value::Table(sub) = item {
-                        walk_unknown(sub, &format!("{p}[{i}]"), used, depth + 1, bag);
+                    let element = index_path(&p, i);
+                    if let Value::Table(sub) = item
+                        && !skipped.contains(&element)
+                    {
+                        walk_unknown(sub, &element, used, skipped, depth + 1, bag);
                     }
                 }
             }
@@ -240,8 +281,15 @@ impl<'a> Section<'a> {
         self.get(key).is_some()
     }
 
-    fn invalid(path: &str, bag: &mut DiagBag) {
+    /// 値の誤りを警告し、その配下のキーを、未知のキーとして探さない（誤った型の表や配列の中身を、連鎖して報告しない）。
+    fn invalid(&self, path: &str, bag: &mut DiagBag) {
+        self.doc.skipped.borrow_mut().insert(path.to_string());
         bag.push(Diag::new(CommonDiag::ConfigInvalidValue, key_detail(path)));
+    }
+
+    /// この表の中身を、すべて読み済みにする。 呼び出し側が、この表を、別の理由（名前の重複、上限の超過）で使わないときに呼ぶ。
+    pub fn skip_all(&self) {
+        self.doc.skipped.borrow_mut().insert(self.path.clone());
     }
 
     /// 真偽の項目。 誤りは、既定値にして警告する。
@@ -251,7 +299,7 @@ impl<'a> Section<'a> {
             None => default,
             Some(Value::Boolean(b)) => *b,
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 default
             }
         }
@@ -264,7 +312,7 @@ impl<'a> Section<'a> {
             None => None,
             Some(Value::Boolean(b)) => Some(*b),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -283,7 +331,7 @@ impl<'a> Section<'a> {
             None => default,
             Some(Value::Integer(n)) if range.contains(n) => *n,
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 default
             }
         }
@@ -302,7 +350,7 @@ impl<'a> Section<'a> {
             None => None,
             Some(Value::Integer(n)) if range.contains(n) => Some(*n),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -328,7 +376,7 @@ impl<'a> Section<'a> {
         match tenths {
             Some(v) if range.contains(&v) => Some(v),
             _ => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -348,7 +396,7 @@ impl<'a> Section<'a> {
             Some(Value::String(s)) if s == "auto" => None,
             Some(Value::Integer(n)) if range.contains(n) => Some(*n),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -367,7 +415,7 @@ impl<'a> Section<'a> {
             None => None,
             Some(Value::String(s)) => Some(s.clone()),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -390,12 +438,12 @@ impl<'a> Section<'a> {
                     None
                 }
                 Err(ExpandError::TooLong) => {
-                    Self::invalid(&p, bag);
+                    self.invalid(&p, bag);
                     None
                 }
             },
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -418,12 +466,12 @@ impl<'a> Section<'a> {
                     })
                     .collect();
                 if strs.is_none() {
-                    Self::invalid(&p, bag);
+                    self.invalid(&p, bag);
                 }
                 strs
             }
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -451,7 +499,7 @@ impl<'a> Section<'a> {
                     .collect(),
             ),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -463,7 +511,7 @@ impl<'a> Section<'a> {
             Value::Integer(n) => Item::Int(*n),
             Value::Boolean(b) => Item::Bool(*b),
             Value::Table(t) => {
-                let path = format!("{p}[{i}]");
+                let path = index_path(p, i);
                 self.doc.used.borrow_mut().insert(path.clone());
                 Item::Table(Section {
                     doc: self.doc,
@@ -486,7 +534,7 @@ impl<'a> Section<'a> {
                 path: p,
             }),
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 None
             }
         }
@@ -522,7 +570,7 @@ impl<'a> Section<'a> {
                         path: child_path,
                     },
                 )),
-                Some(_) => Self::invalid(&child_path, bag),
+                Some(_) => self.invalid(&child_path, bag),
                 None => {}
             }
         }
@@ -540,7 +588,7 @@ impl<'a> Section<'a> {
                     if let Item::Table(s) = self.item(&p, i, v) {
                         out.push(s);
                     } else {
-                        Self::invalid(&format!("{p}[{i}]"), bag);
+                        self.invalid(&index_path(&p, i), bag);
                     }
                 }
                 out
@@ -548,11 +596,11 @@ impl<'a> Section<'a> {
             Some(Value::Table(t)) => {
                 // `[name]` と書かれた場合は、1 要素の配列として扱わず、誤りにする。
                 let _ = t;
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 Vec::new()
             }
             Some(_) => {
-                Self::invalid(&p, bag);
+                self.invalid(&p, bag);
                 Vec::new()
             }
         }
@@ -565,16 +613,12 @@ impl<'a> Section<'a> {
             .map_or_else(Vec::new, |t| t.keys().cloned().collect())
     }
 
-    /// キーを、読み済みとして印を付ける。 呼び出し側が、そのキーの警告を、別の種類で出したときに使う。
-    pub fn mark_read(&self, key: &str) {
-        self.mark(key);
-    }
-
     /// このセクションの中で、読まれなかったキーを、警告する。
     pub fn finish(&self, bag: &mut DiagBag) {
         if let Some(t) = self.table {
             let used = self.doc.used.borrow();
-            walk_unknown(t, &self.path, &used, 0, bag);
+            let skipped = self.doc.skipped.borrow();
+            walk_unknown(t, &self.path, &used, &skipped, 0, bag);
         }
     }
 }
@@ -866,6 +910,72 @@ mod tests {
         }
     }
 
+    fn unknown_keys(
+        text: &str,
+        read: impl FnOnce(&ConfigDoc, &mut DiagBag),
+    ) -> (Vec<String>, Vec<String>) {
+        let (d, mut bag) = doc(text);
+        read(&d, &mut bag);
+        d.report_unknown(&mut bag);
+        let pick = |id: &str| {
+            bag.all()
+                .iter()
+                .filter(|x| x.id == id)
+                .map(Diag::render)
+                .collect::<Vec<_>>()
+        };
+        (pick("config.invalid_value"), pick("config.unknown_key"))
+    }
+
+    /// 型を誤った表の中身は、未知のキーとして連鎖して報告しない（CFG-07）。
+    #[test]
+    fn cfg_07_a_table_written_where_an_array_of_tables_is_expected_reports_only_the_type_error() {
+        let (invalid, unknown) = unknown_keys("[external]\nname = \"Ed\"\n", |d, bag| {
+            let _ = d.root().items("external", bag);
+        });
+        assert_eq!(invalid.len(), 1, "{invalid:?}");
+        assert!(unknown.is_empty(), "{unknown:?}");
+    }
+
+    #[test]
+    fn cfg_07_a_table_written_where_a_scalar_is_expected_reports_only_the_type_error() {
+        let (invalid, unknown) = unknown_keys("ui = { a = 1 }\n", |d, bag| {
+            assert!(!d.root().get_bool("ui", false, bag));
+        });
+        assert_eq!(invalid.len(), 1);
+        assert!(unknown.is_empty(), "{unknown:?}");
+    }
+
+    /// 読み飛ばした要素は、その中身を、未知のキーとして報告しない。 読み飛ばしていない要素は、報告する。
+    #[test]
+    fn cfg_07_a_skipped_item_hides_its_keys_and_a_neighbour_still_reports_them() {
+        let (_, unknown) = unknown_keys("[[a]]\nx = 1\n[[a]]\ny = 2\n", |d, bag| {
+            let items = d.root().items("a", bag);
+            items[0].skip_all();
+        });
+        assert_eq!(unknown, vec!["Unknown setting ignored. [key: a[1].y]"]);
+    }
+
+    /// 制御文字を含むキー名と、配列の添字に似たキー名は、読んだキーと衝突せず、未知のキーになる（CFG-07）。
+    #[test]
+    fn cfg_07_keys_that_look_like_the_internal_path_syntax_are_reported_as_unknown() {
+        let (_, unknown) = unknown_keys(
+            "[ui]\nrows = 1\n\"ui\\u001frows\" = 99\n[\"index[0]\"]\nname = \"Ghost\"\n[[index]]\nname = \"A\"\n",
+            |d, bag| {
+                let ui = d.root().subsection("ui", bag).unwrap();
+                let _ = ui.get_int("rows", 0..=9, 0, bag);
+                for sec in d.root().items("index", bag) {
+                    let _ = sec.get_opt_str("name", bag);
+                }
+            },
+        );
+        assert_eq!(unknown.len(), 2, "{unknown:?}");
+        assert!(
+            unknown.iter().any(|u| u.contains("index[0]")),
+            "{unknown:?}"
+        );
+    }
+
     /// 深さの上限に達したキーは、読んだ印があっても、未知のキーとして報告し、それより下を見ない（表の中と、表の配列の中）。
     /// 上限の 1 つ手前から始めて、2 段の入れ子で確かめる。
     #[test]
@@ -874,15 +984,18 @@ mod tests {
         let used: HashSet<String> = ["a", "x"]
             .into_iter()
             .map(String::from)
-            .chain([join("a", "b"), join("x[0]", "y")])
+            .chain([join("a", "b"), join(&index_path("x", 0), "y")])
             .collect();
         let mut bag = DiagBag::new();
-        walk_unknown(&t, "", &used, WALK_DEPTH_MAX - 1, &mut bag);
+        walk_unknown(&t, "", &used, &HashSet::new(), WALK_DEPTH_MAX - 1, &mut bag);
         // `toml::Table` は、キーの辞書順に並ぶ。
         let keys: Vec<Detail> = bag.all().iter().map(|d| d.detail.clone()).collect();
         assert_eq!(
             keys,
-            vec![key_detail(&join("a", "b")), key_detail(&join("x[0]", "y"))]
+            vec![
+                key_detail(&join("a", "b")),
+                key_detail(&join(&index_path("x", 0), "y"))
+            ]
         );
     }
 
