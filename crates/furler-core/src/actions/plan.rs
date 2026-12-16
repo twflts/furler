@@ -143,8 +143,8 @@ fn is_interpreted_by_cmd(exe: &str) -> bool {
 enum TypedRef {
     /// `{args}`: 入力の全体。
     All,
-    /// `{N}`、`{N:quote}`: N 番目（1 から）の引数。
-    Nth { index: usize, quote: bool },
+    /// `{N}`、`{N:raw}`: N 番目（1 から）の引数。 `raw` は、引用せずに差し込む。
+    Nth { index: usize, raw: bool },
 }
 
 impl TypedRef {
@@ -153,15 +153,15 @@ impl TypedRef {
             return Some(Self::All);
         }
         let inner = fmt.strip_prefix('{')?.strip_suffix('}')?;
-        let (digit, quote) = match inner.split_once(':') {
-            Some((digit, "quote")) => (digit, true),
+        let (digit, raw) = match inner.split_once(':') {
+            Some((digit, "raw")) => (digit, true),
             Some(_) => return None,
             None => (inner, false),
         };
         match digit.as_bytes() {
             [d @ b'1'..=b'9'] => Some(Self::Nth {
                 index: usize::from(d - b'0'),
-                quote,
+                raw,
             }),
             _ => None,
         }
@@ -196,11 +196,11 @@ impl Typed {
     fn piece(&self, r: TypedRef, by_cmd: bool) -> Result<Option<Piece>, PlanError> {
         match r {
             TypedRef::All => Ok((!self.text.is_empty()).then(|| Piece::Raw(self.text.clone()))),
-            TypedRef::Nth { index, quote } => {
+            TypedRef::Nth { index, raw } => {
                 let Some(value) = self.args.get(index - 1) else {
                     return Ok(None);
                 };
-                if quote {
+                if !raw {
                     // `cmd.exe` は、C ランタイムの `\"` を解釈せず、`"` で引用符の開閉を切り替える。 後続の引数の境界と、
                     // `, ; =` の保護が崩れるため、拒否する（全体レビュー ACT-02）。
                     if by_cmd && value.contains('"') {
@@ -208,7 +208,7 @@ impl Typed {
                     }
                     return Ok(Some(Piece::Arg(value.clone())));
                 }
-                // 引用符なしで差し込むと、`"` が、後ろの引数の区切りを壊す。 空の値は、差し込むものがない。
+                // `{N:raw}`: 引用符なしで差し込むと、`"` が、後ろの引数の区切りを壊す。 空の値は、差し込むものがない。
                 if value.contains('"') {
                     return Err(PlanError::TypedArgInvalid);
                 }
@@ -232,11 +232,11 @@ pub fn plan_external(
 }
 
 /// 外部アプリケーションに、対象と、入力された引数を渡す（要件 6.11、6.15、6.16）。
-/// 引数の書式の `{args}`、`{N}`、`{N:quote}` の位置に、入力を差し込む。 どれもなければ、入力を末尾に、入力のまま続ける。
+/// 引数の書式の `{args}`、`{N}`、`{N:raw}` の位置に、入力を差し込む。 どれもなければ、入力を末尾に、入力のまま続ける。
 ///
 /// # Errors
 /// [`plan_external`] の失敗に加えて、入力に `cmd.exe` の特殊文字がある（実行ファイルが `cmd.exe` で解釈されるとき）、
-/// `{N}` の値に `"` がある（[`PlanError::TypedArgInvalid`]）。
+/// `{N:raw}` の値に `"` がある（[`PlanError::TypedArgInvalid`]）。
 pub fn plan_external_with_args(
     app: &ExternalApp,
     targets: &[Target],
@@ -517,35 +517,35 @@ mod tests {
         assert_eq!(params_of(&part, "z"), Some("--o={args} z".into()));
     }
 
-    /// `{N}` は引用符なし、`{N:quote}` は 1 つの引数（actions/6.16）。
+    /// `{N}` は必要なときだけ引用する 1 つの引数、`{N:raw}` は引用符なし（config-redesign/8.1、8.2）。
     #[test]
     fn actions_6_16_numbered_placeholders_insert_the_nth_typed_argument() {
-        let mixed = app("C:\\Prog\\ed.exe", &["{1}", "{path}", "{2:quote}"]);
+        let mixed = app("C:\\Prog\\ed.exe", &["{1}", "{path}", "{2}"]);
         assert_eq!(
             params_of(&mixed, r#"-R "a b""#),
             Some(r#"-R "C:\d\a b.txt" "a b""#.into())
         );
-        // `{1}` は、引用符を付けない（空白は、起動されたプログラムが分ける）。 `{1:quote}` は、1 つの引数にする。
-        let one = app("C:\\Prog\\ed.exe", &["vim", "{1}"]);
+        // `{1:raw}` は、引用符を付けない（空白は、起動されたプログラムが分ける）。 `{1}` は、1 つの引数にする。
+        let one = app("C:\\Prog\\ed.exe", &["vim", "{1:raw}"]);
         assert_eq!(
             params_of(&one, r#""vim: mode""#),
             Some("vim vim: mode".into())
         );
-        let quoted = app("C:\\Prog\\ed.exe", &["vim", "{1:quote}"]);
+        let quoted = app("C:\\Prog\\ed.exe", &["vim", "{1}"]);
         assert_eq!(
             params_of(&quoted, r#""vim: mode""#),
             Some(r#"vim "vim: mode""#.into())
         );
-        // 空白のない値には、引用符を付けない。 空の引数は、`{N:quote}` では残り、`{N}` では省く。
+        // 空白のない値には、引用符を付けない。 空の引数は、`{N}` では残り、`{N:raw}` では省く。
         assert_eq!(params_of(&quoted, "x"), Some("vim x".into()));
         assert_eq!(params_of(&quoted, r#""""#), Some(r#"vim """#.into()));
         assert_eq!(params_of(&one, r#""""#), Some("vim".into()));
         // N 番目がなければ、その要素を省く。 入力が空でも同じ。
-        let three = app("C:\\Prog\\ed.exe", &["{1}", "{2}", "{3:quote}"]);
+        let three = app("C:\\Prog\\ed.exe", &["{1}", "{2}", "{3}"]);
         assert_eq!(params_of(&three, "a"), Some("a".into()));
         assert_eq!(params_of(&three, ""), None);
         // N は 1〜9。 範囲外、未知の修飾は、通常の文字（入力は、末尾に続く）。
-        for fmt in ["{0}", "{10}", "{01}", "{1:raw}", "{a}"] {
+        for fmt in ["{0}", "{10}", "{01}", "{1:quote}", "{1:Raw}", "{a}"] {
             let lit = app("C:\\Prog\\ed.exe", &[fmt]);
             assert_eq!(params_of(&lit, "z"), Some(format!("{fmt} z")), "{fmt}");
         }
@@ -556,14 +556,14 @@ mod tests {
         );
     }
 
-    /// `{N}` の値に `"` があるとき、引用符なしでは差し込めない（actions/6.16）。
+    /// `{N:raw}` の値に `"` があるとき、引用符なしでは差し込めない（actions/6.16）。
     #[test]
     fn actions_6_16_a_quote_in_a_raw_value_is_rejected() {
-        let raw = app("C:\\Prog\\ed.exe", &["{1}"]);
+        let raw = app("C:\\Prog\\ed.exe", &["{1:raw}"]);
         let err = plan_external_with_args(&raw, &[t("C:\\d\\a.txt")], r#"a\"b"#, &fs());
         assert_eq!(err, Err(PlanError::TypedArgInvalid));
-        // 引用する指定と、`{args}` は、`"` を含められる。
-        let quoted = app("C:\\Prog\\ed.exe", &["{1:quote}"]);
+        // `{N}` と、`{args}` は、`"` を含められる。
+        let quoted = app("C:\\Prog\\ed.exe", &["{1}"]);
         assert_eq!(params_of(&quoted, r#"a\"b"#), Some(r#""a\"b""#.into()));
         let all = app("C:\\Prog\\ed.exe", &["{args}"]);
         assert_eq!(params_of(&all, r#""a b""#), Some(r#""a b""#.into()));
@@ -615,18 +615,18 @@ mod tests {
         assert!(plan_external_with_args(&plain, &target, r#"-c "echo hi"#, &fs()).is_ok());
     }
 
-    /// 全体レビュー ACT-02: `cmd.exe` が解釈する実行ファイルでは、`{N:quote}` の値の `"` を拒否する
+    /// 全体レビュー ACT-02: `cmd.exe` が解釈する実行ファイルでは、`{N}` の値の `"` を拒否する
     /// （`cmd.exe` は、C ランタイムの `\"` を解釈せず、引用符の開閉が崩れる）。 それ以外の実行ファイルは、`\"` で渡す。
     #[test]
     fn actions_6_16_a_quote_in_a_quoted_value_is_rejected_for_cmd_executables() {
         let target = [t("C:\\d\\a.txt")];
-        let bat = app("C:\\Prog\\run.bat", &["{1:quote}", "{path}"]);
+        let bat = app("C:\\Prog\\run.bat", &["{1}", "{path}"]);
         assert_eq!(
             plan_external_with_args(&bat, &target, r#"a\"b"#, &fs()),
             Err(PlanError::TypedArgInvalid)
         );
         assert!(plan_external_with_args(&bat, &target, "a b", &fs()).is_ok());
-        let exe = app("C:\\Prog\\ed.exe", &["{1:quote}"]);
+        let exe = app("C:\\Prog\\ed.exe", &["{1}"]);
         assert!(plan_external_with_args(&exe, &target, r#"a\"b"#, &fs()).is_ok());
     }
 
@@ -1132,7 +1132,7 @@ mod tests {
     /// `External`: 外部アプリケーションの書式で起動し、入力を差し込む（actions/6.11）。
     #[test]
     fn actions_6_11_external_launches_through_the_external_definition() {
-        let vim = ArgsMethod::External(app("C:\\Prog\\ed.exe", &["{1}", "{path}", "{2:quote}"]));
+        let vim = ArgsMethod::External(app("C:\\Prog\\ed.exe", &["{1}", "{path}", "{2}"]));
         let plan = plan_args(&vim, &t("C:\\d\\a b.txt"), "-R \"x y\"", &fs()).unwrap();
         let step = &plan.steps[0];
         assert_eq!(step.file, "C:\\Prog\\ed.exe");

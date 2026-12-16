@@ -46,13 +46,13 @@ line_spacing = 0
 [[launch.apps]]
 name = "EchoArgs"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
-args = ["{1}", "{path}", "{2:quote}"]
+args = ["{1:raw}", "{path}", "{2}"]
 
 # 2 つ目の方法。 先頭の EchoArgs と、書式で区別する（先頭に "second" を付ける）。
 [[launch.apps]]
 name = "EchoArgsTwo"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
-args = ["second", "{path}", "{1}"]
+args = ["second", "{path}", "{1:raw}"]
 
 [[launch.extensions]]
 ext = "txt"

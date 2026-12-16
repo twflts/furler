@@ -891,7 +891,7 @@ The keys of `[[launch.apps]]` are as follows.
 
 - `name` must be unique. A definition with no name or a duplicate name is disabled with a warning. `open` and `cmd` are reserved names that point to the built-in methods in `methods`, so you cannot use them (Furler disables such a definition with a warning)
 - If `exe` does not exist, Furler shows a warning but keeps the definition valid and checks again when it runs
-- In `args`, you can embed the text typed in the argument input mode with `{args}`, `{1}`, and so on (see "Argument input targets"). `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element (written as part of an element, they are not expanded, and Furler shows a warning)
+- In `args`, you can embed the text typed in the argument input mode with `{args}`, `{1}`, and so on (see "Argument input targets"). `{paths}`, `{args}`, `{N}`, and `{N:raw}` can be written only as a whole element (written as part of an element, they are not expanded, and Furler shows a warning)
 - For `kinds`, `"any"` accepts everything, `"files"` accepts only files, and `"folders"` accepts only folders. If even one target is of a kind that is not accepted, Furler does not start it and shows that. A junction counts as a folder, and a link to a file counts as a file. An invalid value becomes `"any"` with a warning
 
 You can write the following substitutions in the elements of `args`.
@@ -1066,19 +1066,20 @@ If you press `C-Tab` and then `Tab` from the normal list, Furler enters the argu
 With an external application method, you can embed the text typed in the argument input mode into `args` of an `[[launch.apps]]`. The input is split at spaces, and a part enclosed in `"` becomes one argument (the `"` is removed; `\"` is a literal `"`). The following specifications can be used when the whole element consists only of the specification.
 
 - `{args}`: inserts the whole input as it is, at that position
-- `{1}` to `{9}`: inserts the Nth part of the input without adding quotes. If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
-- `{1:quote}` to `{9:quote}`: inserts the Nth part of the input as one argument, enclosed in `"` only when necessary
+- `{1}` to `{9}`: inserts the Nth part of the input as one argument, enclosed in `"` only when necessary. A value that contains a space is not split
+- `{1:raw}` to `{9:raw}`: inserts the Nth part of the input without adding quotes (the behavior of `{1}` up to version 0.1). If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
+- `{1:quote}` to `{9:quote}` are no longer supported. Furler disables a definition that contains one, with a warning (`launch.placeholder_quote`). Replace it with `{1}`
 
 An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[launch.apps]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
 
 - For launches that do not use the argument input mode (`Enter`, a key in `[keys.apps]`, and immediate runs from `C-Tab`), there is no input, so elements such as `{args}` and `{1}` are omitted
-- `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element. If you combine them with other characters, as in `"--opt={1}"`, they are not expanded and are passed as written. So that you notice, Furler shows a warning with the name of the definition (the definition stays valid). Only `{path}` can be combined with other characters, as in `"--file={path}"`
+- `{paths}`, `{args}`, `{N}`, and `{N:raw}` can be written only as a whole element. If you combine them with other characters, as in `"--opt={1}"`, they are not expanded and are passed as written. So that you notice, Furler shows a warning with the name of the definition (the definition stays valid). Only `{path}` can be combined with other characters, as in `"--file={path}"`
 
 ```toml
 [[launch.apps]]
 name = "Vim"
 exe = 'vim.exe'
-args = ["{1}", "{path}", "{2:quote}"]   # Input -R "a b" → vim -R <path> "a b"
+args = ["{1:raw}", "{path}", "{2}"]   # Input -R "a b" → vim -R <path> "a b"
 
 [[launch.extensions]]
 ext = "txt"
@@ -1096,7 +1097,8 @@ An error in `[[launch.apps]]` or `[[launch.extensions]]` disables only that defi
 | `launch.name_reserved`       | `name` is `open` or `cmd` (reserved names of the built-in methods)                                      | Disables the definition                 |
 | `launch.exe_missing`         | `exe` is missing                                                                                        | Disables the definition                 |
 | `launch.exe_not_found`       | `exe` does not exist                                                                                    | Stays valid. Checked again when it runs |
-| `launch.placeholder_partial` | `{paths}`, `{args}`, `{N}`, or `{N:quote}` is written as part of an element of `args`                   | Stays valid. Passed as written          |
+| `launch.placeholder_quote`   | `{N:quote}` is written in `args`                                                                        | Disables the definition                 |
+| `launch.placeholder_partial` | `{paths}`, `{args}`, `{N}`, or `{N:raw}` is written as part of an element of `args`                     | Stays valid. Passed as written          |
 | `launch.ext_entry_invalid`   | `ext` or `methods` is missing                                                                           | Disables the definition                 |
 | `launch.ext_invalid`         | The extension is invalid (empty, contains a dot or an unusable character, or has 17 or more characters) | Ignores that extension                  |
 | `launch.ext_method_unknown`  | An element of `methods` is not in `[[launch.apps]]` (other than `open` and `cmd`)                       | Ignores that element                    |

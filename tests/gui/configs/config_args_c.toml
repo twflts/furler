@@ -46,7 +46,7 @@ line_spacing = 0
 [[launch.apps]]
 name = "EchoArgs"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
-args = ["{1}", "{path}", "{2:quote}"]
+args = ["{1:raw}", "{path}", "{2}"]
 
 [[launch.extensions]]
 ext = "txt"

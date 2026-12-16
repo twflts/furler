@@ -86,8 +86,10 @@ pub enum ExternalDiag {
     ExeNotFound,
     /// 名前が、内蔵の方法の名前（`open`、`cmd`）。 その定義を無効にする（`actions/3.15`）。
     NameReserved,
-    /// `args` の要素の一部に、`{paths}`、`{args}`、`{N}`、`{N:quote}` を書いた（定義は有効のまま。 文字として渡る。 `actions/3.14`）。
+    /// `args` の要素の一部に、`{paths}`、`{args}`、`{N}`、`{N:raw}` を書いた（定義は有効のまま。 文字として渡る。 `actions/3.14`）。
     PlaceholderPartial,
+    /// `args` に、廃止した `{N:quote}` を書いた。 その定義を無効にする（`config-redesign/8.3`）。
+    PlaceholderQuote,
 }
 
 impl DiagKind for ExternalDiag {
@@ -98,6 +100,7 @@ impl DiagKind for ExternalDiag {
             Self::ExeMissing => "launch.exe_missing",
             Self::ExeNotFound => "launch.exe_not_found",
             Self::PlaceholderPartial => "launch.placeholder_partial",
+            Self::PlaceholderQuote => "launch.placeholder_quote",
         }
     }
 
@@ -116,7 +119,10 @@ impl DiagKind for ExternalDiag {
             Self::ExeMissing => "An external application has no executable. It is ignored.",
             Self::ExeNotFound => "The executable of an external application was not found.",
             Self::PlaceholderPartial => {
-                "An argument of an external application uses {paths}, {args} or {N} inside a longer text. It is passed as written."
+                "An argument of an external application uses {paths}, {args}, {N} or {N:raw} inside a longer text. It is passed as written."
+            }
+            Self::PlaceholderQuote => {
+                "An argument of an external application uses {N:quote}, which is no longer supported. Use {N} instead. This definition is ignored."
             }
         }
     }
@@ -134,10 +140,17 @@ pub fn accepts_of(args: &[String]) -> Accepts {
     }
 }
 
-/// 要素の全体が指定だけのときに限って展開する指定（`{paths}`、`{args}`、`{N}`、`{N:quote}`）か。 `{path}` は、一部でも展開する。
+/// 要素の全体が指定だけのときに限って展開する指定（`{paths}`、`{args}`、`{N}`、`{N:raw}`）か。 `{path}` は、一部でも展開する。
 fn is_whole_element_token(inner: &str) -> bool {
-    let n = inner.strip_suffix(":quote").unwrap_or(inner);
+    let n = inner.strip_suffix(":raw").unwrap_or(inner);
     matches!(inner, "paths" | "args") || matches!(n.as_bytes(), [b'1'..=b'9'])
+}
+
+/// `args` が、廃止した `{N:quote}`（N は 1〜9）を、要素のどこかに含むか。
+#[must_use]
+pub fn uses_quote_placeholder(args: &[String]) -> bool {
+    args.iter()
+        .any(|a| (b'1'..=b'9').any(|d| a.contains(&format!("{{{}:quote}}", char::from(d)))))
 }
 
 /// 引数の書式の要素に、全体が指定だけのときに限って展開する指定が、文字の一部として入っているか（展開されず、文字として渡る）。
@@ -322,6 +335,14 @@ pub fn read_externals(
             continue;
         }
         let args = args.unwrap_or_default();
+        // 廃止した `{N:quote}` は、`{N}` に変わった。 黙って別の挙動にせず、定義を無効にして案内する。
+        if uses_quote_placeholder(&args) {
+            bag.push(Diag::new(
+                ExternalDiag::PlaceholderQuote,
+                Detail::Name(SafeText::from_config(name)),
+            ));
+            continue;
+        }
         // 名前だけの指定は、絶対パスにする（カレント ディレクトリでの探索と、スクリプトの判定の素通りを避ける）。
         let exe = exe.trim().to_string();
         let exe = if is_bare_name(&exe) {
@@ -699,7 +720,7 @@ mod tests {
         }
     }
 
-    /// 要素の一部に書いた `{paths}`、`{args}`、`{N}`、`{N:quote}` は展開されないため、警告する（actions/3.14）。
+    /// 要素の一部に書いた `{paths}`、`{args}`、`{N}`、`{N:raw}` は展開されないため、警告する（actions/3.14）。
     #[test]
     fn actions_3_14_partial_placeholders_are_detected() {
         let v = |xs: &[&str]| xs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
@@ -707,9 +728,9 @@ mod tests {
             "--files={paths}",
             "x{args}",
             "--opt={1}",
-            "{9:quote}x",
+            "{9:raw}x",
             "{path}{1}",
-            "a{2:quote}",
+            "a{2:raw}",
         ] {
             assert!(has_partial_placeholder(&v(&[bad])), "{bad}");
         }
@@ -717,12 +738,13 @@ mod tests {
             "{paths}",
             "{args}",
             "{1}",
-            "{9:quote}",
+            "{9:raw}",
             "--file={path}",
             "{unknown}",
             "{0}",
             "{10}",
             "{1:other}x",
+            "{1:quote}",
             "{",
             "x}",
             "plain",
@@ -791,5 +813,27 @@ mod tests {
         doc.report_unknown(&mut bag);
         assert!(apps.is_empty());
         assert_eq!(ids(&bag), vec!["config.migrated_key"]);
+    }
+
+    /// config-redesign/8.3: `{N:quote}` を含む定義は、無効にして、`{N}` を案内する。 ほかの定義は有効のまま。 要素の一部でも同じ。
+    #[test]
+    fn config_redesign_8_3_a_definition_with_quote_placeholder_is_disabled_with_a_hint() {
+        for arg in ["{1:quote}", "--o={9:quote}", "{5:quote}x"] {
+            let text = format!(
+                "[[launch.apps]]\nname = \"Q\"\nexe = 'C:\\Prog\\q.exe'\nargs = [\"{arg}\"]\n[[launch.apps]]\nname = \"Ok\"\nexe = 'C:\\Prog\\q.exe'\nargs = [\"{{1}}\"]\n"
+            );
+            let (apps, bag) = read(&text, &["C:\\Prog\\q.exe"]);
+            assert_eq!(apps.len(), 1, "{arg}");
+            assert_eq!(apps[0].name, "Ok");
+            assert_eq!(ids(&bag), vec!["launch.placeholder_quote"], "{arg}");
+            let text = bag.all()[0].render();
+            assert!(text.contains("{N}") && text.contains("[name: Q]"), "{text}");
+        }
+        // `{0:quote}`、`{10:quote}` は、指定ではなく通常の文字である。
+        let v = |x: &str| vec![x.to_string()];
+        assert!(!uses_quote_placeholder(&v("{0:quote}")));
+        assert!(!uses_quote_placeholder(&v("{10:quote}")));
+        assert!(!uses_quote_placeholder(&v("{1}")));
+        assert!(!uses_quote_placeholder(&v("{1:raw}")));
     }
 }

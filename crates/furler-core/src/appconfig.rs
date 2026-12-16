@@ -456,7 +456,7 @@ mod tests {
             // 4 つ目: 入力の埋め込みを持つ外部アプリケーションが、`txt` の方法になる。
             assert_eq!(names(&blocks[3], "C:\\d\\a.txt"), ["Vim"]);
             let vim = &blocks[3].externals[0];
-            assert_eq!(vim.args, ["{1}", "{path}", "{2:quote}"]);
+            assert_eq!(vim.args, ["{1:raw}", "{path}", "{2}"]);
         }
     }
 
@@ -519,7 +519,7 @@ mod tests {
         let (sc, ids) = read_with(c);
         assert!(ids.is_empty(), "{ids:?}");
         assert_eq!(kinds_of(&sc, "txt"), ["ext:EchoArgs"]);
-        assert_eq!(sc.externals[0].args, ["{1}", "{path}", "{2:quote}"]);
+        assert_eq!(sc.externals[0].args, ["{1:raw}", "{path}", "{2}"]);
         // d: 方法の選択と、内蔵の方法の混在。 e: d に予約名の外部アプリケーションを足したもの（警告 1 件。 方法は d と同じ）。
         let d = include_str!("../../../tests/gui/configs/config_args_d.toml");
         let e = include_str!("../../../tests/gui/configs/config_args_e.toml");

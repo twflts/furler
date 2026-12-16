@@ -312,4 +312,5 @@ include = ["*.lnk", "*.url"]
 # [[launch.extensions]]
 # ext = "lnk"
 # methods = []
-# In the args of an [[launch.apps]], {args}, {1} .. {9} and {1:quote} .. {9:quote} insert what you typed.
+# In the args of an [[launch.apps]], {args}, {1} .. {9} and {1:raw} .. {9:raw} insert what you typed.
+# {1} is one argument (quoted only when needed); {1:raw} is inserted without quotes. {1:quote} is no longer supported.
