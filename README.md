@@ -73,22 +73,22 @@ A value chosen from a fixed list of words (for example `style = "modern"` or `re
 
 These are the tables and keys you can set. The section in the right column explains each one.
 
-| Table and key                                  | Description                                               | Section                                                                         |
-|------------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
-| `[indexes]` (`default`, `exclude`)             | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
-| `[[indexes.index]]`                            | Index definitions                                         | [Indexes](#indexes)                                                             |
-| `[hotkey]`                                     | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
-| `[keys]`, `[keys.bindings]`, `[keys.apps]`     | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
-| `[search]`                                     | Search method and search text limits                      | [Search](#search)                                                               |
-| `[history]`                                    | Ranking by history                                        | [History](#history)                                                             |
-| `[ui]`                                         | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.window]`, `[ui.backdrop]`                 | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.font]`, `[ui.colors]`                     | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
-| `[ui.input]`, `[ui.list]`, `[ui.status]`       | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
-| `[[ui.list.line]]`, `[[ui.status.line]]`       | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
-| `[ui.list]`, `[ui.status]`, `[ui.input.label]` | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
-| `[[launch.apps]]`                              | External applications                                     | [External applications](#external-applications)                                 |
-| `[[launch.extensions]]`                        | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
+| Table and key                                                | Description                                               | Section                                                                         |
+|--------------------------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------------|
+| `[indexes]` (`default`, `exclude`)                           | Index used at startup, shared exclusions                  | [Indexes](#indexes)                                                             |
+| `[[indexes.index]]`                                          | Index definitions                                         | [Indexes](#indexes)                                                             |
+| `[hotkey]`                                                   | Hotkey                                                    | [Hotkey](#hotkey)                                                               |
+| `[keys]`, `[keys.bindings]`, `[keys.apps]`                   | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
+| `[search]`                                                   | Search method and search text limits                      | [Search](#search)                                                               |
+| `[history]`                                                  | Ranking by history                                        | [History](#history)                                                             |
+| `[ui]`, `[ui.icons]`, `[ui.warnings]`                        | Style, theme, icon display and size, warnings             | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.window]`, `[ui.backdrop]`                               | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.font]`, `[ui.colors]`                                   | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
+| `[ui.input]`, `[ui.list]`, `[ui.status]`                     | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
+| `[ui.list]` `rows`, `[[ui.list.line]]`, `[[ui.status.line]]` | Row count, formats of result rows and status rows         | [Row and status formats](#row-and-status-formats)                               |
+| `[ui.list]`, `[ui.status]`, `[ui.input.label]`               | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
+| `[[launch.apps]]`                                            | External applications                                     | [External applications](#external-applications)                                 |
+| `[[launch.extensions]]`                                      | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
 
 
 ### Indexes
@@ -493,18 +493,18 @@ While a background material or `"transparent"` (`[ui.backdrop] type`) is in use,
 - Margins are the padding at the edge of the window (`padding`) and the gaps between parts (`gap`). The upper and lower sections each take half of a gap. The inner padding of the input box (`padding_x`, `padding_y`) belongs to the inside of the input box
 - The list section includes the row under the input box (error messages and so on). While the status row is hidden, the list section extends to the bottom edge
 
-| Key                                                          | Part                         | When not specified                                                      |
-|--------------------------------------------------------------|------------------------------|-------------------------------------------------------------------------|
-| `[ui.backdrop] background_opacity`                           | Overall default inside areas | The style default (below)                                               |
-| `[ui.backdrop] margin_opacity`                               | Overall default of margins   | `[ui.backdrop] background_opacity`                                      |
-| `[ui.input] background_opacity`                              | Inside the input box         | The overall default                                                     |
-| `[ui.list] background_opacity`                               | Inside the list              | The overall default                                                     |
-| `[ui.status] background_opacity`                             | Inside the status row        | The overall default                                                     |
-| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.backdrop] margin_opacity`                                          |
-| `[ui.list.selection] background_opacity`                     | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
+| Key                                                          | Part                         | When not specified                                                                          |
+|--------------------------------------------------------------|------------------------------|---------------------------------------------------------------------------------------------|
+| `[ui.backdrop] background_opacity`                           | Overall default inside areas | The style default (below)                                                                   |
+| `[ui.backdrop] margin_opacity`                               | Overall default of margins   | `[ui.backdrop] background_opacity`                                                          |
+| `[ui.input] background_opacity`                              | Inside the input box         | The overall default                                                                         |
+| `[ui.list] background_opacity`                               | Inside the list              | The overall default                                                                         |
+| `[ui.status] background_opacity`                             | Inside the status row        | The overall default                                                                         |
+| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.backdrop] margin_opacity`                                                              |
+| `[ui.list.selection] background_opacity`                     | Selected row                 | `100` (for `modern` and `"transparent"`, the value of `background_opacity` if you wrote it) |
 
 - The defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row, a light layer of the background color (`50` for light, `30` for dark) applies when a material or `"transparent"` is in use. `"classic"` and `"modern"` use the same layer
-- A background color does not change the opacity. If you write a background color but no opacity, the area keeps the default opacity above, and the material shows through the color. Write an opacity (for example `background_opacity = 100`) to paint the area opaque. This differs from version 0.1, where a background color made the area opaque. `furler-inspect --migrate-config` keeps the old look by adding `background_opacity = 100` where it is needed
+- A background color does not change the opacity. If you write a background color but no opacity, the area keeps the default opacity above, and the material shows through the color. Write an opacity (for example `background_opacity = 100`) to paint the area opaque. This differs from version 0.1.x, where a background color made the area opaque. `furler-inspect --migrate-config` keeps the old look by adding `background_opacity = 100` where it is needed
 - With `[ui.list.selection] background_opacity = 0`, you can tell the selected row only by its text color (`foreground` of `[ui.list.selection]`)
 - Windows draws the material of the title bar (`title_bar = true`), so opacity does not apply to it
 - If you write an opacity while no background material is in use (`type = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
@@ -1087,7 +1087,7 @@ With an external application method, you can embed the text typed in the argumen
 
 - `{args}`: inserts the whole input as it is, at that position
 - `{1}` to `{9}`: inserts the Nth part of the input as one argument, enclosed in `"` only when necessary. A value that contains a space is not split
-- `{1:raw}` to `{9:raw}`: inserts the Nth part of the input without adding quotes (the behavior of `{1}` up to version 0.1). If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
+- `{1:raw}` to `{9:raw}`: inserts the Nth part of the input without adding quotes (the behavior of `{1}` up to version 0.1.x). If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
 - `{1:quote}` to `{9:quote}` are no longer supported. Furler disables a definition that contains one, with a warning (`launch.placeholder_quote`). Replace it with `{1}`
 
 An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[launch.apps]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
