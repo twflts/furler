@@ -54,28 +54,25 @@ name = "EchoArgsTwo"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["second", "{path}", "{1}"]
 
-[[args_ext]]
+[[launch.extensions]]
 ext = "txt"
-use = "external"
-external_name = ["EchoArgs", "EchoArgsTwo"]
+methods = ["EchoArgs", "EchoArgsTwo"]
 
 # 方法が 1 つの対象（External Launcher モードに入れない確認用）。
-[[args_ext]]
+[[launch.extensions]]
 ext = "md"
-use = "open"
+methods = ["open"]
 
 # 内蔵の方法と外部アプリケーションの混在（open を先頭、EchoArgs を 2 番目）。
-[[args_ext]]
+[[launch.extensions]]
 ext = "log"
-use = "external"
-external_name = ["open", "EchoArgs"]
+methods = ["open", "EchoArgs"]
 
 # 既定の方法の確認（actions 6.12）: 外部アプリケーションを先頭、内蔵の open を 2 番目にする。 Tab で入る引数入力モードは、先頭の外部アプリケーションでなく、open で実行する。
 # 対象は furler_arg_ea.exe（echoargs の複製）。 open なら、入力した引数だけで起動し、EchoArgs なら、入力とパスの 2 つで起動する。
-[[args_ext]]
+[[launch.extensions]]
 ext = "exe"
-use = "external"
-external_name = ["EchoArgs", "open"]
+methods = ["EchoArgs", "open"]
 
 # 予約名（open、cmd）の外部アプリケーション。 警告して無効にする（actions 3.15）。 方法には、影響しない。
 [[launch.apps]]

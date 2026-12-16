@@ -295,21 +295,21 @@ include = ["*.lnk", "*.url"]
 # ---- Arguments (Tab) -----------------------------------------------------
 # Which files can take arguments (Tab), and how they are started, per extension.
 # Built in (you can override or disable them):
-# [[args_ext]]
+# [[launch.extensions]]
 # ext = ["exe", "com", "lnk"]
-# use = "open"                            # open: start through the file association
-# [[args_ext]]
+# methods = ["open"]                      # open: start through the file association
+# [[launch.extensions]]
 # ext = ["bat", "cmd"]
-# use = "cmd"                             # cmd: like open, but refuse characters that cmd.exe interprets (& | < > ^ % !)
+# methods = ["cmd"]                       # cmd: like open, but refuse characters that cmd.exe interprets (& | < > ^ % !)
 #
-# Start with an [[launch.apps]] application (a list: the first built-in method is the default; with none, the first one).
+# An extension you write uses only the methods you write: the built-in method is not kept.
+# A method is open, cmd, or the name of a [[launch.apps]] entry (a list: the first built-in method is the default; with none, the first one).
 # Press Ctrl+Tab on an item to choose one of its methods from a list (start_external_launcher): Enter runs it, Tab adds arguments.
-# [[args_ext]]
+# [[launch.extensions]]
 # ext = ["txt", "log"]
-# use = "external"
-# external_name = ["Editor", "Vim"]       # "open" and "cmd" also work here: they are the built-in methods
-# Do not enter the argument mode for an extension.
-# [[args_ext]]
+# methods = ["Editor", "Vim"]
+# Do not enter the argument mode for an extension: an empty list.
+# [[launch.extensions]]
 # ext = "lnk"
-# args_input = false
+# methods = []
 # In the args of an [[launch.apps]], {args}, {1} .. {9} and {1:quote} .. {9:quote} insert what you typed.

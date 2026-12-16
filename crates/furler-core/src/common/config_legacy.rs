@@ -35,8 +35,9 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     legacy("default_index", "indexes.default"),
     legacy("index_exclude", "indexes.exclude"),
     legacy("index", "indexes.index"),
-    // 外部起動（`[[args_ext]]` は、`[[launch.extensions]]` として、5.2 が足す）
+    // 外部起動
     legacy("external", "launch.apps"),
+    legacy("args_ext", "launch.extensions"),
     // キー割り当て（`[keys]` 直下の旧い割り当ては、`report_legacy_chords` が扱う）
     legacy("keys.external", "keys.apps"),
     // 検索（`regex_and` は、旧は真偽値、新は文字列。 真偽値のときだけ旧キー）

@@ -47,7 +47,7 @@ pub struct AppSettings {
     pub history: HistoryConfig,
     /// 外部アプリケーション。
     pub externals: Vec<ExternalApp>,
-    /// 拡張子ごとの、引数つきの起動の方法（`[[args_ext]]`）。
+    /// 拡張子ごとの、引数つきの起動の方法（`[[launch.extensions]]`）。
     pub args_policy: ArgsPolicy,
     /// キー割り当て。
     pub keys: KeyMap,

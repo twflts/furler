@@ -48,15 +48,14 @@ name = "EchoArgs"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["{1}", "{path}", "{2:quote}"]
 
-[[args_ext]]
+[[launch.extensions]]
 ext = ["exe", "lnk"]
-args_input = false
+methods = []
 
-[[args_ext]]
+[[launch.extensions]]
 ext = "md"
-use = "open"
+methods = ["open"]
 
-[[args_ext]]
+[[launch.extensions]]
 ext = "txt"
-use = "external"
-external_name = "EchoArgs"
+methods = ["EchoArgs"]

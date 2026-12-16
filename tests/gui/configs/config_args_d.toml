@@ -54,18 +54,16 @@ name = "EchoArgsTwo"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["second", "{path}", "{1}"]
 
-[[args_ext]]
+[[launch.extensions]]
 ext = "txt"
-use = "external"
-external_name = ["EchoArgs", "EchoArgsTwo"]
+methods = ["EchoArgs", "EchoArgsTwo"]
 
 # 方法が 1 つの対象（方法が 1 つでも、External Launcher モードに入る確認用。 要件 6.17）。
-[[args_ext]]
+[[launch.extensions]]
 ext = "md"
-use = "open"
+methods = ["open"]
 
 # 内蔵の方法と外部アプリケーションの混在（open を先頭、EchoArgs を 2 番目）。
-[[args_ext]]
+[[launch.extensions]]
 ext = "log"
-use = "external"
-external_name = ["open", "EchoArgs"]
+methods = ["open", "EchoArgs"]
