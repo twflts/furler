@@ -15,7 +15,7 @@ use furler_core::watch::worker::{
     ScanEnqueue, StartMode, build_watch_plan, handle_message, startup_requests,
 };
 use furler_core::watch::{WatchDiag, WatchMessage, is_pruned_by_all};
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -272,6 +272,7 @@ fn worker_main(set: &IndexSet, rx: &Receiver<WatchMessage>, scan: &ScanService, 
 pub struct WatchRuntime {
     watch: Option<WatchService>,
     watch_error: Option<u32>,
+    degraded: Arc<AtomicUsize>,
     worker: Option<JoinHandle<()>>,
     scan: Option<Arc<ScanService>>,
 }
@@ -292,9 +293,11 @@ impl WatchRuntime {
                 .ok()
         };
         let pruned_set = Arc::clone(&set);
+        let degraded = Arc::new(AtomicUsize::new(0));
         let ctx = WatchContext {
             tx,
             is_pruned: Arc::new(move |p: &str| is_pruned_by_all(&pruned_set, p)),
+            degraded: Arc::clone(&degraded),
         };
         let (watch, watch_error) = match WatchService::start(build_watch_plan(&set), ctx) {
             Ok(w) => (Some(w), None),
@@ -311,6 +314,7 @@ impl WatchRuntime {
         Self {
             watch,
             watch_error,
+            degraded,
             worker,
             scan: Some(scan),
         }
@@ -329,6 +333,13 @@ impl WatchRuntime {
         self.scan
             .as_ref()
             .map_or(ScanActivity::Idle, |s| s.activity())
+    }
+
+    /// 自動反映が止まっている対象があるか（監視を始められなかった、再試行の待ち、対象の消失、停止）。
+    /// 真の間は、メモリのデータが、実際のファイルと食い違っている可能性がある。
+    #[must_use]
+    pub fn is_degraded(&self) -> bool {
+        self.watch_error.is_some() || self.degraded.load(Ordering::Acquire) > 0
     }
 
     /// 監視を始められなかったときの、OS のエラー番号。

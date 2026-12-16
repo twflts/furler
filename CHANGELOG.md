@@ -85,6 +85,7 @@ Report `watch.disabled` when the file watcher cannot start, and cancel a running
 Add the long-path prefix to a child of a drive root when probing a lone-surrogate name, check the 32,767-unit limit after the prefix is added, and leave a UNC path without a server name unchanged (WATCH-11, WATCH-19).
 Probe the exact UTF-16 name when an Added or Renamed event has no kind and its name contains a lone surrogate; document that folders with such names are handled by their replaced name (IDX-10).
 Route an operating-system abort of a watched folder's read to the retry and existence check instead of reissuing it without limit (WATCH-12).
+Scan a carried-over index on reload when a watch was in retry, gone or disabled state, and start the new watcher before cleaning orphan snapshots (WATCH-13).
 
 
 ## [0.1.0] - 2026-12-11

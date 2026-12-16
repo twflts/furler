@@ -49,6 +49,8 @@ pub struct WatchContext {
     pub tx: Sender<WatchMessage>,
     /// 除外されたフォルダーの配下か。 真のパスの通知は捨てる。
     pub is_pruned: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// 自動反映が止まっている（再試行の待ち、対象の消失、停止）監視の数。 呼び出し側が読む（WATCH-13）。
+    pub degraded: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl std::fmt::Debug for WatchContext {
@@ -211,10 +213,25 @@ impl Runner<'_> {
         let _ = self.ctx.tx.send(m);
     }
 
+    /// 状態の遷移で、自動反映が止まっている監視の数を更新する。
+    fn count_degraded(&self, from: RootState, to: RootState) {
+        use std::sync::atomic::Ordering;
+        match (from.is_degraded(), to.is_degraded()) {
+            (false, true) => {
+                self.ctx.degraded.fetch_add(1, Ordering::Release);
+            }
+            (true, false) => {
+                self.ctx.degraded.fetch_sub(1, Ordering::Release);
+            }
+            _ => {}
+        }
+    }
+
     fn drive(&self, w: &mut Watch, key: usize, first: HealthInput) {
         let mut queue = std::collections::VecDeque::from([first]);
         while let Some(input) = queue.pop_front() {
             let (next, actions) = step(w.state, input, Instant::now());
+            self.count_degraded(w.state, next);
             w.state = next;
             for a in actions {
                 match a {

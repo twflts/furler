@@ -50,6 +50,15 @@ impl RootState {
         }
     }
 
+    /// 自動反映が止まっている（または、再試行を待っている）か。 この間の変更は、拾われていない。
+    #[must_use]
+    pub fn is_degraded(&self) -> bool {
+        matches!(
+            self,
+            Self::Retrying { .. } | Self::Gone { .. } | Self::Disabled
+        )
+    }
+
     /// 次に起きるべき時刻（待機の期限）。 なければ、無期限に待つ。
     #[must_use]
     pub fn due(&self) -> Option<Instant> {
@@ -228,6 +237,22 @@ pub fn step(state: RootState, input: HealthInput, now: Instant) -> (RootState, V
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn watcher_2_6_only_retrying_gone_and_disabled_are_degraded() {
+        let now = Instant::now();
+        assert!(!RootState::initial().is_degraded());
+        assert!(!RootState::Watching { retries: 2 }.is_degraded());
+        assert!(
+            RootState::Retrying {
+                attempt: 1,
+                due: now
+            }
+            .is_degraded()
+        );
+        assert!(RootState::Gone { next_check: now }.is_degraded());
+        assert!(RootState::Disabled.is_degraded());
+    }
+
     use super::*;
 
     fn t0() -> Instant {

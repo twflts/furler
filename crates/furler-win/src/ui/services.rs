@@ -93,15 +93,15 @@ impl Services {
         let set = Arc::new(IndexSet::new(&settings.indexes));
         let modes: Vec<StartMode> = {
             let st = lock_storage(&storage);
-            let modes = (0..set.len())
+            (0..set.len())
                 .map(|i| start_mode(&st, &set, i, carry, bag))
-                .collect();
-            cleanup_orphans(&st, &settings.indexes);
-            modes
+                .collect()
         };
         let (diag_tx, diag_rx) = channel::<Diag>();
         let diag_sender = DiagSender::new(diag_tx.clone(), hwnd as isize, WM_APP_DIAG);
         let watch = WatchRuntime::start(Arc::clone(&set), &modes, diag_sender);
+        // 監視の開始より後に回す（再読み込みで、監視が止まっている時間を、ディスクの操作の分だけ短くする。 WATCH-13）。
+        cleanup_orphans(&lock_storage(&storage), &settings.indexes);
         let outcome: Arc<Mutex<Option<SearchOutcome>>> = Arc::new(Mutex::new(None));
         let slot = Arc::clone(&outcome);
         let target = hwnd as isize;
@@ -159,10 +159,11 @@ impl Services {
         bag: &mut DiagBag,
     ) -> Self {
         // 走査が動いていたなら、データは不完全な可能性がある（中断した作成は、置き換えに使わない）。 その場合は、引き継いでも、差分走査をする。
+        // 監視が止まっていた間（再試行の待ち、対象の消失、停止）の変更は、データに入っていない。 その場合も、差分走査をする（WATCH-13）。
         let idle = self
             .watch
             .as_ref()
-            .is_some_and(|w| w.activity() == ScanActivity::Idle);
+            .is_some_and(|w| w.activity() == ScanActivity::Idle && !w.is_degraded());
         if let Some(e) = self.engine.take() {
             e.stop();
         }
