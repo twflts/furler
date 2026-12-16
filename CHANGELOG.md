@@ -104,6 +104,7 @@ Bring the steering documents, the repository layout, the research links and the 
 Bring the ui, actions, keybindings-modes, nfr, search, index and path-rules design documents and the nfr references in the research notes in line with the requirements and the code (DOC-13 to DOC-17).
 Fix build scripts and checkers: mutants.py keeps later `--` separators, the image tag ignores an @sha256 digest, check_gui_evidence reads gt: reference shots and rejects unknown kinds, png_diff shares the validated PNG reader, and the build README and CLAUDE.md name furler-tools and the real clippy and image behavior (BLD-05, BLD-06, BLD-07, BLD-11, BLD-14).
 Read Rust comments and literals with a shared lexer in the three source checkers, give each feature build of the release script its own target directory, and correct the POC and GUI test documents (BLD-08, BLD-09, BLD-10, BLD-15, POC-05).
+Fix two GUI test scripts: the short-name case of verify_path_rules no longer writes an empty dir, and verify_ui_wincolor reads the accent colors after the initialization so an abort is recorded (BLD-12, BLD-13).
 
 
 ## [0.1.0] - 2026-12-11

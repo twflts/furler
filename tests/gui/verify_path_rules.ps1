@@ -118,6 +118,11 @@ try {
   $shortPath = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($long).ShortPath
 }
 catch { }
+if (-not $shortPath) {
+  # 8.3 名が無効なボリュームなどで取得できないとき、空の dir を設定に書かず、長い名前で代用する（D は、短い名前の確認にならない）。
+  Write-Host '短い名前を取得できなかった。 設定 D は、長い名前で代用する'
+  $shortPath = $long
+}
 
 Write-Host ''
 Write-Host "試験用のフォルダー: $Fixture"

@@ -146,8 +146,6 @@ function Get-LogLines([long]$Offset, [string]$Id) {
   return @($text -split "`n" | Where-Object { $_ -match "^\S+\s+(INFO|WARN|ERROR)\s+$([regex]::Escape($Id))\s" })
 }
 
-$accent = Get-AccentShades
-Write-Info ("アクセント: base=$(Format-Rgb $accent.base) dark1=$(Format-Rgb $accent.dark1) light2=$(Format-Rgb $accent.light2)")
 # modern のライトの背景は、COLOR_WINDOW（Windows の設定で決まる。 通常は白）。 ダークは固定の #202020（ui 要件 16.11）。
 Add-Type -AssemblyName System.Drawing
 $win = [System.Drawing.SystemColors]::Window
@@ -166,6 +164,9 @@ foreach ($c in ($CaseList | Select-Object -Unique)) {
 }
 Initialize-UiVerify -ProjectDir $ProjectDir -Area 'ui_wincolor' -Label $Label -SettleMs $SettleMs
 try {
+  # レジストリの読み取りに失敗しても、abort.txt が残るように、初期化の後で行う。
+  $accent = Get-AccentShades
+  Write-Info ("アクセント: base=$(Format-Rgb $accent.base) dark1=$(Format-Rgb $accent.dark1) light2=$(Format-Rgb $accent.light2)")
   $logBefore = Get-LogLength
   $index = 0
   foreach ($c in $CaseList) {
