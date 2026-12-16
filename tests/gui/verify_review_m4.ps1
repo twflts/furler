@@ -259,7 +259,12 @@ try {
     Reset-Query 'abc'
     $imeOpen = [FurlerImm]::IsOpen((Get-EditWindow))
     $script:Notes += "ime_open_at_key06: $imeOpen"
+    # Space を離した後で、キーを送り直す常駐プログラム（AutoHotkey の Space and Shift など）に備えて、Ctrl を 60 ms 余分に押し続ける
+    # （方法 0 は、Space を離した直後に Ctrl を離し、再送された Space が、Ctrl なしで届く。 2026-12-16 の実行）。
+    $savedMethod = $script:ModMethod
+    if ($script:ModMethod -eq 0) { $script:ModMethod = 1 }
     Send-Chord 0x20 @($VK.Ctrl)
+    $script:ModMethod = $savedMethod
     $q2 = Get-Query
     # IME がオンのとき、Ctrl+Space は IME が処理する（VK_PROCESSKEY）。 Furler のキーの割り当てを通らず、空白が入る。 判定できない。
     if (($q2 -ne 'abc') -and $imeOpen) {
