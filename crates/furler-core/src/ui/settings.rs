@@ -1094,21 +1094,21 @@ fn read_list(l: &Section<'_>, d: &ListSettings, bag: &mut DiagBag) -> ListSettin
         None => FontConfig::default(),
     };
     ListSettings {
-        row_padding: read_px(&l, "row_padding", ROW_PADDING_MAX, bag),
-        line_spacing: read_px(&l, "line_spacing", LINE_SPACING_MAX, bag),
-        row_height: read_size(&l, "row_height", ROW_HEIGHT_RANGE, bag),
+        row_padding: read_px(l, "row_padding", ROW_PADDING_MAX, bag),
+        line_spacing: read_px(l, "line_spacing", LINE_SPACING_MAX, bag),
+        row_height: read_size(l, "row_height", ROW_HEIGHT_RANGE, bag),
         font,
         same_as_input,
         colors: l
             .subsection("colors", bag)
             .map(|c| read_user_colors(&c, "ui.list.colors", ColorKeys::LIST, bag))
             .unwrap_or_default(),
-        background_opacity: read_opacity(&l, "background_opacity", bag),
-        margin_opacity: read_opacity(&l, "margin_opacity", bag),
-        selected_background_opacity: read_opacity(&l, "selected_background_opacity", bag),
-        selected_background_strength: read_opacity(&l, "selected_background_strength", bag),
+        background_opacity: read_opacity(l, "background_opacity", bag),
+        margin_opacity: read_opacity(l, "margin_opacity", bag),
+        selected_background_opacity: read_opacity(l, "selected_background_opacity", bag),
+        selected_background_strength: read_opacity(l, "selected_background_strength", bag),
         selection_indicator: read_named(
-            &l,
+            l,
             "selection_indicator",
             "ui.list.selection_indicator",
             SelectionIndicator::from_name,
