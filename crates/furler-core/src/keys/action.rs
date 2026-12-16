@@ -61,8 +61,12 @@ pub enum Action {
     Quit,
     /// 外部アプリケーションの呼び出し（外部アプリケーションの名前）。
     External(String),
-    /// 設定の `none`。 何も実行せず、キーを入力欄に渡さない（`keybindings-modes/2.4`）。 機能の一覧（`builtin_actions`）には含めない。
-    None,
+    /// 設定の `block`。 何も実行せず、キーを入力欄に渡さない（`keybindings-modes/2.4`、`config-redesign/6.5`）。
+    /// 機能の一覧（`builtin_actions`）には含めない。
+    Block,
+    /// 設定の `passthrough`。 キーの既定の割り当てを解除し、キーを入力欄の通常の処理に渡す（`config-redesign/6.6`）。
+    /// 設定の読み取りの途中だけで使い、キーマップ（`KeyMap`）には残らない。 機能の一覧には含めない。
+    Passthrough,
 }
 
 /// 外部アプリケーションを除く機能の、設定の名前と値。 一覧の順が、診断と試験の順になる。
@@ -140,7 +144,7 @@ impl Action {
         )
     }
 
-    /// 設定の機能名から。 大文字小文字を区別する（設定のキーと同じ）。 外部アプリケーションは `[keys.external]` で指定するため、ここでは返さない。
+    /// 設定の機能名から。 大文字小文字を区別する（設定のキーと同じ）。 外部アプリケーションは `[keys.apps]` で指定するため、ここでは返さない。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         builtin_actions()
@@ -154,7 +158,8 @@ impl Action {
     pub fn name(&self) -> String {
         match self {
             Self::External(n) => n.clone(),
-            Self::None => "none".to_string(),
+            Self::Block => "block".to_string(),
+            Self::Passthrough => "passthrough".to_string(),
             other => builtin_actions()
                 .into_iter()
                 .find(|(_, a)| a == other)

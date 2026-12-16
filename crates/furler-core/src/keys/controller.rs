@@ -202,7 +202,7 @@ impl Controller {
             Action::ClearHistory => return vec![Effect::RequestClearHistory],
             Action::ReloadConfig => return vec![Effect::ReloadConfig],
             Action::Quit => return vec![Effect::Quit],
-            Action::None => return Vec::new(),
+            Action::Block | Action::Passthrough => return Vec::new(),
             _ => {}
         }
         if let Some(caret) = caret_of(a) {

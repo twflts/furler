@@ -25,7 +25,7 @@ impl DefaultSet {
     ];
 }
 
-/// キーから機能への割り当て。 `Action::None` は、キーを入力欄に渡さない割り当て。
+/// キーから機能への割り当て。 `Action::Block` は、キーを入力欄に渡さない割り当て。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyMap {
     reverse: HashMap<KeyChord, Action>,
@@ -33,11 +33,18 @@ pub struct KeyMap {
 
 impl KeyMap {
     /// 割り当ての列から作る。 同じキーが複数あれば、後のものが、前のものを上書きする。
+    /// `Action::Passthrough` は、そのキーの、それまでの割り当てを外し、自身は残さない（`config-redesign/6.6`）。
     #[must_use]
     pub fn from_bindings(bindings: impl IntoIterator<Item = (KeyChord, Action)>) -> Self {
-        Self {
-            reverse: bindings.into_iter().collect(),
+        let mut reverse = HashMap::new();
+        for (chord, action) in bindings {
+            if action == Action::Passthrough {
+                reverse.remove(&chord);
+            } else {
+                reverse.insert(chord, action);
+            }
         }
+        Self { reverse }
     }
 
     /// キーに割り当てた機能。
@@ -288,13 +295,13 @@ mod tests {
 
     #[test]
     fn keybindings_modes_2_4_none_removes_the_chord_and_blocks_it() {
-        let m = build_keymap(DefaultSet::All, vec![(c("C-a"), Action::None)]);
-        assert_eq!(m.lookup(&c("C-a")), Some(&Action::None));
+        let m = build_keymap(DefaultSet::All, vec![(c("C-a"), Action::Block)]);
+        assert_eq!(m.lookup(&c("C-a")), Some(&Action::Block));
         assert!(m.chords_of(&Action::CaretHome).is_empty());
         // 既定にないキー（入力欄の標準の編集のキー）も、遮断できる。
-        let m = build_keymap(DefaultSet::All, vec![(c("C-z"), Action::None)]);
-        assert_eq!(m.lookup(&c("C-z")), Some(&Action::None));
-        assert_eq!(m.chords_of(&Action::None), vec![c("C-z")]);
+        let m = build_keymap(DefaultSet::All, vec![(c("C-z"), Action::Block)]);
+        assert_eq!(m.lookup(&c("C-z")), Some(&Action::Block));
+        assert_eq!(m.chords_of(&Action::Block), vec![c("C-z")]);
     }
 
     #[test]

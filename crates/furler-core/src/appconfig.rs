@@ -280,7 +280,7 @@ mod tests {
         );
         assert_eq!(
             s.keys.lookup(&c("C-z")),
-            Some(&crate::keys::action::Action::None)
+            Some(&crate::keys::action::Action::Block)
         );
         assert_eq!(
             s.keys.lookup(&c("C-A-e")),
@@ -292,7 +292,7 @@ mod tests {
                 "[keys]",
                 "defaults = \"all\"",
                 "[keys.bindings]",
-                "\"C-z\" = \"none\"",
+                "\"C-z\" = \"block\"",
                 "[keys.apps]"
             ]
             .iter()

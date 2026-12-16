@@ -15,8 +15,10 @@ pub enum KeysDiag {
     ChordInvalid,
     /// 未知の機能名。
     ActionUnknown,
-    /// 同じキーが、異なる値（機能、`none`）で重複している。
+    /// 同じキーが、異なる値（機能、`block`、`passthrough`）で重複している。
     Duplicate,
+    /// `[keys.bindings]` の値に、`none` を書いた（`block` か `passthrough` を使う）。
+    NoneRemoved,
     /// 実行（`execute`）に割り当てるキーがない。
     NoExecute,
     /// 文字だけのキー。
@@ -41,6 +43,7 @@ impl DiagKind for KeysDiag {
             Self::ChordInvalid => "keys.chord_invalid",
             Self::ActionUnknown => "keys.action_unknown",
             Self::Duplicate => "keys.duplicate",
+            Self::NoneRemoved => "keys.none_removed",
             Self::NoExecute => "keys.no_execute",
             Self::PrintableOnly => "keys.printable_only",
             Self::HotkeyInvalid => "hotkey.invalid",
@@ -62,6 +65,9 @@ impl DiagKind for KeysDiag {
             Self::ActionUnknown => "Unknown action name in the key settings. It is ignored.",
             Self::Duplicate => {
                 "The same key is set to different actions. The setting is ignored and the default is kept."
+            }
+            Self::NoneRemoved => {
+                "\"none\" is not a key binding value. Use \"block\" (do nothing and keep the key from the input box) or \"passthrough\" (remove the default binding). This key setting is ignored."
             }
             Self::NoExecute => "No key is assigned to the execute action.",
             Self::PrintableOnly => {
@@ -281,6 +287,7 @@ fn read_binding(
     table: &str,
     chord_text: &str,
     resolve: &dyn Fn(&str) -> Option<Action>,
+    none_is_removed: bool,
     bag: &mut DiagBag,
 ) -> Option<(KeyChord, Action)> {
     let value = sec.get_opt_str(chord_text, bag)?;
@@ -294,6 +301,12 @@ fn read_binding(
     };
     if chord.is_printable_only() {
         bag.push(Diag::new(KeysDiag::PrintableOnly, key_detail(&detail)));
+        return None;
+    }
+    // 旧い版の `none`。 `block` と `passthrough` のどちらの意味か決められないため、指定を無効にする（`config-redesign/6.7`）。
+    // `[keys.apps]` では、アプリケーションの名前として読む（`6.10`）。
+    if none_is_removed && value == "none" {
+        bag.push(Diag::new(KeysDiag::NoneRemoved, key_detail(&detail)));
         return None;
     }
     let Some(action) = resolve(&value) else {
@@ -338,12 +351,10 @@ pub fn read_keys(doc: &ConfigDoc, externals: &[String], bag: &mut DiagBag) -> Ke
     let sec = doc.section("keys", bag);
     let set = read_defaults(&sec, bag);
     let mut raw: Vec<(KeyChord, Action)> = Vec::new();
-    let by_name = |name: &str| {
-        if name == "none" {
-            Some(Action::None)
-        } else {
-            Action::from_name(name)
-        }
+    let by_name = |name: &str| match name {
+        "block" => Some(Action::Block),
+        "passthrough" => Some(Action::Passthrough),
+        _ => Action::from_name(name),
     };
     // `[keys]` 直下の `defaults` 以外のキーは、割り当てとして読まない。 読まれないキーは、未知のキーとして警告される
     // （旧い版の割り当ては、`config_legacy` が、移行の案内にする）。
@@ -354,6 +365,7 @@ pub fn read_keys(doc: &ConfigDoc, externals: &[String], bag: &mut DiagBag) -> Ke
                 "keys.bindings",
                 &chord_text,
                 &by_name,
+                true,
                 bag,
             ));
         }
@@ -369,7 +381,14 @@ pub fn read_keys(doc: &ConfigDoc, externals: &[String], bag: &mut DiagBag) -> Ke
                 .map(|n| Action::External(n.clone()))
         };
         for chord_text in apps.key_names() {
-            raw.extend(read_binding(&apps, "keys.apps", &chord_text, &by_app, bag));
+            raw.extend(read_binding(
+                &apps,
+                "keys.apps",
+                &chord_text,
+                &by_app,
+                false,
+                bag,
+            ));
         }
     }
     let map = build_keymap(set, resolve_duplicates(raw, bag));
@@ -546,14 +565,14 @@ mod tests {
     }
 
     #[test]
-    fn keybindings_modes_2_4_none_removes_the_default_and_blocks_the_chord() {
+    fn keybindings_modes_2_4_block_removes_the_default_and_blocks_the_chord() {
         let (m, bag) = keys_of(
-            "[keys.bindings]\n\"C-a\" = \"none\"\n\"C-z\" = \"none\"\n",
+            "[keys.bindings]\n\"C-a\" = \"block\"\n\"C-z\" = \"block\"\n",
             &[],
         );
-        assert_eq!(m.lookup(&c("C-a")), Some(&Action::None));
+        assert_eq!(m.lookup(&c("C-a")), Some(&Action::Block));
         assert!(m.chords_of(&Action::CaretHome).is_empty());
-        assert_eq!(m.lookup(&c("C-z")), Some(&Action::None));
+        assert_eq!(m.lookup(&c("C-z")), Some(&Action::Block));
         assert!(bag.all().is_empty());
     }
 
@@ -591,7 +610,7 @@ mod tests {
     #[test]
     fn keybindings_modes_2_8_win_and_printable_only_chords_are_ignored() {
         let (m, bag) = keys_of(
-            "[keys.bindings]\n\"W-q\" = \"quit\"\n\"a\" = \"copy_path\"\n\"S-Space\" = \"none\"\n\"C-m\" = \"execute\"\n",
+            "[keys.bindings]\n\"W-q\" = \"quit\"\n\"a\" = \"copy_path\"\n\"S-Space\" = \"block\"\n\"C-m\" = \"execute\"\n",
             &[],
         );
         assert_eq!(
@@ -625,25 +644,25 @@ mod tests {
                 "keys.action_unknown",
             ]
         );
-        // `none` は、機能名でなく、値として読む（大文字小文字を区別する）。
-        let (_, bag) = keys_of("[keys.bindings]\n\"C-z\" = \"None\"\n", &[]);
+        // `block` と `passthrough` は、機能名と同じく、大文字小文字を区別する。
+        let (_, bag) = keys_of("[keys.bindings]\n\"C-z\" = \"Block\"\n", &[]);
         assert_eq!(ids(&bag), vec!["keys.action_unknown"]);
     }
 
     #[test]
     fn keybindings_modes_2_9_duplicates_with_the_same_value_become_one_without_a_warning() {
         let (m, bag) = keys_of(
-            "[keys.bindings]\n\"C-z\" = \"none\"\n\"C-Z\" = \"none\"\n",
+            "[keys.bindings]\n\"C-z\" = \"block\"\n\"C-Z\" = \"block\"\n",
             &[],
         );
-        assert_eq!(m.lookup(&c("C-z")), Some(&Action::None));
+        assert_eq!(m.lookup(&c("C-z")), Some(&Action::Block));
         assert!(bag.all().is_empty());
     }
 
     #[test]
     fn keybindings_modes_2_9_duplicates_with_different_values_are_dropped_and_the_default_stays() {
         let (m, bag) = keys_of(
-            "[keys.bindings]\n\"C-n\" = \"quit\"\n\"C-N\" = \"execute\"\n\"C-k\" = \"quit\"\n\"C-K\" = \"none\"\n\"C-m\" = \"execute\"\n",
+            "[keys.bindings]\n\"C-n\" = \"quit\"\n\"C-N\" = \"execute\"\n\"C-k\" = \"quit\"\n\"C-K\" = \"block\"\n\"C-m\" = \"execute\"\n",
             &[],
         );
         assert_eq!(ids(&bag), vec!["keys.duplicate", "keys.duplicate"]);
@@ -750,12 +769,12 @@ mod tests {
 
     #[test]
     fn keybindings_modes_2_18_a_warning_is_given_when_execute_has_no_key() {
-        let (m, bag) = keys_of("[keys.bindings]\n\"Enter\" = \"none\"\n", &[]);
+        let (m, bag) = keys_of("[keys.bindings]\n\"Enter\" = \"block\"\n", &[]);
         assert!(m.chords_of(&Action::Execute).is_empty());
         assert_eq!(ids(&bag), vec!["keys.no_execute"]);
         // 別のキーを足せば、警告しない。
         let (_, bag) = keys_of(
-            "[keys.bindings]\n\"Enter\" = \"none\"\n\"C-m\" = \"execute\"\n",
+            "[keys.bindings]\n\"Enter\" = \"block\"\n\"C-m\" = \"execute\"\n",
             &[],
         );
         assert!(bag.all().is_empty());
@@ -829,6 +848,7 @@ mod tests {
             KeysDiag::ChordInvalid,
             KeysDiag::ActionUnknown,
             KeysDiag::Duplicate,
+            KeysDiag::NoneRemoved,
             KeysDiag::NoExecute,
             KeysDiag::PrintableOnly,
             KeysDiag::HotkeyInvalid,
@@ -942,6 +962,68 @@ mod tests {
             text.iter()
                 .any(|t| t.contains("[old: keys.external, new: keys.apps]")),
             "{text:?}"
+        );
+    }
+
+    /// config-redesign/6.6: `passthrough` は、そのキーの既定の割り当てを外し、キーマップに何も残さない。
+    /// `block` は、`Block` として残す。 既定のないキーへの `passthrough` も、何も残さない。
+    #[test]
+    fn config_redesign_6_6_passthrough_removes_the_default_and_leaves_nothing() {
+        let (m, bag) = keys_of(
+            "[keys.bindings]\n\"C-a\" = \"passthrough\"\n\"C-z\" = \"passthrough\"\n\"C-e\" = \"block\"\n",
+            &[],
+        );
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert!(m.lookup(&c("C-a")).is_none(), "the default C-a is removed");
+        assert!(m.chords_of(&Action::CaretHome).is_empty());
+        assert!(m.lookup(&c("C-z")).is_none());
+        assert_eq!(m.lookup(&c("C-e")), Some(&Action::Block));
+        assert!(m.chords_of(&Action::Passthrough).is_empty());
+        // 別の機能を割り当てたキーは、その機能になる。
+        assert_eq!(m.lookup(&c("Enter")), Some(&Action::Execute));
+    }
+
+    /// config-redesign/6.7: `none` は、指定を無効にして、移行先（`block`、`passthrough`）を案内する。 既定の割り当ては残る。
+    #[test]
+    fn config_redesign_6_7_none_is_rejected_with_a_hint_and_the_default_stays() {
+        let (m, bag) = keys_of("[keys.bindings]\n\"C-a\" = \"none\"\n", &[]);
+        assert_eq!(m, default_keymap());
+        assert_eq!(ids(&bag), vec!["keys.none_removed"]);
+        let text = bag.all()[0].render();
+        assert!(
+            text.contains("block") && text.contains("passthrough"),
+            "{text}"
+        );
+        assert!(text.contains("keys.bindings"), "{text}");
+    }
+
+    /// config-redesign/6.8: 同じキーに `block` と `passthrough` を書いたとき、値が異なる重複として、そのキーの指定を無効にする。
+    /// 修飾キーのない文字のキーへの指定は、拒否する。
+    #[test]
+    fn config_redesign_6_8_block_and_passthrough_follow_the_duplicate_and_printable_rules() {
+        let (m, bag) = keys_of(
+            "[keys.bindings]\n\"C-a\" = \"block\"\n\"C-A\" = \"passthrough\"\n\"a\" = \"passthrough\"\n\"b\" = \"block\"\n",
+            &[],
+        );
+        assert_eq!(
+            ids(&bag),
+            vec!["keys.printable_only", "keys.printable_only", "keys.duplicate"]
+        );
+        assert_eq!(
+            m.lookup(&c("C-a")),
+            Some(&Action::CaretHome),
+            "the default stays"
+        );
+    }
+
+    /// config-redesign/6.10: `[keys.apps]` の値の `none` は、アプリケーションの名前である。
+    #[test]
+    fn config_redesign_6_10_none_in_apps_is_an_application_name() {
+        let (m, bag) = keys_of("[keys.apps]\n\"C-A-z\" = \"none\"\n", &["none"]);
+        assert!(bag.all().is_empty(), "{:?}", ids(&bag));
+        assert_eq!(
+            m.lookup(&c("C-A-z")),
+            Some(&Action::External("none".into()))
         );
     }
 }

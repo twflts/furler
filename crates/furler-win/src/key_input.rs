@@ -76,7 +76,7 @@ pub enum KeyOutcome {
     PassThrough,
     /// IME が処理中のため、何もしない（IME に任せる）。
     LeaveToIme,
-    /// 何も実行せず、入力欄にも渡さない。 押し続けによる自動の繰り返しで、繰り返さない機能のキーと、`none` のキー。
+    /// 何も実行せず、入力欄にも渡さない。 押し続けによる自動の繰り返しで、繰り返さない機能のキーと、`block` のキー。
     Ignored,
 }
 
@@ -121,8 +121,8 @@ impl KeyInput {
             if let Some(action) = map.lookup(&chord) {
                 self.swallow_next_char = true;
                 self.last_vk = vk;
-                // `none`（`Action::None`）は、何も実行せず、キーを入力欄に渡さない（要件 2.4）。
-                if *action == Action::None || (repeat && !action.repeats_while_held()) {
+                // `block`（`Action::Block`）は、何も実行せず、キーを入力欄に渡さない（要件 2.4）。
+                if *action == Action::Block || (repeat && !action.repeats_while_held()) {
                     return KeyOutcome::Ignored;
                 }
                 return KeyOutcome::Run(action.clone());
@@ -424,11 +424,11 @@ mod tests {
     }
 
     #[test]
-    fn keybindings_modes_2_4_a_none_key_is_ignored_and_its_char_is_swallowed() {
+    fn keybindings_modes_2_4_a_block_key_is_ignored_and_its_char_is_swallowed() {
         let map = KeyMap::from_bindings([
-            (c("C-z"), Action::None),
-            (c("Delete"), Action::None),
-            (c("vk:0xE2"), Action::None),
+            (c("C-z"), Action::Block),
+            (c("Delete"), Action::Block),
+            (c("vk:0xE2"), Action::Block),
             (c("C-q"), Action::Quit),
         ]);
         let mut k = KeyInput::default();
@@ -457,8 +457,8 @@ mod tests {
     }
 
     #[test]
-    fn keybindings_modes_2_14_a_none_key_is_left_to_the_ime_while_composing() {
-        let map = KeyMap::from_bindings([(c("C-z"), Action::None)]);
+    fn keybindings_modes_2_14_a_block_key_is_left_to_the_ime_while_composing() {
+        let map = KeyMap::from_bindings([(c("C-z"), Action::Block)]);
         let mut k = KeyInput::default();
         assert_eq!(
             k.on_keydown(u32::from(b'Z'), st(true, false, false), true, &map),
@@ -472,7 +472,7 @@ mod tests {
 
     #[test]
     fn keybindings_modes_2_4_a_held_none_key_stays_ignored() {
-        let map = KeyMap::from_bindings([(c("Left"), Action::None)]);
+        let map = KeyMap::from_bindings([(c("Left"), Action::Block)]);
         let mut k = KeyInput::default();
         for repeat in [false, true] {
             assert_eq!(

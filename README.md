@@ -231,7 +231,8 @@ win_tap_guard = "swallow"
 [keys.bindings]
 "C-j" = "move_down"          # Adds C-j to the default Down and C-n
 "C-n" = "quit"               # Replaces the default of C-n (move_down) with quit
-"C-z" = "none"               # Assigns C-z to no function, and does not pass it to the input box
+"C-z" = "block"              # Assigns C-z to no function, and does not pass it to the input box
+"C-a" = "passthrough"         # Removes the default of C-a (caret_home) and passes C-a to the input box
 ```
 
 
@@ -286,7 +287,14 @@ defaults = "basic"
 "C-p" = "move_up"
 ```
 
-A value of `none` assigns the key to no function and does not pass it to the input box. Besides removing a default key, you can use it to block the standard editing keys of the input box (such as `"C-z"` (undo) and `"C-x"` (cut)). Keys are not blocked during IME conversion.
+Besides the function names, `[keys.bindings]` accepts two special values.
+
+- `"block"` assigns the key to no function and does not pass it to the input box. Besides removing a default key, you can use it to block the standard editing keys of the input box (such as `"C-z"` (undo) and `"C-x"` (cut)). Keys are not blocked during IME conversion
+- `"passthrough"` removes the default assignment of the key and passes the key to the input box as usual
+
+`"none"` is not accepted in `[keys.bindings]`. Furler ignores that line with a warning that points to `block` and `passthrough`.
+
+The values of `[keys.apps]` are a different vocabulary: the `name` of a `[[external]]`. In `[keys.apps]`, `"block"` and `"none"` are treated as application names, not as special values.
 
 - If you write the same key twice in different notations (`"C-a"` and `"C-A"`) with the same value, Furler treats them as one. With different values, Furler ignores the specification of that key and shows a warning
 - Furler shows a warning if no key is assigned to `execute` (for example, when `defaults = "none"` removes `Enter`)
