@@ -43,13 +43,13 @@ row_padding = 0
 line_spacing = 0
 
 # 外部アプリケーション: 受け取った引数を、環境変数 ECHOARGS_OUT のファイルに書く（echoargs.exe は、配布しない試験用）。
-[[external]]
+[[launch.apps]]
 name = "EchoArgs"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["{1}", "{path}", "{2:quote}"]
 
 # 2 つ目の方法。 先頭の EchoArgs と、書式で区別する（先頭に "second" を付ける）。
-[[external]]
+[[launch.apps]]
 name = "EchoArgsTwo"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["second", "{path}", "{1}"]

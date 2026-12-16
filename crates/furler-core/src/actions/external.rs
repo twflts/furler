@@ -18,7 +18,7 @@ pub enum Accepts {
     Many,
 }
 
-/// 外部アプリケーションが受け付ける対象の種類（`[[external]] kinds`。 `actions/3.12`）。
+/// 外部アプリケーションが受け付ける対象の種類（`[[launch.apps]] kinds`。 `actions/3.12`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AcceptedKinds {
     /// すべて（既定）。
@@ -72,10 +72,10 @@ pub struct ExternalApp {
     pub kinds: AcceptedKinds,
 }
 
-/// 内蔵の起動の方法の名前（`[[args_ext]]` の `external_name` で、内蔵の方法を指す）。 `[[external]]` の `name` には使えない。
+/// 内蔵の起動の方法の名前（`[[launch.extensions]]` の `methods` で、内蔵の方法を指す）。 `[[launch.apps]]` の `name` には使えない。
 pub const RESERVED_METHOD_NAMES: [&str; 2] = ["open", "cmd"];
 
-/// `external` の診断。
+/// `launch.apps`（外部アプリケーション）の診断。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExternalDiag {
     /// 名前の未指定、または重複。 その定義を無効にする。
@@ -93,11 +93,11 @@ pub enum ExternalDiag {
 impl DiagKind for ExternalDiag {
     fn id(self) -> &'static str {
         match self {
-            Self::NameInvalid => "external.name_invalid",
-            Self::NameReserved => "external.name_reserved",
-            Self::ExeMissing => "external.exe_missing",
-            Self::ExeNotFound => "external.exe_not_found",
-            Self::PlaceholderPartial => "external.placeholder_partial",
+            Self::NameInvalid => "launch.name_invalid",
+            Self::NameReserved => "launch.name_reserved",
+            Self::ExeMissing => "launch.exe_missing",
+            Self::ExeNotFound => "launch.exe_not_found",
+            Self::PlaceholderPartial => "launch.placeholder_partial",
         }
     }
 
@@ -252,7 +252,7 @@ pub fn resolve_bare_exe(
         .find(|candidate| fs.exists(candidate) && !fs.is_dir(candidate))
 }
 
-/// `[[external]]` を読む。
+/// `[[launch.apps]]` を読む。
 pub fn read_externals(
     doc: &ConfigDoc,
     lookup: &dyn Fn(&str) -> Option<String>,
@@ -260,12 +260,13 @@ pub fn read_externals(
     bag: &mut DiagBag,
 ) -> Vec<ExternalApp> {
     let mut out: Vec<ExternalApp> = Vec::new();
-    for (i, sec) in doc.root().items("external", bag).iter().enumerate() {
+    let launch = doc.section("launch", bag);
+    for (i, sec) in launch.items("apps", bag).iter().enumerate() {
         let name_text = sec.get_opt_str("name", bag);
         let exe = sec.get_path("exe", lookup, bag);
         let args = sec.get_str_array("args", bag);
         let dir = sec.get_path("dir", lookup, bag);
-        let label = format!("external[{i}]");
+        let label = format!("launch.apps[{i}]");
         // 誤りは、その定義の値を既定にして警告する（定義は有効のまま）。
         let kinds = match sec.get_opt_str("kinds", bag) {
             None => AcceptedKinds::Any,
@@ -395,7 +396,7 @@ mod tests {
 
     #[test]
     fn actions_3_1_valid_definitions_expand_environment_variables_and_detect_accepts() {
-        let text = "[[external]]\nname = \"Edit\"\nexe = '%PF%\\ed.exe'\nargs = [\"-m\", \"{path}\"]\ndir = 'C:\\work'\n[[external]]\nname = \"Many\"\nexe = 'C:\\Prog\\m.exe'\nargs = [\"{paths}\"]\n[[external]]\nname = \"None\"\nexe = 'tool'\n[[external]]\nname = \"Part\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"--file={path}\", \"{unknown}\"]\n";
+        let text = "[[launch.apps]]\nname = \"Edit\"\nexe = '%PF%\\ed.exe'\nargs = [\"-m\", \"{path}\"]\ndir = 'C:\\work'\n[[launch.apps]]\nname = \"Many\"\nexe = 'C:\\Prog\\m.exe'\nargs = [\"{paths}\"]\n[[launch.apps]]\nname = \"None\"\nexe = 'tool'\n[[launch.apps]]\nname = \"Part\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"--file={path}\", \"{unknown}\"]\n";
         let (apps, bag) = read(
             text,
             &["C:\\Prog\\ed.exe", "C:\\Prog\\m.exe", "C:\\Prog\\p.exe"],
@@ -418,7 +419,7 @@ mod tests {
 
     #[test]
     fn actions_3_9_missing_and_duplicate_names_and_missing_exe_disable_only_that_definition() {
-        let text = "[[external]]\nexe = 'C:\\a.exe'\n[[external]]\nname = \" \"\nexe = 'C:\\a.exe'\n[[external]]\nname = \"A\"\nexe = 'C:\\a.exe'\n[[external]]\nname = \"a\"\nexe = 'C:\\b.exe'\n[[external]]\nname = \"B\"\n[[external]]\nname = \"C\"\nexe = '%NOPE%\\c.exe'\n[[external]]\nname = \"D\"\nexe = 'C:\\d.exe'\nargs = \"x\"\n[[external]]\nname = \"E\"\nexe = 'C:\\e.exe'\n";
+        let text = "[[launch.apps]]\nexe = 'C:\\a.exe'\n[[launch.apps]]\nname = \" \"\nexe = 'C:\\a.exe'\n[[launch.apps]]\nname = \"A\"\nexe = 'C:\\a.exe'\n[[launch.apps]]\nname = \"a\"\nexe = 'C:\\b.exe'\n[[launch.apps]]\nname = \"B\"\n[[launch.apps]]\nname = \"C\"\nexe = '%NOPE%\\c.exe'\n[[launch.apps]]\nname = \"D\"\nexe = 'C:\\d.exe'\nargs = \"x\"\n[[launch.apps]]\nname = \"E\"\nexe = 'C:\\e.exe'\n";
         let (apps, bag) = read(text, &["C:\\a.exe", "C:\\e.exe"]);
         assert_eq!(
             apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
@@ -426,13 +427,11 @@ mod tests {
         );
         let got = ids(&bag);
         assert_eq!(
-            got.iter()
-                .filter(|i| **i == "external.name_invalid")
-                .count(),
+            got.iter().filter(|i| **i == "launch.name_invalid").count(),
             3
         );
         assert!(
-            got.contains(&"external.exe_missing")
+            got.contains(&"launch.exe_missing")
                 && got.contains(&"config.env_undefined")
                 && got.contains(&"config.invalid_value")
         );
@@ -442,10 +441,10 @@ mod tests {
     #[test]
     fn actions_3_10_a_missing_executable_warns_but_keeps_the_definition_and_bare_names_are_not_checked()
      {
-        let text = "[[external]]\nname = \"A\"\nexe = 'C:\\gone.exe'\n[[external]]\nname = \"B\"\nexe = 'notepad.exe'\n";
+        let text = "[[launch.apps]]\nname = \"A\"\nexe = 'C:\\gone.exe'\n[[launch.apps]]\nname = \"B\"\nexe = 'notepad.exe'\n";
         let (apps, bag) = read(text, &[]);
         assert_eq!(apps.len(), 2);
-        assert_eq!(ids(&bag), vec!["external.exe_not_found"]);
+        assert_eq!(ids(&bag), vec!["launch.exe_not_found"]);
         assert!(exe_exists("notepad.exe", &SetFs(HashSet::new())));
         assert!(!exe_exists("C:\\x\\y.exe", &SetFs(HashSet::new())));
     }
@@ -519,7 +518,7 @@ mod tests {
     #[test]
     fn actions_3_11_read_externals_stores_the_resolved_path_and_keeps_unresolved_names() {
         let fs = SetFs(HashSet::from(["C:\\Tools\\mytool.cmd".to_string()]));
-        let text = "[[external]]\nname = \"A\"\nexe = 'mytool'\n[[external]]\nname = \"B\"\nexe = 'chrome'\n";
+        let text = "[[launch.apps]]\nname = \"A\"\nexe = 'mytool'\n[[launch.apps]]\nname = \"B\"\nexe = 'chrome'\n";
         let mut bag = DiagBag::new();
         let ConfigLoad::Loaded(doc) = parse(text.as_bytes(), &mut bag) else {
             panic!()
@@ -593,7 +592,7 @@ mod tests {
         assert!(!exe_exists("C:\\gone.exe", &none));
         // 先頭と末尾の空白は、取り除く。
         let (apps, _) = read(
-            "[[external]]\nname = \"t\"\nexe = \"  C:\\\\Prog\\\\a.exe  \"\n",
+            "[[launch.apps]]\nname = \"t\"\nexe = \"  C:\\\\Prog\\\\a.exe  \"\n",
             &["C:\\Prog\\a.exe"],
         );
         assert_eq!(apps[0].exe, "C:\\Prog\\a.exe");
@@ -626,7 +625,10 @@ mod tests {
     /// `exe` の環境変数が未定義のときは、`config.env_undefined` だけを出し、未指定（`external.exe_missing`）としない。
     #[test]
     fn actions_3_9_an_undefined_variable_in_exe_is_not_reported_as_a_missing_exe() {
-        let (apps, bag) = read("[[external]]\nname = \"C\"\nexe = '%NOPE%\\c.exe'\n", &[]);
+        let (apps, bag) = read(
+            "[[launch.apps]]\nname = \"C\"\nexe = '%NOPE%\\c.exe'\n",
+            &[],
+        );
         assert!(apps.is_empty());
         assert_eq!(ids(&bag), vec!["config.env_undefined"]);
     }
@@ -660,7 +662,7 @@ mod tests {
     fn actions_3_12_kinds_is_read_case_insensitively_and_errors_keep_the_definition() {
         let def = |kinds: &str| {
             format!(
-                "[[external]]\nname = \"E\"\nexe = 'C:\\Prog\\e.exe'\nargs = [\"{{path}}\"]\n{kinds}"
+                "[[launch.apps]]\nname = \"E\"\nexe = 'C:\\Prog\\e.exe'\nargs = [\"{{path}}\"]\n{kinds}"
             )
         };
         for (line, want) in [
@@ -733,10 +735,10 @@ mod tests {
     #[test]
     fn actions_3_14_a_partial_placeholder_warns_but_keeps_the_definition() {
         let (apps, bag) = read(
-            "[[external]]\nname = \"P\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"--f={paths}\"]\n[[external]]\nname = \"Q\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"{paths}\"]\n",
+            "[[launch.apps]]\nname = \"P\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"--f={paths}\"]\n[[launch.apps]]\nname = \"Q\"\nexe = 'C:\\Prog\\p.exe'\nargs = [\"{paths}\"]\n",
             &["C:\\Prog\\p.exe"],
         );
-        assert_eq!(ids(&bag), vec!["external.placeholder_partial"]);
+        assert_eq!(ids(&bag), vec!["launch.placeholder_partial"]);
         assert_eq!(apps.len(), 2);
     }
 
@@ -744,16 +746,50 @@ mod tests {
     #[test]
     fn actions_3_15_a_definition_named_like_a_builtin_method_is_rejected() {
         let (apps, bag) = read(
-            "[[external]]\nname = \"open\"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n[[external]]\nname = \" CMD \"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n[[external]]\nname = \"Open2\"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n",
+            "[[launch.apps]]\nname = \"open\"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n[[launch.apps]]\nname = \" CMD \"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n[[launch.apps]]\nname = \"Open2\"\nexe = 'C:\\Prog\\a.exe'\nargs = [\"{path}\"]\n",
             &["C:\\Prog\\a.exe"],
         );
         assert_eq!(
             ids(&bag),
-            vec!["external.name_reserved", "external.name_reserved"]
+            vec!["launch.name_reserved", "launch.name_reserved"]
         );
         assert_eq!(
             apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
             ["Open2"]
         );
+    }
+
+    /// config-redesign/7.1、7.10: 外部アプリケーションは `[[launch.apps]]` から読む。 診断の詳細は、新しいキーの名前を使う。
+    #[test]
+    fn config_redesign_7_10_details_name_the_launch_apps_keys() {
+        let (apps, bag) = read(
+            "[[launch.apps]]\nname = \"A\"\nexe = 'C:\\a.exe'\nkinds = \"x\"\n[[launch.apps]]\nexe = 'C:\\b.exe'\n",
+            &["C:\\a.exe", "C:\\b.exe"],
+        );
+        assert_eq!(apps.len(), 1);
+        let text: Vec<String> = bag.all().iter().map(|d| d.render()).collect();
+        assert_eq!(
+            ids(&bag),
+            vec!["config.invalid_value", "launch.name_invalid"]
+        );
+        assert!(text[0].contains("launch.apps[0].kinds"), "{text:?}");
+        assert!(text[1].contains("launch.apps[1].name"), "{text:?}");
+    }
+
+    /// config-redesign/7.1: 旧い `[[external]]` は読まず、移行の案内になる（外部アプリケーションは 0 件）。
+    #[test]
+    fn config_redesign_2_1_the_old_external_array_is_migrated_not_read() {
+        use crate::common::config_legacy::report_legacy;
+        let mut bag = DiagBag::new();
+        let ConfigLoad::Loaded(doc) =
+            parse(b"[[external]]\nname = \"A\"\nexe = 'C:\\a.exe'\n", &mut bag)
+        else {
+            panic!()
+        };
+        report_legacy(&doc, &mut bag);
+        let apps = read_externals(&doc, &env, &SetFs(HashSet::new()), &mut bag);
+        doc.report_unknown(&mut bag);
+        assert!(apps.is_empty());
+        assert_eq!(ids(&bag), vec!["config.migrated_key"]);
     }
 }

@@ -180,7 +180,7 @@ pub enum Detail {
     },
 }
 
-/// 設定のキー（行番号なし）の診断の詳細。 `text` は、設定ファイル由来のキーの名前（`[[external]]` の `external[0].name` のような表記）。
+/// 設定のキー（行番号なし）の診断の詳細。 `text` は、設定ファイル由来のキーの名前（`[[launch.apps]]` の `launch.apps[0].name` のような表記）。
 #[must_use]
 pub fn key_detail(text: &str) -> Detail {
     Detail::Key {

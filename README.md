@@ -58,7 +58,7 @@ Besides the normal list, Furler has three modes. The label at the left of the in
 
 ## Configuration
 
-Settings go in the settings file (`%APPDATA%\Furler\config.toml`, TOML in UTF-8). Every item is optional, and an omitted item uses its default. The default file created at the first launch explains the main items in comments. The details of `[[args_ext]]`, `[[external]]`, and text decoration are in this README.
+Settings go in the settings file (`%APPDATA%\Furler\config.toml`, TOML in UTF-8). Every item is optional, and an omitted item uses its default. The default file created at the first launch explains the main items in comments. The details of `[[args_ext]]`, `[[launch.apps]]`, and text decoration are in this README.
 
 After you change the settings, choose "Reload settings" from the notification-area menu, or press `F5` in the Furler window. No restart is needed.
 
@@ -85,7 +85,7 @@ These are the tables and keys you can set. The section in the right column expla
 | `[ui.input]`, `[ui.list]`, `[ui.status]`   | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
 | `[[ui.row.line]]`, `[[ui.status.line]]`    | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
 | `[ui.row]`, `[ui.input.label]`             | Default decoration, decoration of the input box label     | [Text decoration](#text-decoration)                                             |
-| `[[external]]`                             | External applications                                     | [External applications](#external-applications)                                 |
+| `[[launch.apps]]`                          | External applications                                     | [External applications](#external-applications)                                 |
 | `[[args_ext]]`                             | Argument input targets and how to start with arguments    | [Argument input targets](#argument-input-targets)                               |
 
 
@@ -294,7 +294,7 @@ Besides the function names, `[keys.bindings]` accepts two special values.
 
 `"none"` is not accepted in `[keys.bindings]`. Furler ignores that line with a warning that points to `block` and `passthrough`.
 
-The values of `[keys.apps]` are a different vocabulary: the `name` of a `[[external]]`. In `[keys.apps]`, `"block"` and `"none"` are treated as application names, not as special values.
+The values of `[keys.apps]` are a different vocabulary: the `name` of a `[[launch.apps]]`. In `[keys.apps]`, `"block"` and `"none"` are treated as application names, not as special values.
 
 - If you write the same key twice in different notations (`"C-a"` and `"C-A"`) with the same value, Furler treats them as one. With different values, Furler ignores the specification of that key and shows a warning
 - Furler shows a warning if no key is assigned to `execute` (for example, when `defaults = "none"` removes `Enter`)
@@ -351,7 +351,7 @@ While `cycle_kind_filter` filters the results, the status row shows `Files` or `
 | `save_snapshot` | Saves the index (snapshot) | `C-s`        |
 | `clear_history` | Clears the history         | `C-S-Delete` |
 
-`[keys.apps]` assigns the `name` of an `[[external]]` to each key (`"key" = "name"`). Names match without regard to case. External applications have no default keys (see the section on external applications).
+`[keys.apps]` assigns the `name` of an `[[launch.apps]]` to each key (`"key" = "name"`). Names match without regard to case. External applications have no default keys (see the section on external applications).
 
 ```toml
 [keys.apps]
@@ -868,18 +868,18 @@ A type error or a color format error makes only that item unspecified, with a wa
 
 ### External applications
 
-`[[external]]` registers applications that Furler starts with the selected target. You call a registered application with a per-name key in `[keys.apps]` (external applications have no default keys).
+`[[launch.apps]]` registers applications that Furler starts with the selected target. You call a registered application with a per-name key in `[keys.apps]` (external applications have no default keys).
 
-There are four operations that open a target with an external application or with a file association. The definition of how to start goes in `[[external]]`, and the mapping to extensions goes in `[[args_ext]]` (see "Argument input targets").
+There are four operations that open a target with an external application or with a file association. The definition of how to start goes in `[[launch.apps]]`, and the mapping to extensions goes in `[[args_ext]]` (see "Argument input targets").
 
-| Operation                   | Behavior                                                                        | Settings used                  | Arguments                                   |
-|-----------------------------|---------------------------------------------------------------------------------|--------------------------------|---------------------------------------------|
-| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                 | none                           | none                                        |
-| A key in `[keys.apps]`      | Opens the selected targets (several are allowed) with that external application | `[[external]]`, `[keys.apps]`  | Only the `args` format                      |
-| `Tab` (argument input mode) | Runs with the default method for the extension, with the typed arguments        | `[[args_ext]]`, `[[external]]` | The typed text (`{args}`, `{1}`, and so on) |
-| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                      | `[[args_ext]]`, `[[external]]` | none (you can add them with `Tab`)          |
+| Operation                   | Behavior                                                                        | Settings used                     | Arguments                                   |
+|-----------------------------|---------------------------------------------------------------------------------|-----------------------------------|---------------------------------------------|
+| `Enter`                     | Opens with the OS file association. Does not use `[[args_ext]]`                 | none                              | none                                        |
+| A key in `[keys.apps]`      | Opens the selected targets (several are allowed) with that external application | `[[launch.apps]]`, `[keys.apps]`  | Only the `args` format                      |
+| `Tab` (argument input mode) | Runs with the default method for the extension, with the typed arguments        | `[[args_ext]]`, `[[launch.apps]]` | The typed text (`{args}`, `{1}`, and so on) |
+| `C-Tab` (External Launcher) | Chooses a method for the extension from a list and runs it                      | `[[args_ext]]`, `[[launch.apps]]` | none (you can add them with `Tab`)          |
 
-The keys of `[[external]]` are as follows.
+The keys of `[[launch.apps]]` are as follows.
 
 | Key     | Description                 | Default                              | Notes                                                          |
 |---------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
@@ -906,13 +906,13 @@ When several targets are selected, `{path}` does not run and shows that it canno
 When you run a `.bat` or `.cmd` and the path of the target contains a special character of `cmd.exe`, Furler does not run it and shows the reason.
 
 ```toml
-[[external]]
+[[launch.apps]]
 name = "Editor"
 exe = '%ProgramFiles%\Notepad++\notepad++.exe'
 args = ["{path}"]
 kinds = "files"
 
-[[external]]
+[[launch.apps]]
 name = "Diff"
 exe = 'C:\Tools\diff.exe'
 args = ["{paths}"]
@@ -938,25 +938,25 @@ ext = ["bat", "cmd"]
 use = "cmd"
 ```
 
-| Key             | Description                                                                                                               | Default | Notes                                   |
-|-----------------|---------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------------------|
-| `ext`           | Extension (required)                                                                                                      | none    | A string or an array of strings         |
-| `use`           | How to start (required)                                                                                                   | none    | `open`, `cmd`, `external` (table below) |
-| `external_name` | The names of the methods used when `use = "external"` (the `name` of an `[[external]]`, or the built-in `open` and `cmd`) | none    | A string or an array of strings         |
-| `args_input`    | Whether the extension can enter the argument input mode                                                                   | `true`  | none                                    |
+| Key             | Description                                                                                                                  | Default | Notes                                   |
+|-----------------|------------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------------------|
+| `ext`           | Extension (required)                                                                                                         | none    | A string or an array of strings         |
+| `use`           | How to start (required)                                                                                                      | none    | `open`, `cmd`, `external` (table below) |
+| `external_name` | The names of the methods used when `use = "external"` (the `name` of an `[[launch.apps]]`, or the built-in `open` and `cmd`) | none    | A string or an array of strings         |
+| `args_input`    | Whether the extension can enter the argument input mode                                                                      | `true`  | none                                    |
 
 - Write `ext` without a dot (`"txt"`). Case is ignored. Furler matches it against the last extension of the file name. Folders and files with no extension are not targets
 - `use` can be omitted when `args_input = false`
-- `external_name` is case-insensitive. The first built-in method in the array is the default method; if there is none, the first element is (see "External Launcher" below for how to choose). Only an `[[external]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[external]]` does not have to be assigned in `[keys.apps]`
+- `external_name` is case-insensitive. The first built-in method in the array is the default method; if there is none, the first element is (see "External Launcher" below for how to choose). Only an `[[launch.apps]]` that has `{path}` in `args` and whose `kinds` is not `"folders"` can be used. An `[[launch.apps]]` does not have to be assigned in `[keys.apps]`
 - For an extension with `args_input` set to `false`, pressing `Tab` does not enter the argument input mode and shows that it cannot take arguments
 
 The values of `use` are as follows.
 
-| Value      | Description                                                                                                                         |
-|------------|-------------------------------------------------------------------------------------------------------------------------------------|
-| `open`     | Runs through the file association, with arguments. For kinds that take arguments, such as `.exe`, `.com`, `.lnk`, `.vbs`, and `.py` |
-| `cmd`      | Same as `open`. For kinds that `cmd.exe` interprets (`.bat`, `.cmd`)                                                                |
-| `external` | Starts with the definition of an `[[external]]`. `external_name` is required, and it can also contain the built-in `open` and `cmd` |
+| Value      | Description                                                                                                                            |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `open`     | Runs through the file association, with arguments. For kinds that take arguments, such as `.exe`, `.com`, `.lnk`, `.vbs`, and `.py`    |
+| `cmd`      | Same as `open`. For kinds that `cmd.exe` interprets (`.bat`, `.cmd`)                                                                   |
+| `external` | Starts with the definition of an `[[launch.apps]]`. `external_name` is required, and it can also contain the built-in `open` and `cmd` |
 
 - `cmd` does not run, and shows the reason, when the path of the target or the typed arguments contain a special character of `cmd.exe` (`& | < > ^ % !`, also inside quotes)
 
@@ -966,17 +966,17 @@ For kinds whose association command does not take arguments (such as `.ps1` and 
 
 ```toml
 # Use the definitions of external applications as they are (they need not be assigned to keys).
-[[external]]
+[[launch.apps]]
 name = "Notepad"
 exe = 'notepad.exe'
 args = ["{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "Vim"
 exe = 'vim.exe'
 args = ["{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "PowerShell"
 exe = 'powershell.exe'
 args = ["-File", "{path}"]
@@ -1007,18 +1007,18 @@ The list of methods for each extension is decided by `[[args_ext]]`. The default
 - The built-in defaults are `open` for `exe`, `com`, and `lnk`, and `cmd` for `bat` and `cmd`. Each has one method
 - A definition for the same extension replaces the built-in default. If you write `external_name = ["Bz"]` for `ext = "exe"`, the only method for `exe` is `Bz`, and `open` is not kept
 - If you write `open` or `cmd` in `external_name`, you can mix the built-in methods into the same list as external applications (`open` runs through the file association with arguments, and `cmd` runs while rejecting special characters). The order is the order written. The first built-in method is the default, even if an external application is written before it. An external application is the default only when the list has no built-in method; otherwise, choose it with `C-Tab`
-- `open` and `cmd` are reserved names that point to the built-in methods, so you cannot use them as the `name` of an `[[external]]` (Furler disables such a definition with a warning)
+- `open` and `cmd` are reserved names that point to the built-in methods, so you cannot use them as the `name` of an `[[launch.apps]]` (Furler disables such a definition with a warning)
 - If you write the same method twice, Furler ignores the later one (without a warning)
 
 ```toml
 # An example that assigns the built-in open and two external applications to exe (open is the default. C-Tab lets you choose from open, Bz, and Vim).
 # Enclose a path that contains backslashes in single quotes (the settings file cannot be read with double quotes).
-[[external]]
+[[launch.apps]]
 name = "Bz"
 exe = 'D:\app\Bz\Bz64.exe'
 args = ["{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "Vim"
 exe = 'vim.exe'
 args = ["{path}"]
@@ -1067,19 +1067,19 @@ If you press `C-Tab` and then `Tab` from the normal list, Furler enters the argu
 
 #### Embedding typed arguments
 
-With a `use = "external"` method, you can embed the text typed in the argument input mode into `args` of an `[[external]]`. The input is split at spaces, and a part enclosed in `"` becomes one argument (the `"` is removed; `\"` is a literal `"`). The following specifications can be used when the whole element consists only of the specification.
+With a `use = "external"` method, you can embed the text typed in the argument input mode into `args` of an `[[launch.apps]]`. The input is split at spaces, and a part enclosed in `"` becomes one argument (the `"` is removed; `\"` is a literal `"`). The following specifications can be used when the whole element consists only of the specification.
 
 - `{args}`: inserts the whole input as it is, at that position
 - `{1}` to `{9}`: inserts the Nth part of the input without adding quotes. If the value contains a space, the started program splits it into several arguments. If the value contains `"`, Furler does not run it and shows the reason
 - `{1:quote}` to `{9:quote}`: inserts the Nth part of the input as one argument, enclosed in `"` only when necessary
 
-An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[external]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
+An element whose Nth input does not exist is omitted. If none of these appear in `args`, the input follows `args` as it is. `kinds`, `dir`, and the other keys are the same as for `[[launch.apps]]`. When `exe` is a `.bat` or `.cmd`, Furler applies the same check as `cmd` to the input.
 
 - For launches that do not use the argument input mode (`Enter`, a key in `[keys.apps]`, and immediate runs from `C-Tab`), there is no input, so elements such as `{args}` and `{1}` are omitted
 - `{paths}`, `{args}`, `{N}`, and `{N:quote}` can be written only as a whole element. If you combine them with other characters, as in `"--opt={1}"`, they are not expanded and are passed as written. So that you notice, Furler shows a warning with the name of the definition (the definition stays valid). Only `{path}` can be combined with other characters, as in `"--file={path}"`
 
 ```toml
-[[external]]
+[[launch.apps]]
 name = "Vim"
 exe = 'vim.exe'
 args = ["{1}", "{path}", "{2:quote}"]   # Input -R "a b" → vim -R <path> "a b"
@@ -1093,18 +1093,18 @@ external_name = "Vim"
 
 #### Configuration errors and warnings
 
-An error in `[[external]]` or `[[args_ext]]` disables only that definition or name, with a warning. The other settings stay valid. Warnings appear in the status row and in the log (`furler.log`). The log identifiers are as follows.
+An error in `[[launch.apps]]` or `[[args_ext]]` disables only that definition or name, with a warning. The other settings stay valid. Warnings appear in the status row and in the log (`furler.log`). The log identifiers are as follows.
 
 | Identifier                       | Cause                                                                                                   | Handling                                |
 |----------------------------------|---------------------------------------------------------------------------------------------------------|-----------------------------------------|
-| `external.name_invalid`          | `name` is missing or duplicated                                                                         | Disables the definition                 |
-| `external.name_reserved`         | `name` is `open` or `cmd` (reserved names of the built-in methods)                                      | Disables the definition                 |
-| `external.exe_missing`           | `exe` is missing                                                                                        | Disables the definition                 |
-| `external.exe_not_found`         | `exe` does not exist                                                                                    | Stays valid. Checked again when it runs |
-| `external.placeholder_partial`   | `{paths}`, `{args}`, `{N}`, or `{N:quote}` is written as part of an element of `args`                   | Stays valid. Passed as written          |
+| `launch.name_invalid`            | `name` is missing or duplicated                                                                         | Disables the definition                 |
+| `launch.name_reserved`           | `name` is `open` or `cmd` (reserved names of the built-in methods)                                      | Disables the definition                 |
+| `launch.exe_missing`             | `exe` is missing                                                                                        | Disables the definition                 |
+| `launch.exe_not_found`           | `exe` does not exist                                                                                    | Stays valid. Checked again when it runs |
+| `launch.placeholder_partial`     | `{paths}`, `{args}`, `{N}`, or `{N:quote}` is written as part of an element of `args`                   | Stays valid. Passed as written          |
 | `args_ext.entry_invalid`         | `ext` is missing, `use` is missing or unknown, or `use = "external"` has no or an empty `external_name` | Disables the definition                 |
 | `args_ext.ext_invalid`           | The extension is invalid (empty, contains a dot or an unusable character, or has 17 or more characters) | Ignores that extension                  |
-| `args_ext.external_unknown`      | The name in `external_name` is not in `[[external]]` (other than `open` and `cmd`)                      | Ignores that name                       |
+| `args_ext.external_unknown`      | The name in `external_name` is not in `[[launch.apps]]` (other than `open` and `cmd`)                   | Ignores that name                       |
 | `args_ext.external_unusable`     | The definition in `external_name` does not take one `{path}`, or has `kinds = "folders"`                | Ignores that name                       |
 | `args_ext.external_name_ignored` | `external_name` is present although `use` is not `external`                                             | Ignores `external_name`                 |
 

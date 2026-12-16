@@ -1007,7 +1007,11 @@ mod tests {
         );
         assert_eq!(
             ids(&bag),
-            vec!["keys.printable_only", "keys.printable_only", "keys.duplicate"]
+            vec![
+                "keys.printable_only",
+                "keys.printable_only",
+                "keys.duplicate"
+            ]
         );
         assert_eq!(
             m.lookup(&c("C-a")),

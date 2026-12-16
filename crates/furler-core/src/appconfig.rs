@@ -340,7 +340,7 @@ mod tests {
                 // 例の `[keys.apps]` が指す外部アプリケーションの定義を足す。
                 // 既定の設定（インデックスの定義を持つ）の後ろに、例を置く。
                 let text = format!(
-                    "{DEFAULT_CONFIG_TEXT}\n{}\n[[external]]\nname = \"Editor\"\nexe = 'C:\\Tools\\editor.exe'\n",
+                    "{DEFAULT_CONFIG_TEXT}\n{}\n[[launch.apps]]\nname = \"Editor\"\nexe = 'C:\\Tools\\editor.exe'\n",
                     &body[..close]
                 );
                 let (s, ids) = read(&text);
@@ -529,7 +529,7 @@ mod tests {
         assert_eq!(kinds_of(&sd, "md"), ["open"]);
         assert_eq!(kinds_of(&sd, "log"), ["open", "ext:EchoArgs"]);
         let (se, ids) = read_with(e);
-        assert_eq!(ids, ["external.name_reserved"]);
+        assert_eq!(ids, ["launch.name_reserved"]);
         for ext in ["txt", "md", "log"] {
             assert_eq!(kinds_of(&se, ext), kinds_of(&sd, ext), "e: {ext}");
         }
