@@ -313,6 +313,10 @@ impl App {
             (false, true) => {
                 if let Some(icons) = &mut self.icons {
                     icons.save_now();
+                    // 破棄の前に、書き込みの失敗と読み込みの結果を取り出す（取り出さないと、通知もログも残らない）。
+                    let (shown, logged) = icons.poll();
+                    diags.extend(shown);
+                    diags.extend(logged);
                 }
                 self.icons = None;
                 self.shell_notify = None;

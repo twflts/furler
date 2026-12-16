@@ -92,6 +92,8 @@ pub struct Icons {
     want_location: Arc<AtomicBool>,
     /// 保存のファイル（`smooth_cached` で縮小し、保存先が決まる間だけ持つ。 `ui/12.13`）。
     disk: Option<IconDisk>,
+    /// 保存先を手放すとき（縮小しなくなった）の書き込みの失敗。 次の `poll` が、警告として返す（全体レビュー WIN-12）。
+    carried_write_failure: bool,
     hwnd: HWND,
 }
 
@@ -373,6 +375,7 @@ impl Icons {
             tx,
             want_location,
             disk: None,
+            carried_write_failure: false,
             hwnd,
         })
     }
@@ -467,10 +470,12 @@ impl Icons {
                 disk.spawn_load();
                 self.disk = Some(disk);
             }
-            (Some(old), None) => {
+            (Some(mut old), None) => {
                 // 縮小しなくなった（同じ大きさの画像がある）場合は、それまでの変更を書いてから止める。
+                // このスレッドで書き（保存先は、この後に破棄する）、失敗を、次の `poll` で返す。
                 if scaling == IconScaling::SmoothCached && d.store.dirty_since().is_some() {
-                    old.save(d.store.encode(MAX_FILE_BYTES), true);
+                    old.save(d.store.encode(MAX_FILE_BYTES), false);
+                    self.carried_write_failure |= old.take_write_failure();
                 }
             }
             (None, None) => {}
@@ -486,6 +491,9 @@ impl Icons {
     /// ログだけに残す診断。
     pub fn poll(&mut self) -> (Vec<Diag>, Vec<Diag>) {
         let (mut shown, mut logged) = (Vec::new(), Vec::new());
+        if std::mem::take(&mut self.carried_write_failure) {
+            shown.push(Diag::new(UiDiag::IconCacheWriteFailed, Detail::None));
+        }
         let Some(disk) = self.disk.as_mut() else {
             return (shown, logged);
         };
