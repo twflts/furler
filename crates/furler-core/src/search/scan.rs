@@ -9,6 +9,7 @@ use super::matcher::Matcher;
 use super::mode::KindFilter;
 use crate::index::config::SearchTarget;
 use crate::index::set::IndexView;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 中断を確認する項目の間隔。
@@ -25,6 +26,8 @@ struct ItemEval<'a> {
     target: SearchTarget,
     /// 部分一致で、パスを含む対象のとき: 語ごと（`\` を含まない語だけ）の、ディレクトリのパスに含まれるか。
     dir_hits: Vec<Option<Vec<bool>>>,
+    /// 項目ごとに組み立てる、小文字のパスの作業領域。 項目ごとに確保しない（全体レビュー SRCH-14）。
+    path_buf: RefCell<String>,
 }
 
 impl<'a> ItemEval<'a> {
@@ -55,6 +58,7 @@ impl<'a> ItemEval<'a> {
             matcher,
             target,
             dir_hits,
+            path_buf: RefCell::new(String::new()),
         }
     }
 
@@ -70,7 +74,8 @@ impl<'a> ItemEval<'a> {
                     && let Some(finders) = self.matcher.substring_finders()
                 {
                     // 区切りを含む語は、項目ごとに 1 回だけパスを組み立てる（全体レビュー S7）。
-                    let mut full: Option<String> = None;
+                    let mut full = self.path_buf.borrow_mut();
+                    let mut built = false;
                     return finders
                         .iter()
                         .zip(&self.dir_hits)
@@ -81,28 +86,36 @@ impl<'a> ItemEval<'a> {
                                 true
                             }
                             Some(_) => f.find(name.as_bytes()).is_some(),
-                            None => f
-                                .find(
-                                    full.get_or_insert_with(|| self.full_lower(dir, name))
-                                        .as_bytes(),
-                                )
-                                .is_some(),
+                            None => {
+                                if !built {
+                                    self.fill_full_lower(&mut full, dir, name);
+                                    built = true;
+                                }
+                                f.find(full.as_bytes()).is_some()
+                            }
                         });
                 }
-                self.matcher.matches_text(&self.full_lower(dir, name))
+                let mut full = self.path_buf.borrow_mut();
+                self.fill_full_lower(&mut full, dir, name);
+                self.matcher.matches_text(&full)
             }
         }
     }
 
-    fn full_lower(&self, dir: u32, name: &str) -> String {
+    /// 項目の小文字のパス（ディレクトリのパス、区切り、名前）を、`buf` に組み立てる。
+    fn fill_full_lower(&self, buf: &mut String, dir: u32, name: &str) {
+        buf.clear();
         match self.view.dir_paths() {
             Some(paths) => {
                 // 根（`c:\`）の直下は、区切りを足さない（`item_full_path` と同じ規則。 全体レビュー S2）。
                 let d = paths.lower_str(dir);
-                let sep = if d.ends_with('\\') { "" } else { "\\" };
-                format!("{d}{sep}{name}")
+                buf.push_str(d);
+                if !d.ends_with('\\') {
+                    buf.push('\\');
+                }
+                buf.push_str(name);
             }
-            None => name.to_string(),
+            None => buf.push_str(name),
         }
     }
 }

@@ -95,6 +95,7 @@ Keep the previous input box brush until the next rebuild, free both brushes at e
 Report an icon cache write failure that occurs when the cache is given up on a reload (WIN-12).
 Bring the watcher design in line with the code (module list, signatures, `Modified`) and describe real-time watching and its warnings in both READMEs (WATCH-19).
 Keep the rebuilt child lists in the cache during a differential scan, so a compaction in the middle of the scan no longer makes it quadratic in the number of folders (IDX-03, WATCH-07).
+Reuse one buffer for the lower-case path of each item when searching by path with a backslash term or a wildcard; 500,000 items went from 65-78 ms to 2.6-9 ms (SRCH-14).
 
 
 ## [0.1.0] - 2026-12-11

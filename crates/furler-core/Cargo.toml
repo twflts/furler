@@ -37,3 +37,8 @@ workspace = true
 [[test]]
 name = "index_perf"
 path = "perf/index_perf.rs"
+
+# 検索の性能の測定（`nfr/3.5`）。 `--ignored` で実行する。
+[[test]]
+name = "search_perf"
+path = "perf/search_perf.rs"
