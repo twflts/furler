@@ -145,8 +145,8 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 設定の再設計（`verify_config_redesign.ps1`。 config-redesign 2、6、10）:
 
 - CR-OLD-START、CR-OLD-WARN、CR-OLD-NOINDEX: 旧い構文の設定（`configs\legacy\config_redesign_old.toml`）でも起動して表示でき、旧キーの診断（`config.migrated_key`）と、インデックス 0 件の診断（`index.none_valid`）が出る。 判定: `checks.csv`
-- CR-OLD-STATUS: 状態の行に、旧い設定が見つかったことが、1 件だけ表示される。 判定: MANUAL（`N1.png`）
-- CR-NEW-CLEAN、CR-NEW-FOUND: 変換した設定（`config_redesign_new.toml`）に F5 で読み直すと、旧キーの診断が出ず、`furler_runapp` が見つかる（N1 の空の一覧と違う）。 判定: `checks.csv`、`diff_list`
+- CR-OLD-STATUS: 状態の行に、旧い設定が見つかったことが、最新の警告として表示される（インデックス 0 件の警告に隠れない）。 判定: MANUAL（`N1.png`）
+- CR-NEW-CLEAN、CR-NEW-FOUND: 変換した設定（`config_redesign_new.toml`）に F5 で読み直すと、旧キーの診断が出ず、`furler_runapp` が見つかる（選択した候補のパスを、クリップボード経由で読む。 一覧の大きさが N1 と違うため、画像では比べない）。 判定: `checks.csv`
 - CR-BLOCK、CR-PASS-BASE、CR-PASSTHROUGH: `block` のキーは、入力欄に渡らない。 既定の C-a は先頭へ動き、`passthrough` の C-a は動かない。 Ctrl の送信が効かない環境では、MANUAL。 判定: `checks.csv`
 - CR-CLASSIC-LOOK、CR-MODERN-LOOK: 背景の素材なしの `classic`、`modern` の見た目が、0.1.1 のビルドの撮影と同じ。 判定: MANUAL（`N6_classic.png`、`N6_modern.png`）
 

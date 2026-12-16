@@ -13,6 +13,3 @@ include = ["*.exe"]
 
 [keys.bindings]
 C-a = "passthrough"
-
-[ui.list]
-rows = 8

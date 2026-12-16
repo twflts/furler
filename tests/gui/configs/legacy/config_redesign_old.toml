@@ -10,8 +10,5 @@ search_target = "name"
 dir = '%TEMP%\furler-v2\ui\apps'
 include = ["*.exe"]
 
-[ui]
-rows = 8
-
 [keys]
 "C-z" = "none"

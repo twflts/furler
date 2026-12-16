@@ -12,6 +12,3 @@ include = ["*.exe"]
 
 [ui]
 style = "modern"
-
-[ui.list]
-rows = 8

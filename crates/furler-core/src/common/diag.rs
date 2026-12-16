@@ -254,17 +254,23 @@ impl Diag {
 }
 
 /// 識別子ごとの最初の診断だけを、順序を保って残す（画面用。 `DiagBag::shown` と同じ規則。 ログには、すべてを残す）。
+///
+/// 旧キーの診断（`config.migrated_key`）は、末尾に移す。 状態の行は、最新の警告を表示するため、旧い設定が見つかったことが、
+/// 旧い設定の結果として起きる別の警告（例: 有効なインデックスがない）に隠れないようにする（`config-redesign/2.4`。
+/// 実機の確認で、インデックス 0 件の警告だけが見えた）。
 #[must_use]
 pub fn first_per_id(diags: Vec<Diag>) -> Vec<Diag> {
     let mut seen: Vec<&'static str> = Vec::new();
-    diags
+    let (mut migrated, mut others): (Vec<Diag>, Vec<Diag>) = diags
         .into_iter()
         .filter(|d| {
             let first = !seen.contains(&d.id);
             seen.push(d.id);
             first
         })
-        .collect()
+        .partition(|d| d.id == CommonDiag::ConfigMigratedKey.id());
+    others.append(&mut migrated);
+    others
 }
 
 /// 診断を集める。 同じ識別子は、画面では 1 回だけ数える。 ログには、すべてを渡す。
@@ -632,6 +638,31 @@ mod tests {
         assert_eq!(out[0].detail, Detail::Line(1));
         assert_eq!(out[1].id, "store.corrupt");
         assert!(first_per_id(Vec::new()).is_empty());
+    }
+
+    /// config-redesign/2.4: 旧キーの診断は、画面の警告の末尾（状態の行に表示される最新の位置）に移る。 ほかの順序は保つ。
+    #[test]
+    fn config_redesign_2_4_the_migrated_key_diagnostic_is_the_latest_on_the_screen() {
+        let moved = |new| {
+            Diag::new(
+                CommonDiag::ConfigMigratedKey,
+                Detail::Moved {
+                    old: SafeText::from_config("old"),
+                    new,
+                },
+            )
+        };
+        let list = vec![
+            moved("a"),
+            Diag::new(CommonDiag::ConfigUnknownKey, Detail::Line(1)),
+            moved("b"),
+            Diag::new(CommonDiag::StoreCorrupt, Detail::None),
+        ];
+        let ids: Vec<&str> = first_per_id(list).iter().map(|d| d.id).collect();
+        assert_eq!(
+            ids,
+            ["config.unknown_key", "store.corrupt", "config.migrated_key"]
+        );
     }
 
     #[test]

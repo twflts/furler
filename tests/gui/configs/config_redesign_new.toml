@@ -13,6 +13,3 @@ include = ["*.exe"]
 
 [keys.bindings]
 C-z = "block"
-
-[ui.list]
-rows = 8

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   設定（tests\gui\configs\。 インデックスは %TEMP%\furler-v2\ui\apps の exe）:
-    legacy\config_redesign_old.toml  0.1.x の構文（default_index、[[index]]、rows、[keys] の "none"）
+    legacy\config_redesign_old.toml  0.1.x の構文（default_index、[[index]]、[keys] の "none"）
     config_redesign_new.toml         上を furler-inspect --migrate-config で変換した内容（既定のキー + C-z を block）
     config_redesign_pass.toml        C-a を passthrough にする
     config_redesign_classic.toml     classic、背景の素材なし
@@ -13,7 +13,7 @@
   手順と期待:
     N1  旧い構文で起動し、furler_runapp を入力する    → 旧キーの診断（config.migrated_key）が出る。 インデックスは 0 件（index.none_valid）。
                                                        Furler は起動して表示できる。 検索結果は空
-    N2  新しい構文に、F5 で読み直す                    → 旧キーの診断が出ない。 furler_runapp が見つかる（N1 と違う）
+    N2  新しい構文に、F5 で読み直す                    → 旧キーの診断が出ない。 furler_runapp が見つかる（選択した候補のパスで判定）
     N3  C-z（block）                                   → 入力した文字が、取り消されない（block は、入力欄にも渡さない）
     N4  既定のキーで C-a                               → カーソルが先頭へ動く（選択 0,0）
     N5  C-a を passthrough にして F5、C-a              → 先頭へ動かない（既定の割り当てが外れ、入力欄の通常の処理になる）
@@ -68,22 +68,25 @@ try {
   $migrated = Get-IdCount $logN1 'config.migrated_key'
   $noIndex = Get-IdCount $logN1 'index.none_valid'
   Test-Check 'CR-OLD-START' "$Req/2.6" '旧い構文の設定でも、Furler が起動して、ウィンドウを表示できる' '表示される' "表示: $visible" $visible
-  Test-Check 'CR-OLD-WARN' "$Req/2.1 $Req/2.3" '旧キーの診断（config.migrated_key）が、ログに出る（旧キーは default_index、index、ui.rows、keys の none など）' '1 件以上' "$migrated 件" ($migrated -ge 1)
+  Test-Check 'CR-OLD-WARN' "$Req/2.1 $Req/2.3" '旧キーの診断（config.migrated_key）が、ログに出る（旧キーは default_index、index、keys の none など）' '1 件以上' "$migrated 件" ($migrated -ge 1)
   Test-Check 'CR-OLD-NOINDEX' "$Req/2.6" '旧い設定だけで、新しいインデックスの定義がないとき、インデックスは 0 件（index.none_valid）' '1 件以上' "$noIndex 件" ($noIndex -ge 1)
-  Add-Check 'CR-OLD-STATUS' "$Req/2.4" '状態の行に、旧い設定が見つかったことと、ログを参照することが、1 件だけ表示される（N1.png）' '表示される' 'N1.png を見て判断する' 'MANUAL'
+  Add-Check 'CR-OLD-STATUS' "$Req/2.4" '状態の行に、旧い設定が見つかったこと（A setting from an older version was not read...）が、最新の警告として表示される（N1.png。 総数は (N warnings)）' '表示される' 'N1.png を見て判断する' 'MANUAL'
 
   Write-Info '[N2] 新しい構文の設定に再読み込み'
   Set-Case 'config_redesign_new.toml'
   $logN2 = Get-LogLength
   Invoke-Reload -WaitMs $ScanMs
-  Search-AndShot 'N2' $Query
   $migratedN2 = Get-IdCount $logN2 'config.migrated_key'
   Test-Check 'CR-NEW-CLEAN' "$Req/3.7" '変換した設定の読み込みで、旧キーの診断が出ない' '0 件' "$migratedN2 件" ($migratedN2 -eq 0)
-  Add-ImageCheck 'CR-NEW-FOUND' "$Req/2.6" '新しい構文では、furler_runapp が見つかる（N1 の空の一覧と違う）' 'diff_list' 'N1' 'N2' 'diff'
-
-  Write-Info '[N3] C-z（block）'
+  # 修飾キーの送信の方法を決める（既定のキー。 Ctrl+A でカーソルが先頭へ動くか）。 直後の選択を、N4 の前提に使う。
   $modOk = Find-ModifierMethod
   $baseSel = Get-Selection
+  Search-AndShot 'N2' $Query
+  # 一覧の大きさは、結果の件数で変わり、N1 と画像で比べられない。 選択した候補のパスを、クリップボード経由で読む。
+  $foundPath = if ($modOk) { Get-SelectedPathViaClipboard } else { '' }
+  Test-Check 'CR-NEW-FOUND' "$Req/2.6" '新しい構文では、furler_runapp が見つかる（選択した候補のパスが furler_runapp.exe）' 'furler_runapp.exe で終わる' "'$foundPath'" ($modOk -and $foundPath -like '*furler_runapp.exe')
+
+  Write-Info '[N3] C-z（block）'
   if ($modOk) {
     Reset-Query 'abc'
     Send-Chord 0x5A @($VK.Ctrl)
