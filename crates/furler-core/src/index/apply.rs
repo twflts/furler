@@ -166,18 +166,23 @@ fn remove_path(data: &mut IndexData, path: &str) {
 }
 
 /// 種別が分からないイベントの種別と属性を決める。 `known` があればそれ、なければ、`probe` で調べ、
-/// 存在しなければ、ファイルとして扱う。
+/// 存在しなければ、ファイルとして扱う。 孤立したサロゲートを含む名前は、元の UTF-16 で調べる
+/// （置換した名前のパスは、存在しない）。
 fn resolve_kind(
     kind: Option<EntryKind>,
     attrs: Attrs,
-    path: &str,
+    path: &EventPath,
     probe: &mut dyn Probe,
     known: Option<EntryKind>,
 ) -> (EntryKind, Attrs) {
     if let Some(k) = kind.or(known) {
         return (k, attrs);
     }
-    probe.probe(path).unwrap_or((EntryKind::File, attrs))
+    let found = match &path.exact {
+        Some(units) => probe.probe_exact(&path.text, units),
+        None => probe.probe(&path.text),
+    };
+    found.unwrap_or((EntryKind::File, attrs))
 }
 
 /// イベントの列を適用する。
@@ -192,7 +197,7 @@ pub fn apply_batch(
     for ev in events {
         match ev {
             ChangeEvent::Added { path, kind, attrs } => {
-                let (kind, attrs) = resolve_kind(*kind, *attrs, &path.text, probe, None);
+                let (kind, attrs) = resolve_kind(*kind, *attrs, path, probe, None);
                 apply_added(data, cap, defs, path, kind, attrs, probe, &mut out);
             }
             ChangeEvent::Removed { path } => {
@@ -281,7 +286,7 @@ fn apply_renamed(
         (None, Some(f)) => f.attrs(attrs.hidden),
         _ => attrs,
     };
-    let (kind, attrs) = resolve_kind(kind, attrs, &to.text, probe, known);
+    let (kind, attrs) = resolve_kind(kind, attrs, to, probe, known);
     rename_entry(
         data, cap, defs, from, to, kind, attrs, from_node, probe, out,
     );

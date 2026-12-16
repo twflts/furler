@@ -1149,3 +1149,76 @@ fn index_9_2_a_move_across_definitions_judges_with_the_inherited_attributes() {
     assert!(h.data.find_item_by_path("C:\\r\\b\\s.dat").is_none());
     h.assert_consistent("move across definitions");
 }
+
+// ---- 孤立したサロゲートを含む名前の種別の確認（IDX-10） ----
+
+/// 確認の処理の呼び出しを記録する。 `probe_exact` だけが、ディレクトリを返す。
+#[derive(Default)]
+struct ExactProbe {
+    probe_calls: usize,
+    exact_seen: Vec<Vec<u16>>,
+}
+
+impl super::event::Probe for ExactProbe {
+    fn probe(&mut self, _path: &str) -> Option<(EntryKind, Attrs)> {
+        self.probe_calls += 1;
+        None
+    }
+
+    fn probe_exact(&mut self, _path: &str, exact: &[u16]) -> Option<(EntryKind, Attrs)> {
+        self.exact_seen.push(exact.to_vec());
+        Some((EntryKind::Dir, Attrs::default()))
+    }
+}
+
+fn lone_surrogate_path(text: &str) -> EventPath {
+    EventPath {
+        text: text.to_string(),
+        exact: Some(vec![0x61, 0xD800].into_boxed_slice()),
+    }
+}
+
+#[test]
+fn index_10_an_added_event_without_a_kind_probes_the_exact_name() {
+    let cap = Arc::new(CapCounter::new(1_000));
+    let mut data = IndexData::new(Arc::clone(&cap), false);
+    let mut probe = ExactProbe::default();
+    let o = Options {
+        include_dirs: true,
+        ..Options::default()
+    };
+    let _ = apply_batch(
+        &mut data,
+        &cap,
+        &[def(MatchTarget::Name, &[], &[], o)],
+        &[ChangeEvent::Added {
+            path: lone_surrogate_path("C:\\r\\a\u{FFFD}"),
+            kind: None,
+            attrs: Attrs::default(),
+        }],
+        &mut probe,
+    );
+    assert_eq!(probe.exact_seen, vec![vec![0x61, 0xD800]]);
+    assert_eq!(probe.probe_calls, 0);
+}
+
+#[test]
+fn index_10_a_renamed_event_without_a_kind_probes_the_exact_new_name() {
+    let cap = Arc::new(CapCounter::new(1_000));
+    let mut data = IndexData::new(Arc::clone(&cap), false);
+    let mut probe = ExactProbe::default();
+    let _ = apply_batch(
+        &mut data,
+        &cap,
+        &[def(MatchTarget::Name, &[], &[], Options::default())],
+        &[ChangeEvent::Renamed {
+            from: EventPath::new("C:\\r\\old"),
+            to: lone_surrogate_path("C:\\r\\a\u{FFFD}"),
+            kind: None,
+            attrs: Attrs::default(),
+        }],
+        &mut probe,
+    );
+    assert_eq!(probe.exact_seen, vec![vec![0x61, 0xD800]]);
+    assert_eq!(probe.probe_calls, 0);
+}

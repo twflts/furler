@@ -83,6 +83,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Quitting Furler while the icon cache (`icons.bin`) is being saved in the background now waits for the save to finish, and a leftover `icons.bin.tmp` from an interrupted save is removed at the next start.
 Report `watch.disabled` when the file watcher cannot start, and cancel a running scan first when stopping, with the stop and cancel flags written under the queue lock (WATCH-08, WATCH-09).
 Add the long-path prefix to a child of a drive root when probing a lone-surrogate name, check the 32,767-unit limit after the prefix is added, and leave a UNC path without a server name unchanged (WATCH-11, WATCH-19).
+Probe the exact UTF-16 name when an Added or Renamed event has no kind and its name contains a lone surrogate; document that folders with such names are handled by their replaced name (IDX-10).
 
 
 ## [0.1.0] - 2026-12-11
