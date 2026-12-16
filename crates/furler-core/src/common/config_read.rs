@@ -417,8 +417,38 @@ impl<'a> Section<'a> {
         let p = self.mark(key);
         match self.get(key) {
             None => None,
-            Some(Value::String(s)) if s == "auto" => None,
+            Some(Value::String(s)) if s.trim().eq_ignore_ascii_case("auto") => None,
             Some(Value::Integer(n)) if range.contains(n) => Some(*n),
+            Some(_) => {
+                self.invalid(&p, bag);
+                None
+            }
+        }
+    }
+
+    /// 固定の語彙の列挙値の項目。 前後の空白を除き、ASCII の大文字と小文字を区別せずに、`names` と照合する
+    /// （`config-redesign/11.1`）。 省略は `None`（警告なし）。 文字列でない値と、未知の名前は、その項目だけを
+    /// `None`（呼び出し側が既定値にする）にして、`config.invalid_value` を出す（`11.5`）。
+    pub fn get_enum<T: Copy>(
+        &self,
+        key: &str,
+        names: &[(&str, T)],
+        bag: &mut DiagBag,
+    ) -> Option<T> {
+        let p = self.mark(key);
+        match self.get(key) {
+            None => None,
+            Some(Value::String(s)) => {
+                let wanted = s.trim();
+                let found = names
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+                    .map(|(_, value)| *value);
+                if found.is_none() {
+                    self.invalid(&p, bag);
+                }
+                found
+            }
             Some(_) => {
                 self.invalid(&p, bag);
                 None
@@ -665,6 +695,60 @@ mod tests {
         assert_eq!(s.get_opt_int("b", 0..=8, &mut bag), None);
         assert_eq!(s.get_opt_int("c", 0..=8, &mut bag), None);
         assert_eq!(bag.all().len(), 2);
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Mode {
+        Off,
+        On,
+    }
+
+    const MODES: &[(&str, Mode)] = &[("off", Mode::Off), ("on", Mode::On)];
+
+    /// config-redesign/11.1: 列挙値は、前後の空白を除き、ASCII の大文字と小文字を区別せずに読む。
+    #[test]
+    fn config_redesign_11_1_get_enum_trims_and_ignores_ascii_case() {
+        let (d, _) = doc("a = \"on\"\nb = \"  ON \"\nc = \"\\tOff\\n\"\n");
+        let mut bag = DiagBag::new();
+        let s = d.root();
+        assert_eq!(s.get_enum("a", MODES, &mut bag), Some(Mode::On));
+        assert_eq!(s.get_enum("b", MODES, &mut bag), Some(Mode::On));
+        assert_eq!(s.get_enum("c", MODES, &mut bag), Some(Mode::Off));
+        assert!(bag.all().is_empty(), "{:?}", bag.all());
+    }
+
+    /// config-redesign/11.5: 省略は警告なしの `None`。 未知の値と型の誤りは、その項目だけ `None` にして警告する。
+    #[test]
+    fn config_redesign_11_5_get_enum_warns_only_on_unknown_values_and_type_errors() {
+        let (d, _) = doc("unknown = \"maybe\"\ntyped = 1\nempty = \"\"\nfull = \"ＯＮ\"\n");
+        let mut bag = DiagBag::new();
+        let s = d.root();
+        assert_eq!(s.get_enum("missing", MODES, &mut bag), None);
+        assert!(bag.all().is_empty());
+        for key in ["unknown", "typed", "empty", "full"] {
+            assert_eq!(s.get_enum(key, MODES, &mut bag), None, "{key}");
+        }
+        assert_eq!(bag.all().len(), 4, "one warning per bad item");
+        assert!(bag.all().iter().all(|d| d.id == "config.invalid_value"));
+    }
+
+    /// config-redesign/11.1: 「auto」も、前後の空白と大文字小文字を区別しない。 整数と範囲の規則は、変わらない。
+    #[test]
+    fn config_redesign_11_1_auto_is_trimmed_and_case_insensitive() {
+        let (d, _) = doc("a = \"auto\"\nb = \" AUTO \"\nc = \"automatic\"\nd = 20\ne = 99\n");
+        let mut bag = DiagBag::new();
+        let s = d.root();
+        assert_eq!(s.get_auto_or_int("a", 12..=64, &mut bag), None);
+        assert_eq!(s.get_auto_or_int("b", 12..=64, &mut bag), None);
+        assert!(bag.all().is_empty());
+        assert_eq!(s.get_auto_or_int("c", 12..=64, &mut bag), None);
+        assert_eq!(s.get_auto_or_int("d", 12..=64, &mut bag), Some(20));
+        assert_eq!(s.get_auto_or_int("e", 12..=64, &mut bag), None);
+        assert_eq!(
+            bag.all().len(),
+            2,
+            "an unknown word and an out-of-range number"
+        );
     }
 
     #[test]
