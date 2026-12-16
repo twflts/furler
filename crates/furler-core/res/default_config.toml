@@ -126,22 +126,25 @@ include = ["*.lnk", "*.url"]
 
 # ---- Window --------------------------------------------------------------
 # [ui]
-# rows = 10               # number of result rows (1-30)
-# icons = true
-# icon_size = "auto"      # "auto" (the largest standard size that fits the result text) or pixels at 96 DPI (12-64)
-# icon_min_size = 16      # the smallest icon size for "auto" (12-64)
-# icon_scaling = "smooth_cached"  # how to shrink an icon when Windows has no image of that size:
-#                                 # "fast" (jagged), "smooth" (smooth, slower), "smooth_cached" (smooth, kept and saved),
-#                                 # "none" (no shrinking; a smaller image is centered)
-# icon_cache_entries = 256        # shrunk icons kept in memory for "smooth_cached" (32-65536)
-# icon_cache_dir = '%LOCALAPPDATA%\Furler\icon_cache'   # where "smooth_cached" saves shrunk icons (a drive path)
 # close_on_blur = false   # hide the window when another window becomes active
 # style = "modern"        # "modern" (close to the Windows 11 look) or "classic" (the look of earlier versions)
 # theme = "system"        # "system", "light" or "dark"
 # ime_live = false        # true: update the results while an IME is converting
-# unreadable_warning = true          # show the "Some folders could not be read" warning (false: log only)
-#                                    # the log lists up to 20 of those folders, as "scan.skipped_folder" lines
-# unreadable_warning_seconds = 10    # how long the warning stays while the window is open (0: until it is resolved)
+#
+# [ui.icons]
+# enabled = true
+# size = "auto"           # "auto" (the largest standard size that fits the result text) or pixels at 96 DPI (12-64)
+# min_size = 16           # the smallest icon size for "auto" (12-64)
+# scaling = "smooth_cached"       # how to shrink an icon when Windows has no image of that size:
+#                                 # "fast" (jagged), "smooth" (smooth, slower), "smooth_cached" (smooth, kept and saved),
+#                                 # "none" (no shrinking; a smaller image is centered)
+# cache_entries = 256             # shrunk icons kept in memory for "smooth_cached" (32-65536)
+# cache_dir = '%LOCALAPPDATA%\Furler\icon_cache'   # where "smooth_cached" saves shrunk icons (a drive path)
+#
+# [ui.warnings]
+# unreadable = true               # show the "Some folders could not be read" warning (false: log only)
+#                                 # the log lists up to 20 of those folders, as "scan.skipped_folder" lines
+# unreadable_seconds = 10         # how long the warning stays while the window is open (0: until it is resolved)
 
 # ---- Appearance ----------------------------------------------------------
 # Fonts, colors and spacing. Every item is optional. An item that is not set inherits, in this
@@ -185,7 +188,11 @@ include = ["*.lnk", "*.url"]
 # gap = 8                                 # between the input box, the list and the status line (0-32)
 # corner = "round"                        # "system" (the Windows default), "round", "small" or "square"
 #                                         # ("modern": "round", "classic": "system")
-# backdrop = "none"                       # "none", "mica", "acrylic", "mica_alt" (Windows 11 2022 Update or later),
+# remember_position = false              # true: remember where you move the window, for each monitor
+# title_bar = false                       # true: show the Windows title bar (drag it, or the window frame, to move the window)
+#
+# [ui.backdrop]
+# type = "none"                           # "none", "mica", "acrylic", "mica_alt" (Windows 11 2022 Update or later),
 #                                         # "transparent" or "layered" (see through to the windows and wallpaper behind)
 #                                         # Microsoft: Mica is for long-lived windows; Acrylic is for transient surfaces such
 #                                         # as flyouts, which is closer to this launcher. With Acrylic, accent-colored text is
@@ -203,8 +210,6 @@ include = ["*.lnk", "*.url"]
 # window_opacity = 80                     # with "layered": opacity of the whole window, in percent (10-100)
 # margin_opacity = 0                      # default for the margins: the window padding and the gaps, split in half
 #                                         # between the areas (default: background_opacity, then 0)
-# remember_position = false              # true: remember where you move the window, for each monitor
-# title_bar = false                       # true: show the Windows title bar (drag it, or the window frame, to move the window)
 #
 # [ui.input]
 # border_width = 1                        # input box border (0-8; default: [ui.window] border_width, then the style)
@@ -228,6 +233,7 @@ include = ["*.lnk", "*.url"]
 # caret = "#FFFFFF"                       # the text cursor (default: the input text color). Only in [ui.input.colors]
 #
 # [ui.list]
+# rows = 10                               # number of result rows (1-30)
 # row_padding = 4                         # above and below each result (0-16)
 # line_spacing = 8                        # added to the text height (0-32)
 # row_height = "auto"                     # height of each result: "auto" or pixels (12-128)

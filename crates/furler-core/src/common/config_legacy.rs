@@ -40,6 +40,30 @@ pub static LEGACY_KEYS: &[LegacyKey] = &[
     legacy("args_ext", "launch.extensions"),
     // キー割り当て（`[keys]` 直下の旧い割り当ては、`report_legacy_chords` が扱う）
     legacy("keys.external", "keys.apps"),
+    // UI（アイコン、警告、候補の行数、背景の素材と透過）
+    LegacyKey {
+        old: "ui.icons",
+        new: "ui.icons.enabled",
+        when: LegacyWhen::Bool,
+    },
+    legacy("ui.icon_size", "ui.icons.size"),
+    legacy("ui.icon_min_size", "ui.icons.min_size"),
+    legacy("ui.icon_scaling", "ui.icons.scaling"),
+    legacy("ui.icon_cache_entries", "ui.icons.cache_entries"),
+    legacy("ui.icon_cache_dir", "ui.icons.cache_dir"),
+    legacy("ui.unreadable_warning", "ui.warnings.unreadable"),
+    legacy(
+        "ui.unreadable_warning_seconds",
+        "ui.warnings.unreadable_seconds",
+    ),
+    legacy("ui.rows", "ui.list.rows"),
+    legacy("ui.window.backdrop", "ui.backdrop.type"),
+    legacy(
+        "ui.window.background_opacity",
+        "ui.backdrop.background_opacity",
+    ),
+    legacy("ui.window.margin_opacity", "ui.backdrop.margin_opacity"),
+    legacy("ui.window.window_opacity", "ui.backdrop.window_opacity"),
     // 検索（`regex_and` は、旧は真偽値、新は文字列。 真偽値のときだけ旧キー）
     LegacyKey {
         old: "search.regex_and",

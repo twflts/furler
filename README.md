@@ -80,7 +80,7 @@ These are the tables and keys you can set. The section in the right column expla
 | `[search]`                                 | Search method and search text limits                      | [Search](#search)                                                               |
 | `[history]`                                | Ranking by history                                        | [History](#history)                                                             |
 | `[ui]`                                     | Row count, icon display and size, theme, warnings         | [Window and appearance](#window-and-appearance)                                 |
-| `[ui.window]`                              | Saved position, title bar, padding, border                | [Window and appearance](#window-and-appearance)                                 |
+| `[ui.window]`, `[ui.backdrop]`             | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
 | `[ui.font]`, `[ui.colors]`                 | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
 | `[ui.input]`, `[ui.list]`, `[ui.status]`   | Per-area padding, height, font, color, status row display | [Fonts](#fonts), [Colors](#colors), [Padding and heights](#padding-and-heights) |
 | `[[ui.row.line]]`, `[[ui.status.line]]`    | Formats of result rows and status rows                    | [Row and status formats](#row-and-status-formats)                               |
@@ -388,38 +388,54 @@ While `[history] enabled` is `true` (default), Furler puts frequently used and r
 
 `[ui]` specifies how the window is displayed.
 
-| Key                          | Description                                                            | Default                            |
-|------------------------------|------------------------------------------------------------------------|------------------------------------|
-| `rows`                       | Number of result rows (1 to 30)                                        | `10`                               |
-| `icons`                      | Shows icons                                                            | `true`                             |
-| `icon_size`                  | Icon size (`"auto"`, or 12 to 64)                                      | `"auto"`                           |
-| `icon_min_size`              | Minimum size when `"auto"` (12 to 64)                                  | `16`                               |
-| `icon_scaling`               | How icons are reduced (see below)                                      | `"smooth_cached"`                  |
-| `icon_cache_entries`         | Number of reduced icons kept in memory (32 to 65536)                   | `256`                              |
-| `icon_cache_dir`             | Where reduced icons are saved (a path that starts with a drive letter) | `%LOCALAPPDATA%\Furler\icon_cache` |
-| `close_on_blur`              | Closes the window when another window comes to the front               | `false`                            |
-| `style`                      | Appearance style (`"modern"`, `"classic"`; see below)                  | `"modern"`                         |
-| `theme`                      | `"system"` (follows the OS), `"light"`, `"dark"`                       | `"system"`                         |
-| `ime_live`                   | Updates the results during IME conversion too                          | `false`                            |
-| `unreadable_warning`         | Shows the "some folders cannot be read" warning                        | `true`                             |
-| `unreadable_warning_seconds` | Seconds to show that warning (0 to 3600; 0: until resolved)            | `10`                               |
+| Key             | Description                                              | Default    |
+|-----------------|----------------------------------------------------------|------------|
+| `close_on_blur` | Closes the window when another window comes to the front | `false`    |
+| `style`         | Appearance style (`"modern"`, `"classic"`; see below)    | `"modern"` |
+| `theme`         | `"system"` (follows the OS), `"light"`, `"dark"`         | `"system"` |
+| `ime_live`      | Updates the results during IME conversion too            | `false`    |
 
-The "some folders cannot be read" warning does not show folder paths. The log keeps up to 20 paths regardless of the value of `unreadable_warning` (`scan.skipped_folder`).
+`[ui.list] rows` is the number of result rows (1 to 30; default `10`).
 
-`[ui.window]` specifies the position and border of the window.
+`[ui.icons]` specifies the icons.
 
-| Key                  | Description                                                                                                                   | Default              |
-|----------------------|-------------------------------------------------------------------------------------------------------------------------------|----------------------|
-| `remember_position`  | Remembers the position to which you moved the window, for each monitor                                                        | `false`              |
-| `title_bar`          | Shows the standard Windows title bar ("Furler" and the close button)                                                          | `false`              |
-| `padding`            | Padding from the edge of the window to the content (0 to 64; in pixels at 96 DPI)                                             | Depends on the style |
-| `border_width`       | Thickness of the border that Furler draws (0 to 8; 0 means no border)                                                         | Depends on the style |
-| `gap`                | Gap between the input box, the list, and the status row (0 to 32)                                                             | Depends on the style |
-| `corner`             | Corner shape (`"system"`, `"round"`, `"small"`, `"square"`)                                                                   | Depends on the style |
-| `backdrop`           | Background material (`"none"`, `"mica"`, `"acrylic"`, `"mica_alt"`) or transparency (`"transparent"`, `"layered"`; see below) | `"none"`             |
-| `background_opacity` | Overall default opacity of the backgrounds (0 to 100 %; see below)                                                            | none                 |
-| `margin_opacity`     | Overall default opacity of the margin backgrounds (0 to 100 %; see below)                                                     | none                 |
-| `window_opacity`     | Opacity of the whole window for `backdrop = "layered"` (10 to 100 %)                                                          | `80`                 |
+| Key             | Description                                                            | Default                            |
+|-----------------|------------------------------------------------------------------------|------------------------------------|
+| `enabled`       | Shows icons                                                            | `true`                             |
+| `size`          | Icon size (`"auto"`, or 12 to 64)                                      | `"auto"`                           |
+| `min_size`      | Minimum size when `"auto"` (12 to 64)                                  | `16`                               |
+| `scaling`       | How icons are reduced (see below)                                      | `"smooth_cached"`                  |
+| `cache_entries` | Number of reduced icons kept in memory (32 to 65536)                   | `256`                              |
+| `cache_dir`     | Where reduced icons are saved (a path that starts with a drive letter) | `%LOCALAPPDATA%\Furler\icon_cache` |
+
+`[ui.warnings]` specifies the "some folders cannot be read" warning.
+
+| Key                  | Description                                                 | Default |
+|----------------------|-------------------------------------------------------------|---------|
+| `unreadable`         | Shows the "some folders cannot be read" warning             | `true`  |
+| `unreadable_seconds` | Seconds to show that warning (0 to 3600; 0: until resolved) | `10`    |
+
+The "some folders cannot be read" warning does not show folder paths. The log keeps up to 20 paths regardless of the value of `[ui.warnings] unreadable` (`scan.skipped_folder`).
+
+`[ui.window]` specifies the position and border of the window. The background material and transparency are in `[ui.backdrop]` (below).
+
+| Key                 | Description                                                                       | Default              |
+|---------------------|-----------------------------------------------------------------------------------|----------------------|
+| `remember_position` | Remembers the position to which you moved the window, for each monitor            | `false`              |
+| `title_bar`         | Shows the standard Windows title bar ("Furler" and the close button)              | `false`              |
+| `padding`           | Padding from the edge of the window to the content (0 to 64; in pixels at 96 DPI) | Depends on the style |
+| `border_width`      | Thickness of the border that Furler draws (0 to 8; 0 means no border)             | Depends on the style |
+| `gap`               | Gap between the input box, the list, and the status row (0 to 32)                 | Depends on the style |
+| `corner`            | Corner shape (`"system"`, `"round"`, `"small"`, `"square"`)                       | Depends on the style |
+
+`[ui.backdrop]` specifies the background material and transparency.
+
+| Key                  | Description                                                                                                                   | Default  |
+|----------------------|-------------------------------------------------------------------------------------------------------------------------------|----------|
+| `type`               | Background material (`"none"`, `"mica"`, `"acrylic"`, `"mica_alt"`) or transparency (`"transparent"`, `"layered"`; see below) | `"none"` |
+| `background_opacity` | Overall default opacity of the backgrounds (0 to 100 %; see below)                                                            | none     |
+| `margin_opacity`     | Overall default opacity of the margin backgrounds (0 to 100 %; see below)                                                     | none     |
+| `window_opacity`     | Opacity of the whole window for `type = "layered"` (10 to 100 %)                                                              | `80`     |
 
 - When you enable remembering the position, Furler saves the position to `%LOCALAPPDATA%\Furler\window_pos.toml`
 - `[ui.status] visible = false` hides the status row at the bottom of the window (search mode, index name, count, warnings). The window becomes shorter by that row. While it is hidden, warnings do not appear on screen and remain only in the log (`furler.log`). The default is `true`
@@ -455,13 +471,13 @@ The "some folders cannot be read" warning does not show folder paths. The log ke
 
 #### Background materials and transparency
 
-- `backdrop` set to `"mica"`, `"acrylic"`, or `"mica_alt"` shows a Windows material behind the window (Windows 11 2022 Update or later). On a Windows that does not support it, Furler shows the window without the material and warns
+- `[ui.backdrop] type` set to `"mica"`, `"acrylic"`, or `"mica_alt"` shows a Windows material behind the window (Windows 11 2022 Update or later). On a Windows that does not support it, Furler shows the window without the material and warns
     - You choose how much the material shows through with the background opacity of each part (see "Background opacity" below). By default the inside of the input box is opaque. Inside the list and the status row, Furler puts a light layer of the background color (50 % for light, 30 % for dark) over the material, and only the material shows in the outer margins. To show only the material, write `background_opacity = 0`
     - Microsoft's guidance says Mica is for windows that stay open for a long time and Acrylic is for temporary surfaces that close soon. Furler, which you call and use briefly, is closer to the Acrylic use. While the background of an area shows through on Acrylic, accent-colored text (emphasis, the input box label) is drawn in the normal text color (writing `accent` draws it in that color)
     - Padding and layout are the same with or without a material
     - Furler does not use a material during high contrast
     - While another window is in front, Windows turns Acrylic and Mica Alt into a flat gray. Mica does not change
-- `backdrop` set to `"transparent"` or `"layered"` shows the windows and the wallpaper behind Furler through it, without a material (confirmed on Windows 11 build 26300). Furler, not the window behind, receives clicks on the see-through parts
+- `[ui.backdrop] type` set to `"transparent"` or `"layered"` shows the windows and the wallpaper behind Furler through it, without a material (confirmed on Windows 11 build 26300). Furler, not the window behind, receives clicks on the see-through parts
     - `"transparent"` (main): makes only the background surfaces see-through. Text, border lines, icons, the caret, and the selected row (by default) stay opaque. You choose how much they show through with the same per-part background opacity as the materials (see "Background opacity" below). If you write nothing, a light layer of the background color applies (50 % for light, 30 % for dark; also for `classic`). Because there is no material blur, raise the opacity if a busy background makes the text hard to read. The default for the outer padding and the gaps between parts (the margins) is 0 %, so the color behind shows as a thin line. If that bothers you, write `margin_opacity` (example: `margin_opacity = 50`)
     - `"layered"` (simple): makes the whole window uniformly see-through with `window_opacity` (10 to 100 %; default 80). Text, icons, and the input box become lighter by the same ratio. Per-part opacity has no effect (Furler warns once if you write it). The implementation is small and reliable
     - The corner shape (`corner`), the dark mode, and the title bar work as they are
@@ -470,31 +486,31 @@ The "some folders cannot be read" warning does not show folder paths. The log ke
 
 #### Background opacity
 
-While a background material or `"transparent"` (`backdrop`) is in use, Furler divides the window into three sections (the input box, the result list, and the status row). For each section you can choose, from 0 to 100 (%), the opacity of the background inside the area and of the margin around it. 0 shows only the material, and 100 is opaque. Only backgrounds show through. Text, border lines, icons, and the caret are always opaque.
+While a background material or `"transparent"` (`[ui.backdrop] type`) is in use, Furler divides the window into three sections (the input box, the result list, and the status row). For each section you can choose, from 0 to 100 (%), the opacity of the background inside the area and of the margin around it. 0 shows only the material, and 100 is opaque. Only backgrounds show through. Text, border lines, icons, and the caret are always opaque.
 
 - Margins are the padding at the edge of the window (`padding`) and the gaps between parts (`gap`). The upper and lower sections each take half of a gap. The inner padding of the input box (`padding_x`, `padding_y`) belongs to the inside of the input box
 - The list section includes the row under the input box (error messages and so on). While the status row is hidden, the list section extends to the bottom edge
 
 | Key                                                          | Part                         | When not specified                                                      |
 |--------------------------------------------------------------|------------------------------|-------------------------------------------------------------------------|
-| `[ui.window] background_opacity`                             | Overall default inside areas | The style default (below)                                               |
-| `[ui.window] margin_opacity`                                 | Overall default of margins   | `[ui.window] background_opacity`                                        |
+| `[ui.backdrop] background_opacity`                           | Overall default inside areas | The style default (below)                                               |
+| `[ui.backdrop] margin_opacity`                               | Overall default of margins   | `[ui.backdrop] background_opacity`                                      |
 | `[ui.input] background_opacity`                              | Inside the input box         | The overall default                                                     |
 | `[ui.list] background_opacity`                               | Inside the list              | The overall default                                                     |
 | `[ui.status] background_opacity`                             | Inside the status row        | The overall default                                                     |
-| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.window] margin_opacity`                                            |
+| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Margin of each section       | `[ui.backdrop] margin_opacity`                                          |
 | `[ui.list] selected_background_opacity`                      | Selected row                 | `100` (for `modern`, the value of `background_opacity` if you wrote it) |
 
 - The style defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row: `"modern"`, when it uses a material or `"transparent"`, uses `50` for light and `30` for dark (a light layer of the background color). `"classic"` uses `0` (only the material) for a material, and the same `50` and `30` as `"modern"` for `"transparent"`
 - An area for which you write a background color but no opacity is painted opaque with that color, as before (the overall background color makes the margins opaque too). If you write both a color and an opacity, that color becomes semi-transparent
 - With `selected_background_opacity = 0`, you can tell the selected row only by its text color (`selected_foreground`)
 - Windows draws the material of the title bar (`title_bar = true`), so opacity does not apply to it
-- If you write an opacity while no background material is in use (`backdrop = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
+- If you write an opacity while no background material is in use (`type = "none"` or `"layered"`, or Windows does not support it), Furler warns once that it is not used
 - If you set every part to `100`, Furler warns once that the material is not visible
 
 ```toml
-[ui.window]
-backdrop = "mica"
+[ui.backdrop]
+type = "mica"
 background_opacity = 70        # 70 % inside the input box, the list, and the status row
 margin_opacity = 30            # 30 % for the surrounding margins
 
@@ -631,9 +647,9 @@ Write padding and gap values in pixels at 96 DPI. They scale with the DPI of the
 
 - If you omit `[ui.input] border_width`, it inherits `[ui.window] border_width` (or, if neither is set, the default of the style). The ranges of `[ui.status]` are the same as those of `[ui.list]`
 
-The icon size (`[ui] icon_size`) and the heights of rows and the input box are also written in pixels at 96 DPI.
+The icon size (`[ui.icons] size`) and the heights of rows and the input box are also written in pixels at 96 DPI.
 
-- `icon_size = "auto"` uses the largest standard size (16, 20, 24, 32, 40, 48, 64) that is not above the text height of the list. It does not go below `icon_min_size`
+- `size = "auto"` uses the largest standard size (16, 20, 24, 32, 40, 48, 64) that is not above the text height of the list. It does not go below `min_size`
 - `row_height = "auto"` uses the larger of the text height plus the line spacing and the icon size
 - `height = "auto"` is derived from the text height, the top and bottom padding, and the border
 - If the height you specify is too small to draw the text (and, for rows, the icon) without clipping, Furler rounds it up to the required height and shows a warning
@@ -644,10 +660,10 @@ When Windows has an image of the same size as the size at which the icon is draw
 |-------------------|--------------------------------------------------------------------------------|-----------------------|
 | `"fast"`          | Reduces with a Windows drawing function. The fastest                           | Rough edges           |
 | `"smooth"`        | Reduces by area averaging. Reduces every time it draws                         | Smooth                |
-| `"smooth_cached"` | Same as `"smooth"`. Keeps the reduced icons and saves them to `icon_cache_dir` | Smooth                |
+| `"smooth_cached"` | Same as `"smooth"`. Keeps the reduced icons and saves them to `cache_dir`      | Smooth                |
 | `"none"`          | Does not reduce. Draws an image not larger than the drawing size at the center | Sharp (drawn smaller) |
 
-`"smooth_cached"` keeps up to `icon_cache_entries` reduced icons in memory (up to 256 MiB of pixels in total) and saves them to `icons.bin` in `icon_cache_dir`. After the next launch, Furler uses the saved icons. It keeps identical icons (such as `.txt` files with the same association) as one. When a file that has an icon is updated, Furler reduces the icon again. If you delete `icons.bin`, Furler recreates it the next time it reduces icons.
+`"smooth_cached"` keeps up to `cache_entries` reduced icons in memory (up to 256 MiB of pixels in total) and saves them to `icons.bin` in `cache_dir`. After the next launch, Furler uses the saved icons. It keeps identical icons (such as `.txt` files with the same association) as one. When a file that has an icon is updated, Furler reduces the icon again. If you delete `icons.bin`, Furler recreates it the next time it reduces icons.
 
 For kinds whose icon is decided only by the extension association (such as `.txt` and `.pdf`), Furler gets the icon once per extension, without reading the file. For things whose icon can differ from file to file (executables, shortcuts, folders), it gets the icon for each file. When a file association changes, Furler gets the icons again.
 

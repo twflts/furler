@@ -648,47 +648,47 @@ pub fn read_ui(
 ) -> UiSettings {
     let d = UiSettings::default();
     let sec = doc.section("ui", bag);
-    let rows = sec.get_int("rows", ROWS_MIN..=ROWS_MAX, i64::from(d.rows), bag);
-    let icons = sec.get_bool("icons", d.icons, bag);
-    let icon_size = read_size(&sec, "icon_size", ICON_SIZE_RANGE, bag);
-    let icon_min_size = sec.get_int(
-        "icon_min_size",
-        ICON_SIZE_RANGE,
-        i64::from(d.icon_min_size),
-        bag,
-    );
-    let icon_scaling = match sec.get_opt_str("icon_scaling", bag) {
+    let list_sec = sec.subsection_or_empty("list", bag);
+    let rows = list_sec.get_int("rows", ROWS_MIN..=ROWS_MAX, i64::from(d.rows), bag);
+    // 旧い版の真偽値の `ui.icons` は、`config_legacy` が案内済み（型の誤りとして、二重に警告しない）。
+    let icons_sec = sec.subsection_or_empty("icons", bag);
+    let icons = icons_sec.get_bool("enabled", d.icons, bag);
+    let icon_size = read_size(&icons_sec, "size", ICON_SIZE_RANGE, bag);
+    let icon_min_size =
+        icons_sec.get_int("min_size", ICON_SIZE_RANGE, i64::from(d.icon_min_size), bag);
+    let icon_scaling = match icons_sec.get_opt_str("scaling", bag) {
         None => d.icon_scaling,
         Some(s) => parse_icon_scaling(&s).unwrap_or_else(|| {
             bag.push(Diag::new(
                 CommonDiag::ConfigInvalidValue,
-                key_detail("ui.icon_scaling"),
+                key_detail("ui.icons.scaling"),
             ));
             d.icon_scaling
         }),
     };
-    let icon_cache_entries = sec.get_int(
-        "icon_cache_entries",
+    let icon_cache_entries = icons_sec.get_int(
+        "cache_entries",
         ICON_CACHE_ENTRIES_RANGE,
         i64::from(d.icon_cache_entries),
         bag,
     );
-    let icon_cache_dir = sec.get_path("icon_cache_dir", lookup, bag).and_then(|p| {
+    let icon_cache_dir = icons_sec.get_path("cache_dir", lookup, bag).and_then(|p| {
         if is_drive_absolute(&p) {
             Some(p)
         } else {
             bag.push(Diag::new(
                 CommonDiag::ConfigInvalidValue,
-                key_detail("ui.icon_cache_dir"),
+                key_detail("ui.icons.cache_dir"),
             ));
             None
         }
     });
     let close_on_blur = sec.get_bool("close_on_blur", d.close_on_blur, bag);
     let ime_live = sec.get_bool("ime_live", d.ime_live, bag);
-    let unreadable_warning = sec.get_bool("unreadable_warning", d.unreadable_warning, bag);
-    let unreadable_seconds = sec.get_int(
-        "unreadable_warning_seconds",
+    let warnings_sec = sec.subsection_or_empty("warnings", bag);
+    let unreadable_warning = warnings_sec.get_bool("unreadable", d.unreadable_warning, bag);
+    let unreadable_seconds = warnings_sec.get_int(
+        "unreadable_seconds",
         0..=UNREADABLE_WARNING_SECONDS_MAX,
         i64::from(d.unreadable_warning_seconds),
         bag,
@@ -711,7 +711,7 @@ pub fn read_ui(
         .unwrap_or_default();
     let window = read_window(&sec, &d.window, bag);
     let input = read_input(&sec, &d.input, bag);
-    let list = read_list(&sec, &d.list, bag);
+    let list = read_list(&list_sec, &d.list, bag);
     let status = read_status(&sec, &d.status, bag);
     let row = read_row_options(&sec, d.row, bag);
     UiSettings {
@@ -957,9 +957,8 @@ fn read_size(
 }
 
 fn read_window(sec: &Section<'_>, d: &WindowSettings, bag: &mut DiagBag) -> WindowSettings {
-    let Some(w) = sec.subsection("window", bag) else {
-        return *d;
-    };
+    let w = sec.subsection_or_empty("window", bag);
+    let b = sec.subsection_or_empty("backdrop", bag);
     WindowSettings {
         padding: read_px(&w, "padding", WINDOW_PADDING_MAX, bag),
         border_width: read_px(&w, "border_width", BORDER_WIDTH_MAX, bag),
@@ -967,16 +966,10 @@ fn read_window(sec: &Section<'_>, d: &WindowSettings, bag: &mut DiagBag) -> Wind
         remember_position: w.get_bool("remember_position", d.remember_position, bag),
         title_bar: w.get_bool("title_bar", d.title_bar, bag),
         corner: read_named(&w, "corner", "ui.window.corner", Corner::from_name, bag),
-        backdrop: read_named(
-            &w,
-            "backdrop",
-            "ui.window.backdrop",
-            Backdrop::from_name,
-            bag,
-        ),
-        background_opacity: read_opacity(&w, "background_opacity", bag),
-        margin_opacity: read_opacity(&w, "margin_opacity", bag),
-        window_opacity: w
+        backdrop: read_named(&b, "type", "ui.backdrop.type", Backdrop::from_name, bag),
+        background_opacity: read_opacity(&b, "background_opacity", bag),
+        margin_opacity: read_opacity(&b, "margin_opacity", bag),
+        window_opacity: b
             .get_opt_int("window_opacity", WINDOW_OPACITY_RANGE, bag)
             .and_then(|v| u8::try_from(v).ok()),
     }
@@ -1091,10 +1084,7 @@ fn read_input(sec: &Section<'_>, d: &InputSettings, bag: &mut DiagBag) -> InputS
     }
 }
 
-fn read_list(sec: &Section<'_>, d: &ListSettings, bag: &mut DiagBag) -> ListSettings {
-    let Some(l) = sec.subsection("list", bag) else {
-        return d.clone();
-    };
+fn read_list(l: &Section<'_>, d: &ListSettings, bag: &mut DiagBag) -> ListSettings {
     let mut same_as_input = d.same_as_input;
     let font = match l.subsection("font", bag) {
         Some(f) => {
@@ -1250,12 +1240,12 @@ mod tests {
             ("31", 10, true),
             ("-3", 10, true),
         ] {
-            let (s, ids) = read(&format!("[ui]\nrows = {text}\n"));
+            let (s, ids) = read(&format!("[ui.list]\nrows = {text}\n"));
             assert_eq!(s.rows, want, "rows = {text}");
             assert_eq!(!ids.is_empty(), warn, "rows = {text}");
         }
         for bad in ["\"10\"", "10.5", "true", "[10]"] {
-            let (s, ids) = read(&format!("[ui]\nrows = {bad}\n"));
+            let (s, ids) = read(&format!("[ui.list]\nrows = {bad}\n"));
             assert_eq!(s.rows, 10, "{bad}");
             assert_eq!(ids.len(), 1, "{bad}");
         }
@@ -1267,15 +1257,15 @@ mod tests {
         let (s, ids) = read("");
         assert!(s.unreadable_warning && s.unreadable_warning_seconds == 10 && ids.is_empty());
         assert_eq!(s.auto_dismiss_after(), std::time::Duration::from_secs(10));
-        let (s, ids) = read("[ui]\nunreadable_warning = false\nunreadable_warning_seconds = 0\n");
+        let (s, ids) = read("[ui.warnings]\nunreadable = false\nunreadable_seconds = 0\n");
         assert!(!s.unreadable_warning && s.unreadable_warning_seconds == 0 && ids.is_empty());
         assert!(s.auto_dismiss_after().is_zero());
         for (text, want, warn) in [("3600", 3600, false), ("3601", 10, true), ("-1", 10, true)] {
-            let (s, ids) = read(&format!("[ui]\nunreadable_warning_seconds = {text}\n"));
+            let (s, ids) = read(&format!("[ui.warnings]\nunreadable_seconds = {text}\n"));
             assert_eq!(s.unreadable_warning_seconds, want, "{text}");
             assert_eq!(!ids.is_empty(), warn, "{text}");
         }
-        let (s, ids) = read("[ui]\nunreadable_warning = \"no\"\n");
+        let (s, ids) = read("[ui.warnings]\nunreadable = \"no\"\n");
         assert!(s.unreadable_warning);
         assert_eq!(ids.len(), 1);
         // 出さない設定は、読めないフォルダーの警告だけを、画面から外す。
@@ -1291,10 +1281,11 @@ mod tests {
 
     #[test]
     fn ui_3_3_icons_and_other_flags_can_be_changed_and_wrong_types_fall_back() {
-        let (s, ids) = read("[ui]\nicons = false\nclose_on_blur = true\nime_live = true\n");
+        let (s, ids) =
+            read("[ui]\nclose_on_blur = true\nime_live = true\n[ui.icons]\nenabled = false\n");
         assert_eq!((s.icons, s.close_on_blur, s.ime_live), (false, true, true));
         assert!(ids.is_empty());
-        let (s, ids) = read("[ui]\nicons = \"no\"\nclose_on_blur = 1\n");
+        let (s, ids) = read("[ui]\nclose_on_blur = 1\n[ui.icons]\nenabled = \"no\"\n");
         assert_eq!((s.icons, s.close_on_blur), (true, false));
         assert_eq!(ids.len(), 2);
     }
@@ -1794,7 +1785,7 @@ mod tests {
             ("transparent", Backdrop::Transparent),
             ("Layered", Backdrop::Layered),
         ] {
-            let (s, ids) = read(&format!("[ui.window]\nbackdrop = \"{text}\"\n"));
+            let (s, ids) = read(&format!("[ui.backdrop]\ntype = \"{text}\"\n"));
             assert!(ids.is_empty(), "{text}: {ids:?}");
             assert_eq!(s.backdrop(false), want, "{text}");
             assert_eq!(
@@ -1810,7 +1801,7 @@ mod tests {
     /// `layered` でない間は、値があっても使わない（`ui/17.3`、`17.5`）。
     #[test]
     fn ui_17_5_window_opacity_is_read_in_range_and_used_only_by_layered() {
-        let layered = |extra: &str| read(&format!("[ui.window]\nbackdrop = \"layered\"\n{extra}"));
+        let layered = |extra: &str| read(&format!("[ui.backdrop]\ntype = \"layered\"\n{extra}"));
         let (s, ids) = layered("");
         assert!(ids.is_empty());
         assert_eq!(s.window_alpha(Backdrop::Layered), Some(80), "既定");
@@ -1825,7 +1816,7 @@ mod tests {
             assert_eq!(s.window_alpha(Backdrop::Layered), Some(80), "{bad}");
         }
         // `layered` 以外では、値があっても使わず、警告しない。
-        let (s, ids) = read("[ui.window]\nbackdrop = \"transparent\"\nwindow_opacity = 30\n");
+        let (s, ids) = read("[ui.backdrop]\ntype = \"transparent\"\nwindow_opacity = 30\n");
         assert!(ids.is_empty());
         for b in [
             Backdrop::None,
@@ -1856,7 +1847,7 @@ mod tests {
     #[test]
     fn ui_13_12_style_corner_and_backdrop_are_read_and_bad_values_warn() {
         let (s, _, ids) = read_checked(
-            "[ui]\nstyle = \"Classic\"\n[ui.window]\ncorner = \"small\"\nbackdrop = \"mica_alt\"\n[ui.input]\nborder_width = 3\n",
+            "[ui]\nstyle = \"Classic\"\n[ui.window]\ncorner = \"small\"\n[ui.backdrop]\ntype = \"mica_alt\"\n[ui.input]\nborder_width = 3\n",
         );
         assert!(ids.is_empty(), "{ids:?}");
         assert_eq!(s.style, UiStyle::Classic);
@@ -1873,8 +1864,8 @@ mod tests {
             ("[ui]\nstyle = 1\n", "ui.style"),
             ("[ui.window]\ncorner = \"rounded\"\n", "ui.window.corner"),
             ("[ui.window]\ncorner = true\n", "ui.window.corner"),
-            ("[ui.window]\nbackdrop = \"tabbed\"\n", "ui.window.backdrop"),
-            ("[ui.window]\nbackdrop = [\"mica\"]\n", "ui.window.backdrop"),
+            ("[ui.backdrop]\ntype = \"tabbed\"\n", "ui.backdrop.type"),
+            ("[ui.backdrop]\ntype = [\"mica\"]\n", "ui.backdrop.type"),
             ("[ui.input]\nborder_width = 9\n", "ui.input.border_width"),
             ("[ui.input]\nborder_width = -1\n", "ui.input.border_width"),
         ] {
@@ -2094,8 +2085,8 @@ mod tests {
     fn ui_13_14_opacity_keys_accept_0_to_100_and_fall_back_with_a_warning() {
         type Get = fn(&UserOpacity) -> Option<u8>;
         let cases: [(&str, &str, Get); 9] = [
-            ("window", "background_opacity", |o| o.window),
-            ("window", "margin_opacity", |o| o.window_margin),
+            ("backdrop", "background_opacity", |o| o.window),
+            ("backdrop", "margin_opacity", |o| o.window_margin),
             ("input", "background_opacity", |o| o.input),
             ("input", "margin_opacity", |o| o.input_margin),
             ("list", "background_opacity", |o| o.list),
@@ -2263,7 +2254,7 @@ mod tests {
             (SizeSpec::Auto, 16, SizeSpec::Auto, SizeSpec::Auto)
         );
         let (s, _, ids) = read_checked(
-            "[ui]\nicon_size = \"auto\"\nicon_min_size = 20\n[ui.list]\nrow_height = \"auto\"\n[ui.input]\nheight = \"auto\"\n",
+            "[ui.icons]\nsize = \"auto\"\nmin_size = 20\n[ui.list]\nrow_height = \"auto\"\n[ui.input]\nheight = \"auto\"\n",
         );
         assert!(ids.is_empty(), "{ids:?}");
         assert_eq!(
@@ -2276,7 +2267,7 @@ mod tests {
             (SizeSpec::Auto, 20, SizeSpec::Auto, SizeSpec::Auto)
         );
         let (s, _, ids) = read_checked(
-            "[ui]\nicon_size = 32\n[ui.list]\nrow_height = 40\n[ui.input]\nheight = 36\n",
+            "[ui.icons]\nsize = 32\n[ui.list]\nrow_height = 40\n[ui.input]\nheight = 36\n",
         );
         assert!(ids.is_empty(), "{ids:?}");
         assert_eq!(s.icon_size, SizeSpec::Px(32));
@@ -2291,12 +2282,12 @@ mod tests {
     fn ui_11_11_size_ranges_are_exact_and_errors_fall_back_with_a_warning() {
         // （表、キー、下限、上限）
         for (table, key, lo, hi) in [
-            ("ui", "icon_size", 12, 64),
+            ("ui.icons", "size", 12, 64),
             ("ui.list", "row_height", 12, 128),
             ("ui.input", "height", 16, 128),
         ] {
             let get = |s: &UiSettings| match key {
-                "icon_size" => s.icon_size,
+                "size" => s.icon_size,
                 "row_height" => s.list.row_height,
                 _ => s.input.height,
             };
@@ -2342,12 +2333,12 @@ mod tests {
             ("65", 16, true),
             ("\"auto\"", 16, true),
         ] {
-            let (s, _, ids) = read_checked(&format!("[ui]\nicon_min_size = {v}\n"));
+            let (s, _, ids) = read_checked(&format!("[ui.icons]\nmin_size = {v}\n"));
             assert_eq!(s.icon_min_size, want, "icon_min_size = {v}");
             assert_eq!(ids.len(), usize::from(warned), "{v}: {ids:?}");
         }
         // 誤りは、その項目だけ。 ほかの項目に影響しない。
-        let (s, _, ids) = read_checked("[ui]\nicon_size = 99\nicon_min_size = 20\n");
+        let (s, _, ids) = read_checked("[ui.icons]\nsize = 99\nmin_size = 20\n");
         assert_eq!((s.icon_size, s.icon_min_size), (SizeSpec::Auto, 20));
         assert_eq!(ids.len(), 1);
     }
@@ -2380,7 +2371,7 @@ mod tests {
             ("Fast", IconScaling::Fast),
             ("SMOOTH_CACHED", IconScaling::SmoothCached),
         ] {
-            let (s, ids) = read_env(&format!("[ui]\nicon_scaling = \"{text}\"\n"));
+            let (s, ids) = read_env(&format!("[ui.icons]\nscaling = \"{text}\"\n"));
             assert_eq!(s.icon_scaling, want, "{text}");
             assert!(ids.is_empty(), "{text}: {ids:?}");
         }
@@ -2389,7 +2380,7 @@ mod tests {
     #[test]
     fn ui_12_15_unknown_or_mistyped_scaling_falls_back_with_a_warning() {
         for bad in ["\"smoth\"", "\"\"", "1", "true"] {
-            let (s, ids) = read_env(&format!("[ui]\nicon_scaling = {bad}\n"));
+            let (s, ids) = read_env(&format!("[ui.icons]\nscaling = {bad}\n"));
             assert_eq!(s.icon_scaling, IconScaling::SmoothCached, "{bad}");
             assert_eq!(ids.len(), 1, "{bad}: {ids:?}");
         }
@@ -2404,7 +2395,7 @@ mod tests {
             ("65537", 256, 1),
             ("\"many\"", 256, 1),
         ] {
-            let (s, ids) = read_env(&format!("[ui]\nicon_cache_entries = {v}\n"));
+            let (s, ids) = read_env(&format!("[ui.icons]\ncache_entries = {v}\n"));
             assert_eq!(s.icon_cache_entries, want, "{v}");
             assert_eq!(ids.len(), warns, "{v}: {ids:?}");
         }
@@ -2420,7 +2411,7 @@ mod tests {
                 Some(r"C:\Users\u\AppData\Local\Furler\ic"),
             ),
         ] {
-            let (s, ids) = read_env(&format!("[ui]\nicon_cache_dir = {v}\n"));
+            let (s, ids) = read_env(&format!("[ui.icons]\ncache_dir = {v}\n"));
             assert_eq!(s.icon_cache_dir.as_deref(), want, "{v}");
             assert!(ids.is_empty(), "{v}: {ids:?}");
         }
@@ -2435,7 +2426,7 @@ mod tests {
             r"'%UNDEFINED%\x'",
             "5",
         ] {
-            let (s, ids) = read_env(&format!("[ui]\nicon_cache_dir = {v}\n"));
+            let (s, ids) = read_env(&format!("[ui.icons]\ncache_dir = {v}\n"));
             assert_eq!(s.icon_cache_dir, None, "{v}");
             assert_eq!(ids.len(), 1, "{v}: {ids:?}");
         }
@@ -2610,5 +2601,60 @@ mod tests {
             d.message(),
             "The file extension was made distinct because its style matched the rest of the name."
         );
+    }
+
+    /// config-redesign/9.1、9.2、9.3、9.6、9.7: アイコン、警告、候補の行数、背景の素材の 13 キーを、新しい配置から読む。
+    #[test]
+    fn config_redesign_9_1_the_thirteen_moved_keys_are_read_from_their_new_tables() {
+        let (s, _, ids) = read_checked(
+            "[ui.icons]\nenabled = false\nsize = 32\nmin_size = 20\nscaling = \"fast\"\ncache_entries = 64\n\
+             [ui.warnings]\nunreadable = false\nunreadable_seconds = 3\n\
+             [ui.list]\nrows = 4\n\
+             [ui.backdrop]\ntype = \"layered\"\nbackground_opacity = 10\nmargin_opacity = 20\nwindow_opacity = 30\n",
+        );
+        assert!(ids.is_empty(), "{ids:?}");
+        assert!(!s.icons);
+        assert_eq!((s.icon_size, s.icon_min_size), (SizeSpec::Px(32), 20));
+        assert_eq!(
+            (s.icon_scaling, s.icon_cache_entries),
+            (IconScaling::Fast, 64)
+        );
+        assert!(!s.unreadable_warning);
+        assert_eq!(s.unreadable_warning_seconds, 3);
+        assert_eq!(s.rows, 4);
+        assert_eq!(s.backdrop(false), Backdrop::Layered);
+        assert_eq!(
+            (
+                s.window.background_opacity,
+                s.window.margin_opacity,
+                s.window.window_opacity
+            ),
+            (Some(10), Some(20), Some(30))
+        );
+    }
+
+    /// config-redesign/2.1: 移った 13 個の旧キーは、読まれず、移行の案内になる（旧い真偽値の `ui.icons` を含む）。
+    /// 型の誤り（`config.invalid_value`）や未知のキーの警告を、重ねない。
+    #[test]
+    fn config_redesign_2_1_the_old_locations_of_the_moved_keys_are_migrated_not_read() {
+        use crate::common::config_legacy::report_legacy;
+        let mut bag = DiagBag::new();
+        let text = "[ui]\nrows = 3\nicons = false\nicon_size = 32\nicon_min_size = 20\nicon_scaling = \"fast\"\nicon_cache_entries = 64\nicon_cache_dir = 'C:\\c'\nunreadable_warning = false\nunreadable_warning_seconds = 1\n\
+                    [ui.window]\nbackdrop = \"mica\"\nbackground_opacity = 1\nmargin_opacity = 2\nwindow_opacity = 30\nremember_position = true\n";
+        let ConfigLoad::Loaded(doc) = parse(text.as_bytes(), &mut bag) else {
+            panic!("parse")
+        };
+        report_legacy(&doc, &mut bag);
+        let s = read_ui(&doc, &|_| None, &mut bag);
+        doc.report_unknown(&mut bag);
+        let ids: Vec<&str> = bag.all().iter().map(|d| d.id).collect();
+        assert_eq!(ids, vec!["config.migrated_key"; 13], "{ids:?}");
+        let d = UiSettings::default();
+        assert_eq!(
+            (s.rows, s.icons, s.icon_size),
+            (d.rows, d.icons, d.icon_size)
+        );
+        assert_eq!(s.backdrop(false), Backdrop::None);
+        assert!(s.window.remember_position, "an unmoved key is still read");
     }
 }

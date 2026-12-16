@@ -177,7 +177,7 @@ pub fn collect_config(raw: Option<&[u8]>, env: &ReadEnv<'_>) -> ConfigFacts {
         ),
         ("ui.style".to_string(), format!("{:?}", s.ui.style)),
         ("ui.theme".to_string(), format!("{:?}", s.ui.theme)),
-        ("ui.rows".to_string(), s.ui.rows.to_string()),
+        ("ui.list.rows".to_string(), s.ui.rows.to_string()),
         ("ui.icons".to_string(), s.ui.icons.to_string()),
         (
             "ui.close_on_blur".to_string(),
@@ -694,11 +694,11 @@ mod tests {
             "{:?}",
             bad.warnings
         );
-        let text = "[ui]\nrows = 7\n[hotkey]\nhook_keys = [\"W-a\"]\nwin_tap_guard = \"swallow\"\nwin_tap_window_ms = 300\n";
+        let text = "[ui.list]\nrows = 7\n[hotkey]\nhook_keys = [\"W-a\"]\nwin_tap_guard = \"swallow\"\nwin_tap_window_ms = 300\n";
         let ok = facts(Some(text));
         assert_eq!(ok.state, ConfigState::Loaded);
         assert_eq!(ok.bytes, Some(text.len() as u64));
-        assert_eq!(value(&ok, "ui.rows"), "7");
+        assert_eq!(value(&ok, "ui.list.rows"), "7");
         assert_eq!(value(&ok, "呼び出しキー（hook_keys）"), "W-a");
         assert_eq!(value(&ok, "win_tap_guard"), "Swallow");
         assert_eq!(value(&ok, "win_tap_window_ms"), "300");
@@ -711,7 +711,7 @@ mod tests {
     /// 読み取りの警告（範囲外の値）は、ログと同じ形式の 1 行で、報告される。
     #[test]
     fn nfr_10_6_config_warnings_are_listed_in_log_format() {
-        let c = facts(Some("[ui]\nrows = 9999\n[unknown_section]\nx = 1\n"));
+        let c = facts(Some("[ui.list]\nrows = 9999\n[unknown_section]\nx = 1\n"));
         assert!(c.warnings.len() >= 2, "{:?}", c.warnings);
         assert!(
             c.warnings

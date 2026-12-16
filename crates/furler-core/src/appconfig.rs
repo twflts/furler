@@ -679,11 +679,11 @@ mod tests {
         );
         assert!(
             [
-                "icon_size =",
-                "icon_min_size =",
-                "icon_scaling =",
-                "icon_cache_entries =",
-                "icon_cache_dir =",
+                "size =",
+                "min_size =",
+                "scaling =",
+                "cache_entries =",
+                "cache_dir =",
                 "row_height =",
                 "height = \"auto\""
             ]
@@ -708,7 +708,7 @@ mod tests {
     #[test]
     fn keybindings_modes_4_1_every_section_is_read_and_unknown_keys_are_reported_once() {
         let text = format!(
-            "{DEFAULT_CONFIG_TEXT}\n[history]\nenabled = false\n[hotkey]\nkeys = [\"C-A-k\"]\n[keys.bindings]\n\"C-w\" = \"quit\"\n[ui]\nrows = 5\nbogus = 1\n[search]\nmax_query_chars = 50\n"
+            "{DEFAULT_CONFIG_TEXT}\n[history]\nenabled = false\n[hotkey]\nkeys = [\"C-A-k\"]\n[keys.bindings]\n\"C-w\" = \"quit\"\n[ui]\nbogus = 1\n[ui.list]\nrows = 5\n[search]\nmax_query_chars = 50\n"
         );
         let (s, ids) = read(&text);
         assert!(!s.history.enabled);

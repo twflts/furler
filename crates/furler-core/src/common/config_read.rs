@@ -583,6 +583,15 @@ impl<'a> Section<'a> {
         }
     }
 
+    /// 子の表。 なければ、空の表として返す（既定値を読ませるため）。 表でない値は、誤りとして警告し、空の表にする。
+    pub fn subsection_or_empty(&self, key: &str, bag: &mut DiagBag) -> Section<'a> {
+        self.subsection(key, bag).unwrap_or_else(|| Section {
+            doc: self.doc,
+            table: None,
+            path: join(&self.path, key),
+        })
+    }
+
     /// 値が表か（読んだ印は付けない）。 配列（`[[name]]`）か、名前つきの表（`[name.<名前>]`）かの判別に使う。
     #[must_use]
     pub fn is_table(&self, key: &str) -> bool {
