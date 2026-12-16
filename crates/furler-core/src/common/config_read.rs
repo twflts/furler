@@ -221,6 +221,31 @@ impl ConfigDoc {
         })
     }
 
+    /// 最上位から、表だけをたどって、`path`（キーの名前の並び）の値を返す。 配列の中には入らない。 読んだ印は付けない。
+    /// 旧キーの検出（`config_legacy`）が使う。
+    pub(crate) fn lookup_path(&self, path: &[&str]) -> Option<&Value> {
+        let (first, rest) = path.split_first()?;
+        let mut value = self.root.get(*first)?;
+        for key in rest {
+            value = value.as_table()?.get(*key)?;
+        }
+        Some(value)
+    }
+
+    /// `path` を、読み済みにし、配下を未知のキーとして探さない。 旧キーの検出が呼ぶ。
+    pub(crate) fn mark_handled(&self, path: &[&str]) {
+        let joined = path.iter().fold(String::new(), |acc, key| join(&acc, key));
+        self.used.borrow_mut().insert(joined.clone());
+        // 親の表も、読み済みにする（親が、読まれたキーを持たないと、未知のキーとして報告されるため）。
+        for end in 1..path.len() {
+            let parent = path[..end]
+                .iter()
+                .fold(String::new(), |acc, key| join(&acc, key));
+            self.used.borrow_mut().insert(parent);
+        }
+        self.skipped.borrow_mut().insert(joined);
+    }
+
     /// 読まれなかったキーを、すべて、未知のキーとして警告する。 すべての仕様の読み取りの後に呼ぶ。
     pub fn report_unknown(&self, bag: &mut DiagBag) {
         let used = self.used.borrow();

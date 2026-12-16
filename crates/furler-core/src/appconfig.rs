@@ -7,6 +7,7 @@
 use crate::actions::Fs;
 use crate::actions::args_policy::{ArgsPolicy, read_args_policy};
 use crate::actions::external::{ExternalApp, read_externals};
+use crate::common::config_legacy::report_legacy;
 use crate::common::config_read::{ConfigDoc, ConfigLoad, parse};
 use crate::common::default_config::DEFAULT_CONFIG_TEXT;
 use crate::common::diag::DiagBag;
@@ -68,6 +69,8 @@ pub struct AppSettings {
 
 /// 読み込み済みの設定ファイルから、すべての設定を読む。
 pub fn read_all(doc: &ConfigDoc, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSettings {
+    // 旧い版のキーを、読む前に検出する。 新しいキーの読み取りは、旧キーを読まない（`config-redesign/2`）。
+    report_legacy(doc, bag);
     let indexes = read_indexes(doc, bag, env.lookup, env.root);
     let search = read_search(doc, bag);
     let history = read_history(doc, bag);
