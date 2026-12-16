@@ -15,7 +15,7 @@
 ## 対象と前提
 
 - ツール: `poc-footprint.exe`（PoC-10）と `poc-window.exe`（PoC-06）を、zip にまとめた配布物
-- 自動起動の試験（`poc-window.exe --autostart`）は、機能を設けないことに決めたため、実施しない
+- 自動起動の試験は、機能を設けないことに決めたため、実施しない（`poc-window.exe --autostart` は PoC に残っているが、使わない）
 - チェックシート: `docs/poc/templates/poc11_distribution_sheet.md`
 
 

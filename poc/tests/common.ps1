@@ -3,8 +3,7 @@
   単独では実行しない。
 
   Windows PowerShell 5.1 と PowerShell 7 の両方で動く書き方にしてある。
-  ※ 作成した環境に PowerShell がなく、build\poc_run.ps1 で実行できた部分の書き方を踏襲している。
-     このファイル自体は、作成した環境で未実行。
+  ※ build\poc_run.ps1 で実行できた部分の書き方を踏襲している。Windows 11 で実行して確認した。
 #>
 
 function Write-Info {

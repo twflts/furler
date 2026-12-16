@@ -17,7 +17,7 @@ OS の関連付けによる実行、外部アプリケーションへの引数�
 - サブコマンド:
     1. `poc-exec make-files DIR`: Windows が許す範囲の特殊な名前のファイルを作る
     2. `poc-exec assoc PATH`: 関連付けで実行し、戻り値とエラーを記録する
-    3. `poc-exec quote --route createprocess|shellexecute|batch PATH...`: `argecho` に渡し、期待した引数と比べる
+    3. `poc-exec quote --route std|raw|shell|batch|all [PATH...]`: `argecho` に渡し、期待した引数と比べる
     4. `poc-exec runmode "TEXT"`: 実行モードの入力を、実行対象と引数に分割する（実行しない dry-run と、実行の両方）
     5. `poc-exec canon PATH`: 正準化、短い名前、長い名前の変換を記録する
     6. `poc-exec elevate`: 昇格を要求する実行ファイルを実行する

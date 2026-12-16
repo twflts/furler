@@ -1,7 +1,7 @@
 # PoC 実行手順書（Windows と PowerShell）
 
 利用者は、`build\poc_run.ps1` を 1 回実行する。 スクリプトは、Podman でのイメージ作成、コンテナ内での PoC のビルド、Windows での自動テストの実行、結果の集約を、止まらずに順に行う。 画面を操作して確かめる項目だけは、手動で行う。
-**このスクリプトは、作成した環境に PowerShell がなく、一度も実行できていない。** 構文の検査もできていない（括弧の対応の確認のみ）。 最初の実行で不具合があれば、`dist\logs\*_latest.log` を Claude が読んで直す。
+このスクリプトは、Windows 11 で実行して確認した（結果は `dist\verify\poc\summary.md`）。 不具合があれば、`dist\logs\*_latest.log` を Claude が読んで直す。
 
 
 ## 前提

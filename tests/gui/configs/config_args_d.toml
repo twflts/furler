@@ -57,7 +57,7 @@ ext = "txt"
 use = "external"
 external_name = ["EchoArgs", "EchoArgsTwo"]
 
-# 方法が 1 つの対象（External Launcher モードに入れない確認用）。
+# 方法が 1 つの対象（方法が 1 つでも、External Launcher モードに入る確認用。 要件 6.17）。
 [[args_ext]]
 ext = "md"
 use = "open"

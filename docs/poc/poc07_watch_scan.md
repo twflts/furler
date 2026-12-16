@@ -17,7 +17,7 @@
 - サブコマンド:
     1. `poc-watch watch DIR... [--buffer KB]`: 変更の通知を時刻つきで記録する
     2. `poc-watch enum DIR [--method fast|default|std]`: 列挙の時間を測る
-    3. `poc-watch stress DIR --files N --seconds S`: 大量のファイルを作成・削除し、通知の欠落を数える
+    3. `poc-watch stress DIR --files N --stall-ms MS`: 大量のファイルを作成し、通知の欠落と溢れを数える（`--stall-ms`: 読み取りを遅らせて溢れを起こす）
     4. `poc-watch diff DIR --snapshot FILE`: スナップショットと実際の差分を求め、時間を測る
     5. `poc-watch access PATH...`: ディレクトリの監視と列挙の可否を調べる
 - 実行は、管理者権限のない通常のログオンで行う。 ツールは、自身が昇格されていないことをログに記録する

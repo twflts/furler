@@ -14,6 +14,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rust_strip import production_code  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = [ROOT / "crates/furler-core/src/actions", ROOT / "crates/furler-win/src/actions"]
 FORBIDDEN = [
@@ -30,31 +33,12 @@ FORBIDDEN = [
 DETECTION_ONLY = re.compile(r'eq_ignore_ascii_case\("cmd(\.exe)?"\)')
 
 
-def strip_trailing_comment(line: str) -> str:
-    """行末の `//` コメントを除く。 文字列リテラルの中の `//` は、除かない。"""
-    in_string = False
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if in_string:
-            if c == "\\":
-                i += 1
-            elif c == '"':
-                in_string = False
-        elif c == '"':
-            in_string = True
-        elif line.startswith("//", i):
-            return line[:i]
-        i += 1
-    return line
-
-
 def code_only(text: str) -> str:
-    """試験の節、コメント（行頭と行末）、cmd.exe の判定だけの比較を除いた本文を返す。"""
-    text = text.split("#[cfg(test)]", 1)[0]
-    text = DETECTION_ONLY.sub("", text)
-    lines = [strip_trailing_comment(line) for line in text.splitlines() if not line.lstrip().startswith("//")]
-    return "\n".join(lines)
+    """コメント、試験の節、cmd.exe の判定だけの比較を除いた本文を返す。
+
+    試験の節は、コード中の最初の `#[cfg(test)]` 以降である（文字列とコメントの中の同じ語は、数えない）。
+    """
+    return DETECTION_ONLY.sub("", production_code(text))
 
 
 def main() -> int:

@@ -59,7 +59,7 @@ run_release() {
 #######################################
 # 配布する診断ツールを dist/bin/tools/ に置く（`nfr/10.4`）。 `run_release` が、furler.exe を複製した後に呼ぶ。
 # furler-inspect、furler-report: `cargo build --workspace` が作った furler-tools のバイナリ。
-# furler-hooktrace: furler.exe を `hook-trace` つきでビルドし直したもの（同じ出力先を使うため、furler.exe の複製の後に行う）。
+# furler-hooktrace: furler.exe を `hook-trace` つきでビルドしたもの。 通常の版（target/）を上書きしないよう、専用の出力先（target/hook-trace）を使う。
 # Returns:
 #   0: 成功、1: 失敗。
 #######################################
@@ -69,8 +69,8 @@ build_tools() {
   for tool in furler-inspect furler-report; do
     cp -- "target/${WIN_TARGET}/release/${tool}.exe" "${dest}/${tool}.exe" || return 1
   done
-  cargo build --release --locked -p furler --features hook-trace --target "${WIN_TARGET}" || return 1
-  cp -- "target/${WIN_TARGET}/release/furler.exe" "${dest}/furler-hooktrace.exe" || return 1
+  CARGO_TARGET_DIR="target/hook-trace" cargo build --release --locked -p furler --features hook-trace --target "${WIN_TARGET}" || return 1
+  cp -- "target/hook-trace/${WIN_TARGET}/release/furler.exe" "${dest}/furler-hooktrace.exe" || return 1
   for tool in furler-inspect furler-report furler-hooktrace; do
     kind="$(file -b "${dest}/${tool}.exe")" || return 1
     echo "tools/${tool}.exe: ${kind} ($(stat -c %s "${dest}/${tool}.exe") bytes)"
@@ -112,14 +112,14 @@ run_testtools() {
   kind="$(file -b "${OUT_DIR}/test/furler-inspect.exe")" || return 1
   echo "furler-inspect.exe: ${kind}"
   # 計測用のビルド（`timing-trace`）。 時刻と経過時間だけを、%LOCALAPPDATA%\Furler\timing.csv に追記する（`nfr/3.3`〜`3.5`）。
-  # 配布する furler.exe とは別のファイルに置く。 同じ出力先（target/）を使うため、ビルドの直後に複製する。
-  cargo build --release --locked -p furler --features timing-trace --target "${WIN_TARGET}" || return 1
-  cp -- "target/${WIN_TARGET}/release/furler.exe" "${OUT_DIR}/test/furler-trace.exe" || return 1
+  # 配布する furler.exe とは別のファイルに置く。 通常の版を上書きしないよう、専用の出力先（target/timing-trace）を使う。
+  CARGO_TARGET_DIR="target/timing-trace" cargo build --release --locked -p furler --features timing-trace --target "${WIN_TARGET}" || return 1
+  cp -- "target/timing-trace/${WIN_TARGET}/release/furler.exe" "${OUT_DIR}/test/furler-trace.exe" || return 1
   kind="$(file -b "${OUT_DIR}/test/furler-trace.exe")" || return 1
   echo "furler-trace.exe: ${kind}"
   # 診断用のビルド（`hook-trace`）。 フックと前面化の経過を、%LOCALAPPDATA%\Furler\hook_trace.log に追記する（`hooktrace`）。
-  cargo build --release --locked -p furler --features hook-trace --target "${WIN_TARGET}" || return 1
-  cp -- "target/${WIN_TARGET}/release/furler.exe" "${OUT_DIR}/test/furler-hooktrace.exe" || return 1
+  CARGO_TARGET_DIR="target/hook-trace" cargo build --release --locked -p furler --features hook-trace --target "${WIN_TARGET}" || return 1
+  cp -- "target/hook-trace/${WIN_TARGET}/release/furler.exe" "${OUT_DIR}/test/furler-hooktrace.exe" || return 1
   kind="$(file -b "${OUT_DIR}/test/furler-hooktrace.exe")" || return 1
   echo "furler-hooktrace.exe: ${kind}"
 }

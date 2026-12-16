@@ -17,6 +17,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rust_strip import strip_comments  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALLOW_MARK = "check_win_api: allow"
 REG_WRITE = re.compile(
@@ -31,32 +34,6 @@ CMD = re.compile(r'(cmd\.exe|\bComSpec\b|"/c")', re.I)
 # 設定された実行ファイルが cmd.exe かの判定だけの比較。 起動ではないため対象にしない。
 CMD_DETECTION = re.compile(r'eq_ignore_ascii_case\("cmd(\.exe)?"\)')
 IDENT_A = re.compile(r"\b([A-Za-z][A-Za-z0-9_]*[a-z0-9_A-Z]A)\b")
-
-
-def strip_comment(line: str) -> str:
-    """行末の `//` コメントを除く。 文字列リテラルの中の `//`（`https://` など）は、コメントにしない。
-
-    Args:
-        line: ソースの 1 行。
-
-    Returns:
-        コメントを除いた行。
-    """
-    in_string = False
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if in_string:
-            if c == "\\":
-                i += 1
-            elif c == '"':
-                in_string = False
-        elif c == '"':
-            in_string = True
-        elif line.startswith("//", i):
-            return line[:i]
-        i += 1
-    return line
 
 
 def windows_sys_dir() -> pathlib.Path | None:
@@ -90,21 +67,12 @@ def scan(root: pathlib.Path) -> list[str]:
     cache: dict = {}
     files = [p for p in sorted(root.rglob("*.rs")) if "/target/" not in p.as_posix()]
     for f in files:
-        in_block = False
-        for n, raw in enumerate(f.read_text(encoding="utf-8", errors="replace").split("\n"), 1):
+        text = f.read_text(encoding="utf-8", errors="replace")
+        raw_lines = text.split("\n")
+        # コメントは、字句を読んで除く。 行の数は変わらない。
+        for n, (raw, line) in enumerate(zip(raw_lines, strip_comments(text).split("\n")), 1):
             if ALLOW_MARK in raw:
                 continue
-            line = raw
-            if in_block:
-                if "*/" in line:
-                    in_block = False
-                    line = line.split("*/", 1)[1]
-                else:
-                    continue
-            if "/*" in line and "*/" not in line:
-                in_block = True
-                line = line.split("/*", 1)[0]
-            line = strip_comment(line)
             loc = f"{f.relative_to(root)}:{n}"
             for m in REG_WRITE.finditer(line):
                 errs.append(f"{loc}: レジストリへの書き込み: {m.group(0)}")

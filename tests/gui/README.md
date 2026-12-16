@@ -111,7 +111,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 ## UI の確認（`verify_ui_*.ps1`）
 
-共通の方針: 一覧の中身は、試験用のデータ（`%TEMP%\furler-v2\ui`。 `gui_testdata.ps1` が、なければ作る）で決まり、利用者の環境（スタート メニュー、`%USERPROFILE%`、`D:\Tools`、Program Files）に依存しない。 画像は、撮影どうしの関係（同じ、違う、1 行の高さ）で判定する。 見て判断する項目は、判定を `MANUAL` にし、手作業の手順書（`docs/verification/`）に回す。 判定は `scripts/check_gui_evidence.py dist/verify/<区分>/<日時>`。 区分は、`ui_icon_rows`、`ui_reload`、`ui_kind`、`ui_style`、`ui_opacity`。 項目の一覧は `expected/<区分>.txt`。 `ui_opacity` と `ui_style` は、既定のケースで実行したときだけ、一覧と一致する（`-Cases` で絞ると、足りない項目が `MISSING` になる）。
+共通の方針: 一覧の中身は、試験用のデータ（`%TEMP%\furler-v2\ui`。 `gui_testdata.ps1` が、なければ作る）で決まり、利用者の環境（スタート メニュー、`%USERPROFILE%`、`D:\Tools`、Program Files）に依存しない。 画像は、撮影どうしの関係（同じ、違う、1 行の高さ）で判定する。 見て判断する項目は、判定を `MANUAL` にし、手作業の手順書（`docs/verification/`）に回す。 判定は `scripts/check_gui_evidence.py dist/verify/<区分>/<日時>`。 区分は、`ui_icon_rows`、`ui_reload`、`ui_kind`、`ui_style`、`ui_decor`、`ui_opacity`、`ui_wincolor`。 項目の一覧は `expected/<区分>.txt`。 `ui_opacity` と `ui_wincolor` は、既定のケースで実行したときだけ、一覧と一致する（`-Cases` で絞ると、足りない項目が `MISSING` になる）。 `ui_style` は、絞っても、ST-B9 を `MANUAL` で出す。
 
 画像の判定に、1 行の高さ（`pitch`）がある。 `shot_a` で最初の行を選び、`shot_b` で 1 つ下げた 2 枚の、選択行の位置の差を測る。 期待は、`eq:V`（V 画素。 許容は、1 行の高さの 10 % と 2.4 画素の大きい方）、`ge:V`（V 以上。 許容は 2.4 画素）、`gt:STEP`（STEP の 2 枚で測った 1 行の高さより、2.4 画素を超えて大きい）。 V は 96 DPI の値で、撮影の DPI で換算する。
 
@@ -186,7 +186,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 ## 引数入力のモード（`verify_actions_args.ps1`）
 
-仕様 `actions` の要件 6.1、6.4、6.9、6.11、6.14、6.16。 試験データ（`%TEMP%\furler-v2\ui\args`）は、スクリプトが、なければ作る。 設定は `config_args_{a,b,c}.toml`。 事前に `build\build_run.ps1 -Step Release,TestTools` で、`furler.exe` と `echoargs.exe` を作る。 Enter を送るのは、ケース c の 2 回だけで、索引は `.txt` だけ、起動されるのは `echoargs.exe` だけである。
+仕様 `actions` の要件 6.1、6.4、6.9、6.11、6.14、6.16。 試験データ（`%TEMP%\furler-v2\ui\args`）は、スクリプトが、なければ作る。 設定は `config_args_{a,b,c}.toml`。 事前に `build\build_run.ps1 -Step Release,TestTools` で、`furler.exe` と `echoargs.exe` を作る。 Enter（実行）は、ケース c、d、e で送る。 いずれも、起動されるのは `echoargs.exe`（の複製）だけである。 `open`（OS の関連付け）の方法は、実行しない（ケース e の `.log` は、2 番目の EchoArgs を選ぶ。 `.md` は、Ctrl+Tab で External Launcher モードに入るだけで、起動しない）。
 
 - AR-A-exe、bat、cmd、lnk: 内蔵の既定で、Tab を押すと、引数入力のモードに入る（ラベル `Args:` が出て、入力欄が変わる）。 判定: `diff_input`
 - AR-A-txt、md: 内蔵の既定で、Tab を押しても、入らない（入力欄が同じ）。 判定: `same_input`

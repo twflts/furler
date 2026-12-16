@@ -102,14 +102,21 @@ function Invoke-Logged {
   Write-Utf8 $log ("# command: {0} {1}`r`n# start: {2}`r`n" -f $Exe, ($ArgList -join ' '), (Get-Date -Format 'yyyy-MM-ddTHH:mm:sszzz'))
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  & $Exe @ArgList 2>&1 | ForEach-Object {
-    $line = "$_"
-    Write-Host $line
-    Add-Content -Path $log -Value $line -Encoding UTF8
+  # 1 行ごとに Add-Content でファイルを開き直さず、書き込みのストリームを 1 つ開いたままにする（出力が数千行になる）。
+  $writer = New-Object System.IO.StreamWriter($log, $true, (New-Object System.Text.UTF8Encoding($false)))
+  $writer.AutoFlush = $true
+  try {
+    & $Exe @ArgList 2>&1 | ForEach-Object {
+      $line = "$_"
+      Write-Host $line
+      $writer.WriteLine($line)
+    }
+    $code = $LASTEXITCODE
+    $writer.WriteLine(("# exit: {0}" -f $code))
+  } finally {
+    $writer.Dispose()
+    $ErrorActionPreference = $previous
   }
-  $code = $LASTEXITCODE
-  $ErrorActionPreference = $previous
-  Add-Content -Path $log -Value ("# exit: {0}" -f $code) -Encoding UTF8
   Copy-Item -LiteralPath $log -Destination (Join-Path $LogDir ("{0}_latest.log" -f $Name)) -Force
   return $code
 }
@@ -129,7 +136,7 @@ function Test-FurlerNotRunning {
   param([string[]]$Plan)
   if (-not ($Plan | Where-Object { @('Release', 'TestTools', 'Package') -contains $_ })) { return $true }
   $distBin = Join-Path $ProjectDir 'dist\bin'
-  $running = @(Get-Process -Name furler, furler-trace, furler-hooktrace -ErrorAction SilentlyContinue | Where-Object {
+  $running = @(Get-Process -Name furler, furler-trace, furler-hooktrace, furler-inspect, furler-report, echoargs -ErrorAction SilentlyContinue | Where-Object {
       # 場所を読めないプロセス（管理者権限など）は、念のため、対象に含める。
       -not $_.Path -or $_.Path.StartsWith($distBin, [System.StringComparison]::OrdinalIgnoreCase)
     })

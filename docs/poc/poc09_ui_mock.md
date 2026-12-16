@@ -30,7 +30,7 @@
     2. `position_y_percent`: ウィンドウの上端の位置（既定 20）
     3. `path_style`: `inline`、`second_line`、`right`
     4. `ext_emphasis`: `bold`、`color`、`underline`
-    5. `control_char_style`: `code`（`‹U+202E›`）、`name`（`[RLO]`）
+    5. `control_char_style`: `code`（`‹U+202E›`）、`name`（`‹RLO›`）
     6. `icons`: `on`、`off`
     7. `ime_live`: `on`、`off`
     8. `close_on_blur`: `on`、`off`

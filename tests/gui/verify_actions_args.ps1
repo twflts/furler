@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Windows の設定は変えない。 このスクリプトが行うのは、Furler の設定ファイルの差し替え、起動と表示、キー入力、撮影、後始末だけである。
-  Enter（実行）は、ケース c の 2 回だけ送る。 ケース c の索引は txt だけで、引数入力のモードの実行は、echoargs.exe だけを起動する。
+  Enter（実行）は、ケース c、d、e で送る。 起動されるのは、echoargs.exe（の複製）だけである。 open（OS の関連付け）の方法は、実行しない（.log は 2 番目の EchoArgs を選び、.md は Ctrl+Tab で External Launcher モードに入るだけである）。
   共通の処理は tests\gui\verify_ui_lib.ps1 にある。
 
   事前: build\build_run.ps1 -Step Release,TestTools で、dist\bin\furler.exe と dist\bin\test\echoargs.exe を作る。

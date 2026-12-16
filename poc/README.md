@@ -2,6 +2,8 @@
 
 要件の草案の未確認事項と暫定の値を、実測と実機の操作で確かめるための、使い捨てのアプリケーション群である。 製品のコードではない。 計画とテスト設計は `docs/poc/` にある。
 
+PoC は、PoC-01〜20 の実施を終え、凍結した（以降、修正しない）。 以降の仕様の正本は、`docs/specs/` と `crates/` である。 PoC のコードと手順書は、当時の測定の再現と記録のために残す。 全体レビューの PoC の指摘（POC-01〜04、06〜10）は、凍結のため、直していない（再実行する場合は、先に直す）。
+
 
 ## テストケースのスクリプト（PowerShell）
 
@@ -23,6 +25,9 @@ powershell -ExecutionPolicy Bypass -File poc\tests\poc07_watch.ps1 -ScanRoot D:\
     - `poc-exec.exe`、`argecho.exe`: 実行と引数の引用（PoC-08）
     - `poc-mock.exe`: 操作モック（PoC-09）
     - `poc-footprint.exe`: サイズとメモリ（PoC-10）
+    - `poc-iconscale.exe`、`poc-iconkind.exe`、`poc-cloudattr.exe`: アイコンの縮小、種類の判定、クラウドの属性（PoC-13、14、15）
+    - `poc-win11look.exe`、`poc-transparent.exe`: Windows 11 の見た目、ウィンドウの透過（PoC-16、20）
+- `poc-bench` の `iconscale`、`decor`: アイコンの縮小の計算（PoC-13）、装飾の規則の評価（PoC-18）の時間
 
 
 ## 一括実行（Windows の PowerShell）

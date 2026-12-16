@@ -10,6 +10,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rust_strip import production_code  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 SEARCH_DIR = ROOT / "crates/furler-core/src/search"
 
@@ -25,9 +28,8 @@ REQUIRED_IN_MATCHER = [r"Pattern::compile", r"rules::pattern::"]
 
 
 def production_text(path: Path) -> str:
-    """試験の節（#[cfg(test)] 以降）を除いた本文。"""
-    text = path.read_text(encoding="utf-8")
-    return text.split("#[cfg(test)]", 1)[0]
+    """コメントと、試験の節（コード中の最初の #[cfg(test)] 以降）を除いた本文。"""
+    return production_code(path.read_text(encoding="utf-8"))
 
 
 def main() -> int:
