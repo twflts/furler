@@ -11,8 +11,8 @@
     b  規則: 拡張子を太字で青、フォルダーを斜体、ジャンクションを取り消し線
     g、i  斜体の右端（g: すべて斜体。 i: g に、名前の後ろの空白）
     h  b から、拡張子の色の指定を除く
-    c  [ui.row] defaults = "none"（拡張子の下線は、補いで付く。 警告 ui.ext_plain_restored が 1 回）
-    d  defaults = "none"、allow_plain_extension = true（補わない。 警告なし）
+    c  [ui.list] default_decoration = false（拡張子の下線は、補いで付く。 警告 ui.ext_plain_restored が 1 回）
+    d  default_decoration = false、allow_plain_extension = true（補わない。 警告なし）
     e  検索語に一致した部分を、太字、下線、赤にする
     f  ラベル Run: を、太字、下線、赤にする
 

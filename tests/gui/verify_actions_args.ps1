@@ -14,7 +14,7 @@
     a  内蔵の既定だけ（exe、com、lnk、bat、cmd が入る。 txt、md は入らない）
     b  既定の上書き（exe と lnk は入らない。 md は open で入る。 txt は外部アプリケーション EchoArgs で入る）
     c  txt だけの索引と、EchoArgs（args = ["{1}", "{path}", "{2:quote}"]）。 受け取った引数を ECHOARGS_OUT に書く
-    e  d に、予約名 open の外部アプリケーションを足す（警告 external.name_reserved が 1 件。 方法は d と同じ）。 さらに、.exe を external_name = ["EchoArgs", "open"] にする（既定の方法の確認）
+    e  d に、予約名 open の外部アプリケーションを足す（警告 launch.name_reserved が 1 件。 方法は d と同じ）。 さらに、.exe を external_name = ["EchoArgs", "open"] にする（既定の方法の確認）
     d  c に、2 つ目の方法 EchoArgsTwo（args = ["second", "{path}", "{1}"]）を足す。 external_name = ["EchoArgs", "EchoArgsTwo"]
 
   撮影（<名前>.png）と判定（Tab の前 0、後 1。 入るなら入力欄にラベル Args: が出て、入力欄が変わる）:
@@ -43,7 +43,7 @@
     AR-METHOD-NTAB   通常の一覧から Ctrl+Tab、Tab（方法の一覧を表示したまま引数入力モード）、↓（強調が 2 つ目へ）、入力 w、Enter  → second、<パス>、w（要件 6.23）
     AR-METHOD-NTESC  上の状態（方法の一覧 + 引数入力）で Esc（一番最初の通常の一覧に戻る）、Tab、入力 v、Enter  → v、<パス>（先頭の方法。 要件 6.24）
     AR-MIX-ORDER     内蔵の open と外部アプリケーションを混ぜた拡張子（.log。 external_name = ["open", "EchoArgs"]）で、Ctrl+Tab、↓、Enter  → <パス>（2 番目の EchoArgs が、引数なしで実行される。 先頭は open で、実行しない。 要件 6.25）
-    AR-RESERVED-WARN [[external]] の name が open（予約名）の定義は、再読み込みで、警告 external.name_reserved が 1 件出る（要件 3.15）
+    AR-RESERVED-WARN [[launch.apps]] の name が open（予約名）の定義は、再読み込みで、警告 launch.name_reserved が 1 件出る（要件 3.15）
     AR-RESERVED-KEEP 上の再読み込みの後も、混在した一覧（.log の open、EchoArgs）が変わらない（要件 6.25）
     AR-METHOD-NTOG   通常の一覧から Ctrl+Tab、↓、Ctrl+Tab（一番最初の通常の一覧に戻る）、Tab、入力 u、Enter  → u、<パス>（先頭の方法。 要件 6.19）
     AR-DEFAULT-BUILTIN 外部アプリケーションが先頭で、open が 2 番目の一覧（.exe の furler_arg_ea.exe。 echoargs の複製）で、Tab、入力 dflt、Enter  → dflt（既定は内蔵の open。 対象が、入力した引数だけで起動する。 先頭の EchoArgs なら、dflt、<パス> の 2 つ。 要件 6.12）
@@ -430,7 +430,7 @@ try {
     Set-Case 'config_args_e.toml'
     Invoke-Reload -WaitMs $SettleMs
     Start-Sleep -Milliseconds ($ScanMs / 2)
-    $reservedWarn = Get-IdCount $logPos 'external.name_reserved'
+    $reservedWarn = Get-IdCount $logPos 'launch.name_reserved'
     # 混在した一覧は、変わらない: .log で Ctrl+Tab、↓、Enter（2 番目の EchoArgs が、引数なしで実行される）。
     Reset-Window
     Clear-Query
@@ -520,7 +520,7 @@ try {
     # 1 要素の配列は、if の出力で文字列に展開される（厳格モードで .Count が失敗する）。 @() で包む。
     $gotMix = @(if ($runsD.Count -ge 11) { @($runsD[10]) } else { @() })
     Test-Check 'AR-MIX-ORDER' "$req/6.25" 'open と EchoArgs を混ぜた一覧で、2 番目（EchoArgs）を選ぶと、引数なしで EchoArgs が実行される（一覧の順が external_name の順）' $mixPath ($gotMix -join ' | ') (($gotMix.Count -eq 1) -and ($gotMix[0] -ceq $mixPath))
-    Test-Check 'AR-RESERVED-WARN' "$req/3.15" '予約名（open）の [[external]] は、再読み込みで、警告 external.name_reserved が 1 件出る' '1 件' "$reservedWarn 件" ($reservedWarn -eq 1)
+    Test-Check 'AR-RESERVED-WARN' "$req/3.15" '予約名（open）の [[launch.apps]] は、再読み込みで、警告 launch.name_reserved が 1 件出る' '1 件' "$reservedWarn 件" ($reservedWarn -eq 1)
     $keepRuns = @(Get-EchoRuns $echoOut)
     $keepGot = @(if ($keepRuns.Count -ge 1) { @($keepRuns[0]) } else { @() })
     Test-Check 'AR-RESERVED-KEEP' "$req/6.25" '予約名の定義を無視した後も、混在した一覧は変わらず、2 番目の EchoArgs が実行される' $mixPath ($keepGot -join ' | ') (($keepGot.Count -eq 1) -and ($keepGot[0] -ceq $mixPath))

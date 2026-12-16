@@ -103,52 +103,55 @@ function Invoke-Setup {
   # 確認用の config.toml。
   $toml = @"
 # 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
-default_index = "V2"
+[indexes]
+default = "V2"
 
-[[index]]
+[[indexes.index]]
 name = "V2"
 search_target = "name"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '$Root'
 
-[[index]]
+[[indexes.index]]
 name = "V2Path"
 search_target = "path"
 
-[[index.definition]]
+[[indexes.index.definition]]
 dir = '$Root'
 
 [ui]
-rows = 10
 close_on_blur = false
 
-[[external]]
+[ui.list]
+rows = 10
+
+[[launch.apps]]
 name = "EchoOne"
 exe = '$TestBin\echoargs.exe'
 args = ["{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "EchoMany"
 exe = '$TestBin\echoargs.exe'
 args = ["{paths}"]
 
-[[external]]
+[[launch.apps]]
 name = "CmdTest"
 exe = 'C:\Windows\System32\cmd.exe'
 args = ["/c", "{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "BareNotepad"
 exe = 'notepad'
 args = ["{path}"]
 
-[[external]]
+[[launch.apps]]
 name = "MyTool"
 exe = 'mytool'
 args = ["{path}"]
 
-[keys.external]
+[keys.apps]
 "C-A-1" = "EchoOne"
 "C-A-2" = "EchoMany"
 "C-A-3" = "CmdTest"

@@ -5,9 +5,9 @@
 .DESCRIPTION
   設定: tests\gui\configs\config_icon_<記号>.toml（ドッグフーディング用の設定に、次を足したもの）
     a  なし（既定）
-    b  icon_size = 32
-    c  icon_size = 24（大きい画像の縮小）
-    d  icon_size = 48、[ui.list.font] size = 8
+    b  [ui.icons] size = 32
+    c  [ui.icons] size = 24（大きい画像の縮小）
+    d  [ui.icons] size = 48、[ui.list.font] size = 8
     e  [ui.list] row_height = 40、[ui.input] height = 40
     f  row_height = 12、[ui.input] height = 16（小さすぎる指定の切り上げと警告）
     g  [ui.font] size = 18（自動のアイコンが、書体に合わせて大きくなる）
@@ -119,9 +119,9 @@ try {
 
   # ---- 項目の判定（tests\gui\README.md の「アイコンと行の高さ」） ----
   Add-PitchCheck 'IC-A1' 'a（既定）: 1 行が、アイコン（16）以上の高さ' 'A1' 'ge:16'
-  Add-PitchCheck 'IC-B1' 'b（icon_size = 32）: 行がアイコンの高さ（32）以上に高くなる' 'B1' 'ge:32'
-  Add-PitchCheck 'IC-C1' 'c（icon_size = 24）: 行がアイコンの高さ（24）以上' 'C1' 'ge:24'
-  Add-PitchCheck 'IC-D1' 'd（icon_size = 48）: 行がアイコンの高さ（48）以上' 'D1_before' 'ge:48'
+  Add-PitchCheck 'IC-B1' 'b（[ui.icons] size = 32）: 行がアイコンの高さ（32）以上に高くなる' 'B1' 'ge:32'
+  Add-PitchCheck 'IC-C1' 'c（[ui.icons] size = 24）: 行がアイコンの高さ（24）以上' 'C1' 'ge:24'
+  Add-PitchCheck 'IC-D1' 'd（[ui.icons] size = 48）: 行がアイコンの高さ（48）以上' 'D1_before' 'ge:48'
   Add-PitchCheck 'IC-E1' 'e（row_height = 40）: 1 行が 40' 'E1' 'eq:40'
   Add-PitchCheck 'IC-F1' 'f（row_height = 12）: 小さすぎる指定が、アイコン（16）以上に切り上げられる' 'F1' 'ge:16'
   Add-PitchCheck 'IC-G1' 'g（書体 18 ポイント）: 行が、a（A1）より高い' 'G1' 'gt:A1'

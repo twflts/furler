@@ -13,7 +13,7 @@
   -Action Cleanup: 試験用のフォルダーを削除する。 ジャンクションとリンクは、辿らずに、リンク自体だけを削除する。
 
   Furler の実行と結果の記録は、利用者が行う。 手順:
-    1. -Action Setup を実行し、表示された設定を config.toml の [[index.definition]] に書く
+    1. -Action Setup を実行し、表示された設定を config.toml の [[indexes.index.definition]] に書く
     2. Furler を（再）起動または設定を再読み込みして、各検索語の結果を、表示の期待と比べる
     3. 結果を tests\gui\verify_template.md の形式で dist\verify\<日時>_path-rules.md に書く
     4. -Action Cleanup で片付ける
@@ -127,24 +127,24 @@ if (-not $shortPath) {
 Write-Host ''
 Write-Host "試験用のフォルダー: $Fixture"
 Write-Host ''
-Write-Host '--- config.toml の例（[[index]] の中に書く。 index の設定の名前は、各自の config.toml に合わせる） ---'
+Write-Host '--- config.toml の例（[[indexes.index]] の中に書く。 index の設定の名前は、各自の config.toml に合わせる） ---'
 $cfg = @"
-[[index.definition]]   # A: 既定のオプション。 隠しは対象、システムは対象外、リンクは辿らない
+[[indexes.index.definition]]   # A: 既定のオプション。 隠しは対象、システムは対象外、リンクは辿らない
 dir = '$Root'
 
-[[index.definition]]   # B: 隠しを対象外、システムを対象、リンクを辿る
+[[indexes.index.definition]]   # B: 隠しを対象外、システムを対象、リンクを辿る
 dir = '$Root'
 hidden = false
 system = true
 follow_links = true
 
-[[index.definition]]   # C: 存在しないディレクトリ（警告つきで無効）
+[[indexes.index.definition]]   # C: 存在しないディレクトリ（警告つきで無効）
 dir = '$Fixture\no-such-dir'
 
-[[index.definition]]   # D: 短い名前で指定（長い名前に展開される）
+[[indexes.index.definition]]   # D: 短い名前で指定（長い名前に展開される）
 dir = '$shortPath'
 
-[[index.definition]]   # E: .git を除外
+[[indexes.index.definition]]   # E: .git を除外
 dir = '$Root'
 exclude = ['.git']
 "@

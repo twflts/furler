@@ -10,15 +10,15 @@
   共通の処理（退避と復元、表示、キー入力、撮影、記録）は tests\gui\verify_ui_lib.ps1 にある。
 
   設定: tests\gui\configs\config_wincolor_<記号>.toml（ドッグフーディング用の設定のインデックスとホットキーに、色の指定を足した）
-    a  ライト、selected_background = "windows_accent"（割合の既定 20）
+    a  ライト、[ui.list.selection] background = "windows_accent"（割合の既定 20）
     b  ライト、windows_accent、割合 100（文字は自動で黒か白）
     c  ダーク、windows_accent（割合の既定 20）
     d  ライト、"#000000" を割合 4、棒（windows_accent_base、幅 4）
     e  ライト、指定なし（modern の既定。 選択した行は黒を 4 % 混ぜた色、棒は AccentDark1、入力ボックスの下端に AccentDark1 の線。 ui 要件 16）
     f  ライト、入力ボックスの線の色を "#FF00FF"（ui 要件 16.6）
     g  classic、ライト、指定なし（従来の配色。 選択した行は Windows の文字の選択の背景 COLOR_HIGHLIGHT。 ui 要件 16 は classic を変えない）
-    h  modern、mica、background_opacity = 25、選択した行を "#FF0000"（selected_background_opacity の指定なし。 要件 16.13: 25 % で半透明）
-    i  h に selected_background_opacity = 100（指定が既定に勝つ。 不透明）
+    h  modern、mica、background_opacity = 25、選択した行を "#FF0000"（[ui.list.selection] background_opacity の指定なし。 要件 16.13: 25 % で半透明）
+    i  h に [ui.list.selection] background_opacity = 100（指定が既定に勝つ。 不透明）
     j  modern、mica、background_opacity の指定なし（不透明）
     k  classic、mica、background_opacity = 25（classic は引き継がない。 不透明）
     l  modern、ポインタの下の行を "#00FF00"（要件 16.4。 ポインタを一覧の 4 行目に置いて撮影する）
@@ -211,7 +211,7 @@ try {
       }
       'f' { Test-ColorCount 'WC-F-FOCUS' '入力ボックスの下端の線は、指定の色' $prefix @(0xFF, 0x00, 0xFF) $focusMin }
       'h' { Test-ColorAbsent 'WC-H-OPACITY' 'ui/16.13' 'modern で background_opacity = 25 のとき、選択した行は半透明（不透明な赤にならない）' $prefix $red $barMin (Test-BackdropReady $caseLog) }
-      'i' { Test-ColorCount 'WC-I-OPACITY' 'selected_background_opacity = 100 の指定は、既定に勝つ（選択した行は不透明）' $prefix $red $rowMin 'ui/16.13' }
+      'i' { Test-ColorCount 'WC-I-OPACITY' '[ui.list.selection] background_opacity = 100 の指定は、既定に勝つ（選択した行は不透明）' $prefix $red $rowMin 'ui/16.13' }
       'j' { Test-ColorCount 'WC-J-OPACITY' 'modern で background_opacity の指定がないとき、選択した行は不透明' $prefix $red $rowMin 'ui/16.13' }
       'k' { Test-ColorCount 'WC-K-OPACITY' 'classic は background_opacity を引き継がない（選択した行は不透明）' $prefix $red $rowMin 'ui/16.13' }
       'l' { Test-ColorCount 'WC-L-HOVER' 'ポインタの下の行は、指定の色で塗られる（modern の既定）' $prefix $green $rowMin 'ui/16.4' }

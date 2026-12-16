@@ -11,7 +11,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - `configs/`: 設定の fixture（`config_*.toml`）。 コミットする。 個人のパスを含めない。 `config_opacity_*`、`config_style_*`、`config_icon_*`、`config_reload_*`、`config_kind_*`、`config_scale_*`、`config_ui_*` は、試験用のデータ（`%TEMP%\furler-v2\ui`）を指す。 手作業の手順書が使う `config_410*`、`config_47*`、`config_48*`、`config_excl_*`、`config_hook_*`、`config_paths_*`、`config_pos_*` は、まだ、利用者の環境のパス（Program Files など）を指す
 - `expected/<区分>.txt`: 記録に残るべき項目の ID の一覧。 一覧にあって記録にない項目は、判定で `MISSING`（FAIL）になる
 - `probe_keys.ps1`: 押したキーの仮想キーコードを記録する補助
-- `verify_ui_transparency.ps1`: ウィンドウの透過（`backdrop = "transparent"`、`"layered"`）の実機の確認。 縞の補助のウィンドウを Furler の背後に置き、撮影した画像の画素で、透け方、文字の不透明、クリックの届き先を判定する。 設定は `configs/config_transparency_*.toml`、手順は `docs/verification/ui_transparency_runbook.md`
+- `verify_ui_transparency.ps1`: ウィンドウの透過（`[ui.backdrop] type = "transparent"`、`"layered"`）の実機の確認。 縞の補助のウィンドウを Furler の背後に置き、撮影した画像の画素で、透け方、文字の不透明、クリックの届き先を判定する。 設定は `configs/config_transparency_*.toml`、手順は `docs/verification/ui_transparency_runbook.md`
 - `verify_ui_wincolor.ps1`: Windows の色への追従（`windows_accent` など、割合、棒）の実機の確認。 選択した行と棒の色、選択した行の不透明度（mica）、ポインタの下の行の塗りを、撮影した画像の画素で判定する。 設定は `configs/config_wincolor_*.toml`、手順は `docs/verification/ui_windows_colors_runbook.md`
 - `probe_system_colors.ps1`: Windows の色（`GetSysColor`、`DwmGetColorizationColor`、レジストリ、`UISettings`）を、読み取るだけで記録する補助。 `-Label` を変えて 3 回実行し、実行の間に、設定アプリで色を手作業で変える。 結果は `dist/verify/colors/<日時>_<Label>/colors.csv`
 - `verify_template.md`、`verify_gui_checklist.md`: 手作業の記録の書式と、確認の一覧
@@ -117,7 +117,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 アイコンと行の高さ（`verify_ui_icon_rows.ps1`。 要件 ui/8.6）:
 
-- IC-A1、B1、C1、D1: 設定 a、b（`icon_size` 32）、c（24）、d（48）で、1 行の高さが、それぞれ 16、32、24、48 以上。 判定: `image_checks.csv`（`pitch`）
+- IC-A1、B1、C1、D1: 設定 a、b（`[ui.icons] size` 32）、c（24）、d（48）で、1 行の高さが、それぞれ 16、32、24、48 以上。 判定: `image_checks.csv`（`pitch`）
 - IC-G1: 設定 g（書体 18 ポイント）で、1 行が、a（A1）より高い（`gt:A1`）。 実測（120 DPI）は、a が 24、g が 41
 - IC-E1: 設定 e（`row_height` 40）で、1 行が 40。 判定: `pitch`
 - IC-F1: 設定 f（`row_height` 12。 小さすぎる指定）で、1 行がアイコン（16）以上に切り上げられる。 判定: `pitch`
@@ -169,7 +169,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 - DC-B-diff: 規則（設定 b）で、一覧が基準から変わる。 判定: `diff_list`
 - DC-R-same: 基準に戻して再読み込みすると、最初と同じになる。 判定: `same_list`
-- DC-N-same、DC-N-log: `defaults = "none"` でも、補いで拡張子の下線が付く（`same_list`）。 警告 `ui.ext_plain_restored` が、再読み込みごとに 1 回。 判定: `checks.csv`（ログ）
+- DC-N-same、DC-N-log: `default_decoration = false` でも、補いで拡張子の下線が付く（`same_list`）。 警告 `ui.ext_plain_restored` が、再読み込みごとに 1 回。 判定: `checks.csv`（ログ）
 - DC-P-diff、DC-P-log: `allow_plain_extension = true` で補わず、一覧が変わる（`diff_list`）。 警告は出ない
 - DC-H-diff: 検索語に一致した部分の規則で、一覧が変わる。 判定: `diff_list`
 - DC-L-diff、DC-ARGS: ラベル `Run:`（F4）と `Args:`（F3 で Apps に切り替え、`furler_runapp` を選んで Tab）の装飾で、入力欄が変わる。 判定: `diff_input`（入力欄だけを比べる）

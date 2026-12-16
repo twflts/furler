@@ -196,7 +196,7 @@ try {
   $modOk = Find-ModifierMethod
   Test-Check 'AX-P0' 'actions' '前提: 修飾キーの送信が効く（Ctrl+A でカーソルが先頭へ動く）' '選択 0,0' "方法 $script:ModMethod" $modOk
   if (-not $modOk) { throw 'Ctrl の送信が効かないため、対象を確かめられない' }
-  $missing = Get-IdCount $script:CaseLogStart 'external.exe_not_found'
+  $missing = Get-IdCount $script:CaseLogStart 'launch.exe_not_found'
   Test-Check 'AX-EXT-WARN' 'actions/3.10' '実行ファイルがない外部アプリケーションは、起動時に警告する' '1 件' "$missing 件" ($missing -eq 1)
 
   Save-Step 'empty'
