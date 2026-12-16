@@ -32,7 +32,8 @@ exclude_re = [
     'index/event\.rs:.*replace Lister::first_visit -> bool with true',         # 既定の実装も true
     'index/names\.rs:.*replace < with <= in Bitmap::get',                      # 位置 len のビットは常に 0
     'keys/controller\.rs:.*replace < with <= in Controller::dispatch_normal',  # switch_index が範囲を検査する
-    'keys/controller\.rs:.*delete match arm Action::None in Controller::dispatch',  # 各モードの表も、None を無視する（空の列）ため、先に返しても結果が同じ
+    'migrate\.rs:\d+:\d+: replace \+ with \* in run_migrate_limited',    # 上限 + 1 バイトの余裕は、調べた後にファイルが伸びた場合だけに効く。 掛け算の 1 は上限と同じ値で、静的なファイルでは結果が同じ
+    'keys/controller\.rs:.*delete match arm Action::Block \| Action::Passthrough in Controller::dispatch',  # 各モードの表も、Block と Passthrough を無視する（空の列）ため、先に返しても結果が同じ
     'rules/config\.rs:162:\d+: replace &= with \|= in read_definition',       # ok は真で始まり、根の有無で決まる
     'rules/definition\.rs:.*delete ! in Definition::is_pruned',                # root_excluded は global_exclude に入る
     'rules/pattern\.rs:\d+:69: replace \+ with \* in disables_case_insensitivity',  # 1 回余分に回るだけ

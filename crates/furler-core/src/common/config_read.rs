@@ -598,12 +598,6 @@ impl<'a> Section<'a> {
         })
     }
 
-    /// 値が表か（読んだ印は付けない）。 配列（`[[name]]`）か、名前つきの表（`[name.<名前>]`）かの判別に使う。
-    #[must_use]
-    pub fn is_table(&self, key: &str) -> bool {
-        matches!(self.get(key), Some(Value::Table(_)))
-    }
-
     /// 表の配列（`[[name]]`）。 配列でない、または表でない要素があれば、その要素を飛ばして警告する。
     pub fn items(&self, key: &str, bag: &mut DiagBag) -> Vec<Section<'a>> {
         let p = self.mark(key);

@@ -60,7 +60,12 @@ impl Ctx {
 /// # Errors
 /// 大きさが 1 MiB を超える（[`ConvertError::TooLarge`]）、構文の誤り（[`ConvertError::Syntax`]）。
 pub fn convert(old_text: &str) -> Result<Converted, ConvertError> {
-    if u64::try_from(old_text.len()).unwrap_or(u64::MAX) > CONFIG_MAX_BYTES {
+    convert_limited(old_text, CONFIG_MAX_BYTES)
+}
+
+/// [`convert`] の、大きさの上限を指定できる版（試験が、小さい値で上限の境界を確かめるため）。
+fn convert_limited(old_text: &str, max_bytes: u64) -> Result<Converted, ConvertError> {
+    if u64::try_from(old_text.len()).unwrap_or(u64::MAX) > max_bytes {
         return Err(ConvertError::TooLarge);
     }
     let text = old_text.strip_prefix('\u{feff}').unwrap_or(old_text);
@@ -158,26 +163,35 @@ pub fn run_migrate(
     input: &std::path::Path,
     out: Option<&std::path::Path>,
 ) -> Result<MigrateRun, String> {
+    run_migrate_limited(input, out, CONFIG_MAX_BYTES)
+}
+
+/// [`run_migrate`] の、入力の大きさの上限を指定できる版。
+fn run_migrate_limited(
+    input: &std::path::Path,
+    out: Option<&std::path::Path>,
+    max_bytes: u64,
+) -> Result<MigrateRun, String> {
     use std::io::{Read as _, Write as _};
     let file = std::fs::File::open(input).map_err(|e| format!("旧ファイルを開けない: {e}"))?;
     let size = file
         .metadata()
         .map_err(|e| format!("旧ファイルを調べられない: {e}"))?
         .len();
-    if size > CONFIG_MAX_BYTES {
+    if size > max_bytes {
         return Err(format!(
-            "旧ファイルが大きすぎる（{size} バイト。 上限 {CONFIG_MAX_BYTES} バイト）"
+            "旧ファイルが大きすぎる（{size} バイト。 上限 {max_bytes} バイト）"
         ));
     }
     // 調べた後に大きくなる場合に備えて、上限 + 1 バイトまでで読む。
     let mut bytes = Vec::new();
-    file.take(CONFIG_MAX_BYTES + 1)
+    file.take(max_bytes + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("旧ファイルを読めない: {e}"))?;
     let text = String::from_utf8(bytes).map_err(|_| "旧ファイルが UTF-8 ではない".to_string())?;
-    let converted = convert(&text).map_err(|e| match e {
+    let converted = convert_limited(&text, max_bytes).map_err(|e| match e {
         ConvertError::TooLarge => {
-            format!("旧ファイルが大きすぎる（上限 {CONFIG_MAX_BYTES} バイト）")
+            format!("旧ファイルが大きすぎる（上限 {max_bytes} バイト）")
         }
         ConvertError::Syntax { line: 0 } => "旧ファイルが、設定（TOML）として読めない".to_string(),
         ConvertError::Syntax { line } => {
@@ -874,16 +888,7 @@ fn emit_entry(
         Value::Table(t) => {
             emit_table(out, &path, t, todos, written);
         }
-        Value::Array(items) if is_array_of_tables(&path, value) => {
-            write_todos(out, &path, todos, written);
-            for item in items {
-                if let Value::Table(t) = item {
-                    out.push('\n');
-                    out.push_str(&format!("[[{path}]]\n"));
-                    emit_body(out, &path, t, todos, written);
-                }
-            }
-        }
+        // 最上位の配列の表は、ない（配列の表のパスは、すべて 2 段以上）。 配列とスカラーは、1 行で書く。
         scalar => {
             write_todos(out, &path, todos, written);
             out.push_str(&format!("{} = {}\n", key_text(key), inline(scalar)));
@@ -979,14 +984,11 @@ fn float_text(f: f64) -> String {
     if f.is_nan() {
         "nan".to_string()
     } else if f.is_infinite() {
-        if f > 0.0 { "inf" } else { "-inf" }.to_string()
+        if f.is_sign_positive() { "inf" } else { "-inf" }.to_string()
     } else {
         let s = f.to_string();
-        if s.contains('.') || s.contains('e') || s.contains('E') {
-            s
-        } else {
-            format!("{s}.0")
-        }
+        // `f64` の `to_string` は、指数の表記を使わない。
+        if s.contains('.') { s } else { format!("{s}.0") }
     }
 }
 
@@ -1431,5 +1433,210 @@ mod tests {
             convert("\u{feff}[history]\nenabled = true\n").is_ok(),
             "a BOM is skipped"
         );
+    }
+
+    const GOLDEN_OLD: &str = "# note\ndefault_index = \"B\"\nindex_exclude = [\"x\"]\n[[index]]\nname = \"B\"\n[[index.definition]]\ndir = 'C:\\b'\nmatch = \"path\"\n[[index]]\nname = \"A\"\nsearch_target = \"path\"\n[history]\nenabled = false\n[hotkey]\nkeys = [\"C-A-i\"]\n[search]\nregex_and = true\n[keys]\ndefaults = \"basic\"\n\"C-z\" = \"none\"\n\"Ctrl+A\" = \"quit\"\n[keys.external]\n\"C-A-1\" = \"T\"\n[[external]]\nname = \"T\"\nexe = 'C:\\t.exe'\nargs = [\"{1}\", \"{2:quote}\"]\n[[args_ext]]\next = [\"txt\", \"md\"]\nuse = \"external\"\nexternal_name = \"T\"\n[ui]\nrows = 9\nicons = false\n[ui.font]\nface = [\"Consolas\"]\nsize = 10.5\n[ui.window]\nborder_width = 2\nbackdrop = \"mica\"\n[ui.list.colors]\nbackground = \"#101010\"\n[[ui.row.line]]\nelements = [{ type = \"name\" }]\n";
+
+    /// 変換の出力の全体: 表の順序、キーの順序、`# TODO:` の位置、引用、配列の表、先頭のコメント。
+    #[test]
+    fn the_whole_output_is_fixed() {
+        let want = "# Furler settings, converted from the 0.1.x syntax by furler-inspect --migrate-config.\n\
+            # Lines that start with \"# TODO:\" need your check.\n\
+            \n\
+            # note\n\
+            \n\
+            [indexes]\n\
+            default = \"B\"\n\
+            exclude = [\"x\"]\n\
+            \n\
+            [[indexes.index]]\n\
+            name = \"B\"\n\
+            \n\
+            [[indexes.index.definition]]\n\
+            dir = 'C:\\b'\n\
+            match_target = \"path\"\n\
+            \n\
+            [[indexes.index]]\n\
+            name = \"A\"\n\
+            search_target = \"path\"\n\
+            \n\
+            [search]\n\
+            regex_and = \"space\"\n\
+            \n\
+            [history]\n\
+            enabled = false\n\
+            \n\
+            [hotkey]\n\
+            keys = [\"C-A-i\"]\n\
+            \n\
+            # TODO: The key \"Ctrl+A\" directly under [keys] is not a key notation. It was moved to [keys.bindings] unchanged; check it.\n\
+            [keys]\n\
+            defaults = \"basic\"\n\
+            \n\
+            [keys.apps]\n\
+            C-A-1 = \"T\"\n\
+            \n\
+            [keys.bindings]\n\
+            C-z = \"block\"\n\
+            \"Ctrl+A\" = \"quit\"\n\
+            \n\
+            [[launch.apps]]\n\
+            name = \"T\"\n\
+            exe = 'C:\\t.exe'\n\
+            args = [\"{1:raw}\", \"{2}\"]\n\
+            \n\
+            [[launch.extensions]]\n\
+            ext = [\"txt\", \"md\"]\n\
+            methods = [\"T\"]\n\
+            \n\
+            [ui.backdrop]\n\
+            type = \"mica\"\n\
+            \n\
+            [ui.font]\n\
+            face = [\"Consolas\"]\n\
+            size = 10.5\n\
+            \n\
+            [ui.icons]\n\
+            enabled = false\n\
+            \n\
+            # TODO: background_opacity = 100 was added to keep the old look: in 0.1.x a background color made this area opaque; in 0.2 it does not. Remove it to show the backdrop through the color.\n\
+            [ui.list]\n\
+            background_opacity = 100\n\
+            rows = 9\n\
+            \n\
+            [ui.list.colors]\n\
+            background = \"#101010\"\n\
+            \n\
+            [[ui.list.line]]\n\
+            elements = [{ type = \"name\" }]\n\
+            \n\
+            [ui.window]\n\
+            border_width = 2\n";
+        assert_eq!(convert(GOLDEN_OLD).unwrap().text, want);
+    }
+
+    #[test]
+    fn floats_and_keys_are_written_so_that_they_read_back() {
+        // 最上位の、配列とスカラーは、そのまま書く。
+        let top = converted("x = [1, 2]\ny = 3\n");
+        assert_eq!(
+            top.get("x"),
+            Some(&Value::Array(vec![Value::Integer(1), Value::Integer(2)]))
+        );
+        assert_eq!(top.get("y"), Some(&Value::Integer(3)));
+        assert_eq!(float_text(1.0), "1.0");
+        assert_eq!(float_text(-2.5), "-2.5");
+        assert_eq!(float_text(1e300).parse::<f64>().unwrap(), 1e300);
+        assert!(float_text(1e300).contains('.'));
+        assert_eq!(float_text(f64::INFINITY), "inf");
+        assert_eq!(float_text(f64::NEG_INFINITY), "-inf");
+        assert_eq!(float_text(f64::NAN), "nan");
+        assert_eq!(key_text("abc_DEF-1"), "abc_DEF-1");
+        assert_eq!(key_text("a_b"), "a_b");
+        assert_eq!(key_text("a-b"), "a-b");
+        assert_eq!(key_text("a b"), "\"a b\"");
+        assert_eq!(key_text("a+b"), "\"a+b\"");
+        assert_eq!(key_text(""), "\"\"");
+        assert_eq!(key_text("é"), "\"é\"");
+    }
+
+    /// 新しい構文の表（`[keys.bindings]`、`[keys.apps]`、`[ui.warnings]`、`[ui.backdrop]`）は、そのまま引き継ぐ。
+    #[test]
+    fn tables_in_the_new_syntax_are_kept() {
+        let old = "[keys.bindings]\nC-z = \"block\"\n[keys.apps]\nC-A-1 = \"T\"\n[ui.warnings]\nunreadable = false\n[ui.backdrop]\ntype = \"mica\"\n";
+        let new = converted(old);
+        let old_t: Table = toml::from_str(old).unwrap();
+        assert_eq!(new, old_t);
+        // 旧い名前と混ざっても、両方が残る。
+        let mixed =
+            converted("[keys]\n\"C-n\" = \"move_down\"\n[keys.bindings]\nC-z = \"block\"\n");
+        assert!(
+            value_at(&mixed, "keys.bindings.C-n").is_some()
+                && value_at(&mixed, "keys.bindings.C-z").is_some()
+        );
+        let mixed = converted("[keys.external]\n\"C-A-2\" = \"U\"\n[keys.apps]\nC-A-1 = \"T\"\n");
+        assert!(
+            value_at(&mixed, "keys.apps.C-A-1").is_some()
+                && value_at(&mixed, "keys.apps.C-A-2").is_some()
+        );
+        let mixed = converted(
+            "[ui]\nunreadable_warning_seconds = 5\n[ui.warnings]\nunreadable = false\n[ui.window]\nbackdrop = \"mica\"\n[ui.backdrop]\nbackground_opacity = 40\n",
+        );
+        assert!(
+            value_at(&mixed, "ui.warnings.unreadable").is_some()
+                && value_at(&mixed, "ui.warnings.unreadable_seconds").is_some()
+        );
+        assert!(
+            value_at(&mixed, "ui.backdrop.type").is_some()
+                && value_at(&mixed, "ui.backdrop.background_opacity").is_some()
+        );
+    }
+
+    /// 名前つきの表の、書かれた位置を得られなかった名前は、辞書順で後ろに足す。
+    #[test]
+    fn named_indexes_without_a_known_position_follow_in_name_order() {
+        let mut old: Table = toml::from_str("[index.Z]\n[index.B]\n[index.A]\n").unwrap();
+        let mut new = Table::new();
+        convert_indexes(
+            &mut old,
+            &mut new,
+            &["Z".to_string(), "missing".to_string()],
+        );
+        let list = value_at(&new, "indexes.index")
+            .and_then(Value::as_array)
+            .unwrap();
+        let names: Vec<&str> = list.iter().filter_map(|v| v["name"].as_str()).collect();
+        assert_eq!(names, ["Z", "A", "B"]);
+    }
+
+    /// `external_name` が空の配列の外部は、変換できない。 背景色の指定は、入力ボックスだけ、一覧だけでも、見つける。
+    #[test]
+    fn empty_method_lists_and_every_background_area_are_detected() {
+        let old = "[[args_ext]]\next = \"txt\"\nuse = \"external\"\nexternal_name = []\n";
+        assert!(value_at(&converted(old), "launch.extensions").is_none());
+        assert_eq!(todos(old).len(), 1);
+        for area in ["input", "list", "status"] {
+            let old = format!("[ui.{area}.colors]\nbackground = \"#101010\"\n");
+            assert_eq!(todos(&old).len(), 1, "{area}");
+        }
+        assert_eq!(todos("[ui.colors]\nbackground = \"#101010\"\n").len(), 1);
+    }
+
+    /// 大きさの上限の境界（上限ちょうどは受け付け、1 バイトの超過は拒否する）と、入力と同じ出力先の拒否。
+    #[test]
+    fn the_size_limit_and_the_same_file_check_hold_at_the_boundary() {
+        let dir = std::env::temp_dir().join(format!("furler-migrate-limit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, text: &str| {
+            let p = dir.join(name);
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        // 上限ちょうど（20 バイト。 末尾の改行なし）。 最後の 1 バイトまで読まれたことを、出力の `z` で確かめる。
+        let edge = write("edge.toml", &format!("#{}z", "b".repeat(18)));
+        let over = write("over.toml", &format!("{}\n", "#".repeat(20)));
+        let ok = run_migrate_limited(&edge, None, 20).unwrap();
+        assert!(
+            ok.stdout
+                .unwrap()
+                .contains(&format!("#{}z", "b".repeat(18)))
+        );
+        let err = run_migrate_limited(&over, None, 20).unwrap_err();
+        assert!(err.contains("大きすぎる"), "{err}");
+        assert_eq!(convert_limited(&"#".repeat(20), 20).map(|_| ()), Ok(()));
+        assert_eq!(
+            convert_limited(&"#".repeat(21), 20).map(|_| ()),
+            Err(ConvertError::TooLarge)
+        );
+        // 同じファイルは、出力先にできない。 別のファイルは、できる。
+        let err = run_migrate_limited(&edge, Some(&edge), 100).unwrap_err();
+        assert!(err.contains("同じファイル"), "{err}");
+        let out = dir.join("out.toml");
+        assert_eq!(
+            run_migrate_limited(&edge, Some(&out), 100).unwrap().stdout,
+            None
+        );
+        assert!(out.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
