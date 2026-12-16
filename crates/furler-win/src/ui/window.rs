@@ -974,6 +974,16 @@ unsafe extern "system" fn edit_proc(
                 a.key_input
                     .on_key_event(wparam as u32, mods, composing, repeat, &a.settings.keys)
             });
+            // 診断ビルド: Space、Backspace、IME が処理するキーだけを記録する（入力した文字は、記録しない）。
+            #[cfg(feature = "hook-trace")]
+            if matches!(wparam as u32, 0x20 | 0x08 | 0xE5) {
+                crate::hooktrace::trace(format_args!(
+                    "edit keydown vk={:#x} sys={} ctrl={} outcome={outcome:?}",
+                    wparam,
+                    msg == WM_SYSKEYDOWN,
+                    mods.ctrl
+                ));
+            }
             match outcome {
                 Some(KeyOutcome::Run(action)) => {
                     effects::dispatch_action(&action);
@@ -984,7 +994,18 @@ unsafe extern "system" fn edit_proc(
             }
         }
         WM_CHAR | WM_SYSCHAR => {
-            if with_app(|a| a.key_input.on_char(wparam as u32, msg == WM_SYSCHAR)) == Some(true) {
+            let swallowed =
+                with_app(|a| a.key_input.on_char(wparam as u32, msg == WM_SYSCHAR)) == Some(true);
+            // 診断ビルド: 空白と制御文字だけを記録する（入力した文字は、記録しない）。
+            #[cfg(feature = "hook-trace")]
+            if wparam <= 0x20 || wparam == 0x7F {
+                crate::hooktrace::trace(format_args!(
+                    "edit char code={:#x} sys={} swallowed={swallowed}",
+                    wparam,
+                    msg == WM_SYSCHAR
+                ));
+            }
+            if swallowed {
                 return 0;
             }
         }

@@ -38,6 +38,9 @@
   起動の後、インデックスの読み込みを待つ時間（ミリ秒）。 既定 4000。
 .PARAMETER ScanQuitMs
   シナリオ B で、起動の後、終了を要求するまでの時間（ミリ秒）。 既定 1500。
+.PARAMETER Trace
+  診断ビルド（dist\bin\test\furler-hooktrace.exe。 build_run.ps1 -Step TestTools で作る）で実行し、入力欄に届いた Space、Backspace、
+  IME のキーと、空白と制御文字の WM_CHAR の経過を、記録の hook_trace.txt に残す（KEY-06 の調査用）。 入力した文字は、記録しない。
 .PARAMETER IconMs
   シナリオ F で、ウィンドウを表示した後、アイコンの取得と縮小を待つ時間（ミリ秒）。 既定 3000。
 #>
@@ -49,7 +52,8 @@ param(
   [ValidateRange(100, 10000)][int]$SettleMs = 1000,
   [ValidateRange(1000, 120000)][int]$StartupMs = 4000,
   [ValidateRange(200, 60000)][int]$ScanQuitMs = 1500,
-  [ValidateRange(500, 60000)][int]$IconMs = 3000
+  [ValidateRange(500, 60000)][int]$IconMs = 3000,
+  [switch]$Trace
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,6 +133,17 @@ function Invoke-Scenario([string]$Key, [scriptblock]$Body) {
 }
 
 Initialize-UiVerify -ProjectDir $ProjectDir -Area 'review_m4' -Label $Label -SettleMs $SettleMs -LocalPatterns @('idx_*.snap', 'icon_cache', 'icon_cache_alt')
+$traceFile = Join-Path $script:LocalDir 'hook_trace.log'
+$traceStart = if (Test-Path -LiteralPath $traceFile) { (Get-Item -LiteralPath $traceFile).Length } else { 0 }
+if ($Trace) {
+  $traceSrc = Join-Path $ProjectDir 'dist\bin\test\furler-hooktrace.exe'
+  if (-not (Test-Path -LiteralPath $traceSrc)) { throw "furler-hooktrace.exe がない: $traceSrc（build_run.ps1 -Step TestTools を先に実行する）" }
+  # プロセス名が furler になるよう、別のフォルダーに furler.exe として複製して使う（共通の処理が、furler のプロセスを探すため）。
+  $traceDir = Join-Path (Join-Path $env:TEMP 'furler-v2') 'trace'
+  [void](New-Item -ItemType Directory -Path $traceDir -Force)
+  Copy-Item -LiteralPath $traceSrc -Destination (Join-Path $traceDir 'furler.exe') -Force
+  $script:Exe = Join-Path $traceDir 'furler.exe'
+}
 try {
   Invoke-Scenario 'A' {
     Save-Step 'A'
@@ -304,6 +319,12 @@ try {
   Save-Abort $_
   throw
 } finally {
+  if ($Trace -and (Test-Path -LiteralPath $traceFile)) {
+    $traceBytes = [System.IO.File]::ReadAllBytes($traceFile)
+    if ($traceBytes.Length -gt $traceStart) {
+      [System.IO.File]::WriteAllText((Join-Path $script:Out 'hook_trace.txt'), [System.Text.Encoding]::UTF8.GetString($traceBytes, [int]$traceStart, $traceBytes.Length - [int]$traceStart))
+    }
+  }
   Complete-UiVerify -Summary $script:Notes
 }
 Write-Info '次に、python3 scripts\check_gui_evidence.py で、判定を集計する（出力先は、上の「記録:」の行）。'
