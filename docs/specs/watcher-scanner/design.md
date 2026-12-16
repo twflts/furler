@@ -119,11 +119,12 @@ crates/furler-core/src/watch/
 ├── health.rs     # RootState、HealthInput、HealthAction、step、classify_os_error
 ├── diff.rs       # diff_walk（差分走査）、DiffSink
 ├── scan.rs       # ScanQueue（要求の重複排除、再走査の間隔の制限）
+├── skipped.rs    # SkipTracker、RecordingLister（読めなかったフォルダーの件数の追跡と、パスの記録）
 ├── runner.rs     # run_request（走査の要求の実行。 差分走査のイベントを 1,000 件ずつ適用する ApplySink）
 └── worker.rs     # 変更イベントの受け取りと適用のワーカー（監視のイベントの塊、列挙の要求）
 crates/furler-win/src/watch/
-├── mod.rs        # WatchService（開始、停止、監視の追加と削除）
-├── watcher.rs    # 完了ポートのスレッド、ハンドル、バッファ、再発行
+├── mod.rs        # 公開の再エクスポート
+├── watcher.rs    # WatchService（開始と停止。 監視の動的な追加と削除はない）、完了ポートのスレッド、ハンドル、バッファ、再発行
 ├── runtime.rs    # WatchRuntime、ScanService（走査のスレッド。 要求のキュー、中断、停止）
 ├── lister.rs     # Lister の実装（FindFirstFileExW。 中断の印を持つ）
 └── probe.rs      # Probe の実装（GetFileAttributesExW）
@@ -248,15 +249,15 @@ pub struct RawNotify { pub action: NotifyAction, pub rel_name: Vec<u16> }
 
 pub struct NotifyDecoder { /* 直前の RenamedOld を持ち越す */ }
 impl NotifyDecoder {
-    pub fn feed(&mut self, report_root: &str, batch: &[RawNotify], probe: &mut dyn Probe, out: &mut Vec<ChangeEvent>);
-    pub fn flush_pending(&mut self, out: &mut Vec<ChangeEvent>);   // 持ち越した RenamedOld を削除にする
+    pub fn feed(&mut self, report_root: &str, batch: &[RawNotify], probe: &mut dyn Probe, is_pruned: &dyn Fn(&str) -> bool, out: &mut Vec<ChangeEvent>);
+    pub fn flush_pending(&mut self, is_pruned: &dyn Fn(&str) -> bool, out: &mut Vec<ChangeEvent>);   // 持ち越した RenamedOld を削除にする
 }
 ```
 
 - 通知のパスは、`report_root` と相対名を `\` で連結し、`name_from_utf16` で変換する（孤立したサロゲートは `exact` に保持する。 保持するのは、最後の成分の名前だけである。 途中のフォルダーの名前に孤立したサロゲートがあるときは、その配下を、置換した名前で扱うため、開けない。 これは、制限とする）
 - `RenamedOld` の直後が `RenamedNew` なら、`Renamed` にする。 直後がなく、バッファが終わった場合は、持ち越す。 次の通知の先頭が `RenamedNew` なら対にし、そうでなければ `Removed` にする。 持ち越してから 1 秒たっても次の通知が来ないときは、監視のスレッドの待機の時間切れで、`Removed` にする（旧い項目が残り続けないため）。 対にならない `RenamedNew` は `Added` にする
 - `Added` と `RenamedNew` は、`probe` で種別と属性を得る。 存在しない（直後に削除された）場合は、イベントを出さない。 `Removed` が後続するため、結果は一致する
-- 内容の変更（`Modified`）は、`Modified` として渡す（`index` は何もしない。 要件 1.1 のため）。 同じパスの連続する `Modified` は、1 つにまとめる
+- 内容の変更（`Modified`）は、通知のフィルターが受け取らないため、通常は届かない（下の `watcher` の通知のフィルター）。 届いたときは、`Modified` として渡し（`index` は何もしない。 要件 1.1 のため）、同じパスの連続する `Modified` は、1 つにまとめる
 - 対象外の判定は、ここでは行わない（`index` が、定義の判定で行う）。 ただし、`Definition::is_pruned(path)`（除外されたフォルダーの配下）が真のパスの通知は、送らずに捨てる。 ブラウザーのキャッシュなど、通知が多い除外対象で、CPU を使わないためである
 
 
@@ -265,7 +266,7 @@ impl NotifyDecoder {
 ```rust
 pub enum RootState { Starting { rescan: bool, retries: u8 }, Watching { retries: u8 }, Retrying { attempt: u8, due: Instant }, Gone { next_check: Instant }, Disabled }
 pub enum ErrorClass { Permanent, Gone, Transient }
-pub enum HealthInput { Opened, OpenFailed { code: u32, root_exists: bool }, ReadFailed { code: u32, root_exists: bool }, Overflow, RootExists(bool), TimerDue }
+pub enum HealthInput { Opened, OpenFailed { code: u32, root_exists: bool }, ReadFailed { code: u32, root_exists: bool }, Overflow, DataReceived, RootExists(bool), TimerDue }
 pub enum HealthAction { OpenWatch, CloseWatch, StartRescan, WarnDisabled(u32), WarnGone, NoteBack, RemoveRoot, CheckRoot, ArmTimer(Instant) }
 
 pub fn classify_os_error(code: u32) -> ErrorClass;
@@ -283,11 +284,11 @@ pub fn step(state: RootState, input: HealthInput, now: Instant) -> (RootState, V
 
 ```rust
 pub trait DiffSink { fn push(&mut self, ev: ChangeEvent); fn ready(&mut self, probe: &mut dyn Probe); }
-pub struct DiffStats { pub dirs: u64, pub denied: u64, pub vanished: u64 }
+pub struct DiffStats { pub dirs: u64, pub denied: u64, pub vanished: u64, pub failed: u64, pub cycles: u64, pub cancelled: bool }
 pub fn diff_walk(
-    lister: &mut dyn Lister, set: &IndexSet, index: usize, defs: &[Definition],
+    lister: &mut dyn Lister, set: &IndexSet, index: usize,
     probe: &mut dyn Probe, sink: &mut dyn DiffSink, cancel: &AtomicBool,
-) -> DiffStats;
+) -> DiffStats;   // 定義は、`set.definitions(index)` から得る
 ```
 
 - 複数の定義がある場合、判定（含める、辿る）は、その項目を覆うすべての定義の和で行う（1 つの定義だけの判定で、他の定義が含める項目を削除しないため）。 対象ディレクトリごとに、明示的なスタックで、ディレクトリを深さ優先に辿る。 1 つのディレクトリで、`Lister::list` の結果と、`IndexSet::children_of` の結果を比べる
@@ -306,7 +307,7 @@ pub fn diff_walk(
 #### scan
 
 ```rust
-pub enum ScanRequest { DiffScan { index: usize }, FullBuild { index: usize }, Enumerate { index: usize, scope: String, replace: bool } }
+pub enum ScanRequest { DiffScan { index: usize }, FullBuild { index: usize }, Rebuild { index: usize }, Enumerate { index: usize, scope: String, replace: bool } }
 pub struct ScanQueue { /* 重複排除、再走査の間隔 */ }
 impl ScanQueue {
     pub fn push(&mut self, req: ScanRequest, now: Instant);

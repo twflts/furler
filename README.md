@@ -162,6 +162,8 @@ Note: Even when links are not followed, if `include_dirs` is `true`, Furler incl
 
 Note: When `follow_links` is `true`, Furler scans the contents of a link, but real-time watching does not report changes inside the link target (Windows does not send them through the parent folder). Such changes appear after the differential scan at the next start or after a rebuild.
 
+Note: Furler watches the folders in the index and applies changes while it runs. It scans for differences at each start, and when a watched folder disappears it removes the folder's files from the index and scans it again when the folder returns. If Furler cannot watch a folder, it warns (`Automatic updates are off for a folder`) and names the index; use `rebuild_index` to refresh that index. Furler retries three times at 10-second intervals before it stops watching.
+
 Note: Real-time watching reports only the creation, deletion and renaming of files and folders. A change of an attribute (hidden, system, OneDrive state such as `cloud` or `pinned`) appears after the differential scan at the next start or after a rebuild.
 
 An element of `include` or `exclude` is a wildcard string (matches the whole name) or `{ type = "regex", pattern = '...' }` (regular expression; matches a part). To write a wildcard in table form, use `{ type = "wildcard", pattern = '...' }` or `{ pattern = '...' }` without `type`. Case is ignored.
