@@ -161,11 +161,11 @@ sequenceDiagram
 - 2.3（V1）: ワイルドカードの語を、対象の文字列の全体に照合する。 確認: T-matcher
 - 2.4（V1）: 正規表現の AND が無効なとき、全体を 1 つの正規表現にする。 確認: T-matcher
 - 2.5（V1）: 正規表現の AND が有効なとき、語ごとの正規表現にする。 確認: T-matcher
-- 2.6（V1）: `search.regex_and`。 確認: T-config
+- 2.6（V1）: `search.regex_and`（`off`、`space`、`bracket_aware`。 既定は `off`）。 確認: T-config
 - 2.7（V1）: `QueryError::TooManyTerms`。 確認: T-query
 - 2.8（V1）: 不正な検索語で `SearchOutcome::Invalid` を返し、前回の結果を維持する。 確認: T-engine
 - 2.9（V3）: `Matcher` が `Pattern` だけを使うこと。 確認: コードの照合
-- 2.10（V1）: `search.regex_and_bracket`。 確認: T-query
+- 2.10（V1）: `search.regex_and = "bracket_aware"`。 確認: T-query
 - 3.1（V1）: `ModeState` の配列。 確認: T-mode
 - 3.2（V1）: 1〜3 要素で、順序と部分集合が自由であること。 確認: T-mode
 - 3.3（V1）: 空、未知、重複の配列を、警告して既定にする。 確認: T-config
@@ -201,14 +201,14 @@ sequenceDiagram
 [search]
 modes = ["substring", "wildcard", "regex"]   # 1〜3 要素。 先頭が既定。 順序と部分集合は自由
 max_query_chars = 1024                       # 検索語の上限
-regex_and = false                            # 正規表現のモードで、半角スペースを AND の区切りにする
-regex_and_max_terms = 8                      # regex_and の語の数の上限
-regex_and_bracket = false                    # regex_and のとき、[ ] の内側の半角スペースを区切りにしない
+regex_and = "off"                            # 正規表現のモードの AND。 "off"（既定。 AND にしない）、"space"（半角スペースで区切る）、"bracket_aware"（"space" に加え、[ ] の内側の半角スペースを区切りにしない）
+regex_and_max_terms = 8                      # regex_and が "off" でないときの、語の数の上限
 ```
 
 ```rust
 pub enum Mode { Substring, Wildcard, Regex }
-pub struct SearchConfig { pub modes: Vec<Mode>, pub max_query_chars: usize, pub regex_and: bool, pub regex_and_max_terms: usize, pub regex_and_bracket: bool }
+pub enum RegexAnd { Off, Space, BracketAware }
+pub struct SearchConfig { pub modes: Vec<Mode>, pub max_query_chars: usize, pub regex_and: RegexAnd, pub regex_and_max_terms: usize }
 pub fn read_search(doc: &ConfigDoc, bag: &mut DiagBag) -> SearchConfig;
 
 pub struct ModeState { /* modes, pos */ }
@@ -220,7 +220,7 @@ impl ModeState {
 }
 ```
 
-- `modes` が、空、未知の名前を含む、重複する場合は、`search.modes_invalid` を警告し、既定の配列（部分一致、ワイルドカード、正規表現）にする（要件 3.3）。 数値の設定が範囲外の場合（`max_query_chars` が 0 以下、または 1,024 を超える、`regex_and_max_terms` が 1 未満）は、その項目だけ既定値にして警告する（`nfr/5.6`）
+- `modes` が、空、未知の名前を含む、重複する場合は、`search.modes_invalid` を警告し、既定の配列（部分一致、ワイルドカード、正規表現）にする（要件 3.3）。 数値の設定が範囲外の場合（`max_query_chars` が 0 以下、または 1,024 を超える、`regex_and_max_terms` が 1 未満）は、その項目だけ既定値にして警告する（`nfr/5.6`）。 `regex_and` が、未知の値のときも、同様に既定値（`off`）にして警告する。 `regex_and` が `off` のときに `regex_and_max_terms` が書かれていれば、`search.regex_and_unused` を警告する（`config-redesign` の要件 5.2）
 - 起動時にモードを先頭に戻す動作と、切り替えのキーは、`keybindings-modes` が持つ。 `ModeState` は、状態の保持と切り替えの操作だけを提供する
 
 
@@ -235,7 +235,7 @@ pub fn parse_query(raw: &str, mode: Mode, cfg: &SearchConfig) -> Result<Query, Q
 - 部分一致とワイルドカードは、半角スペース（U+0020）だけで区切り、連続、先頭、末尾のスペースから空の語を作らない。 同じ語の繰り返しは、最初の 1 語にする（AND の結果が変わらないため）。  全角スペースは区切らない（要件 1.2、1.3）
 - パスを対象にした照合で組み立てるパス（小文字）は、`IndexView::item_full_path` と同じ規則にする。 ディレクトリのパスが `\` で終わる（ドライブの根）ときは、区切りを足さない。 区切りを含む語が複数あっても、項目ごとに 1 回だけ組み立てる
 - 検索のスレッドを作れなかったとき、`SearchEngine::is_running` が偽になる。 呼び出し側（`Services::start`）は、`search.engine_not_started`（エラー）の診断を出す。 要求は、実行されない
-- 正規表現で `regex_and = false` のとき、`terms` は、検索語の全体 1 つである。 空の文字列だけが「語なし」になる。 `regex_and = true` のときは、半角スペースで区切る。 `regex_and_bracket = true` のときは、文字クラス（`[` から対応する `]`）の内側の半角スペースを区切りにしない。 `\` の次の 1 文字は、区切りにも括弧にもならない。 `[` の直後の `]`（`^` があれば、その後）は、文字クラスの一部とする
+- 正規表現で `regex_and = "off"` のとき、`terms` は、検索語の全体 1 つである。 空の文字列だけが「語なし」になる。 `regex_and = "space"` のときは、半角スペースで区切る。 `regex_and = "bracket_aware"` のときは、半角スペースで区切り、文字クラス（`[` から対応する `]`）の内側の半角スペースを区切りにしない。 `\` の次の 1 文字は、区切りにも括弧にもならない。 `[` の直後の `]`（`^` があれば、その後）は、文字クラスの一部とする
 - 検索語の文字数（`char` の数）が `max_query_chars` を超えたら `TooLong` にする（要件 1.7）。 語の数が `regex_and_max_terms` を超えたら `TooManyTerms` にする（要件 2.7）
 - `InvalidPattern` は、`matcher` の構築の失敗が起こす（要件 2.8）
 
@@ -310,7 +310,7 @@ impl SearchEngine {
 - 結果は、項目の番号と版だけを持つ（1,000 件の名前とパスの文字列を、入力のたびに作らない）。 表示の直前に、`describe` が、表示する行だけの名前とパスを作る。 版（`epoch`）が結果と異なる場合、`describe` は、`None` の項目を返し、`ui` は、`refresh` を呼ぶ
 - ファイルの追加、削除、名前の変更をインデックスに反映しただけでは、表示中の結果を再実行しない。 次の入力から、変更後の内容を返す
 - 不正な検索語（`TooLong`、`TooManyTerms`、`InvalidPattern`）は `Invalid` を返す。 `ui` は、前回の結果を維持して、エラーを示す（要件 1.7、2.8。 表示は `ui`）。 `engine` は、前回の結果を保持しない
-- 絞り込み（要件 5.1）: 前回と今回で、モードとインデックスと、インデックスの版の `epoch` と `dir_gen` が同じとき、次の場合に限り、前回の結果の項目と、前回以降の末尾の項目だけを照合する。 部分一致: 前回のすべての語が、今回のいずれかの語の部分文字列である。 ワイルドカードと、`regex_and` が有効な正規表現: 前回の語の集合が、今回の語の集合に含まれる。 それ以外（正規表現で `regex_and` が無効、語を減らした場合）は、全体を走査する。 前回の結果は、上位 1,000 件でなく、一致した全項目の番号の列（最大 100 万件 × 4 B）として、ワーカーが保持する。 保持は、直前の 1 件だけである
+- 絞り込み（要件 5.1）: 前回と今回で、モードとインデックスと、インデックスの版の `epoch` と `dir_gen` が同じとき、次の場合に限り、前回の結果の項目と、前回以降の末尾の項目だけを照合する。 部分一致: 前回のすべての語が、今回のいずれかの語の部分文字列である。 ワイルドカードと、`regex_and` が `space` または `bracket_aware` の正規表現: 前回の語の集合が、今回の語の集合に含まれる。 それ以外（正規表現で `regex_and` が `off`、語を減らした場合）は、全体を走査する。 前回の結果は、上位 1,000 件でなく、一致した全項目の番号の列（最大 100 万件 × 4 B）として、ワーカーが保持する。 保持は、直前の 1 件だけである
 - 結果の総数は、全項目の走査で求める（要件 5.3）。 絞り込みでも、前回の全一致の列から数える
 
 

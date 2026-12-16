@@ -29,7 +29,7 @@
 
 - キーの表記（`KeyChord`）、キー名の一覧、解析と正規化
 - 機能の一覧（`Action`）と、設定の機能名、既定の割り当て
-- キー割り当ての設定（`[keys]`、`[hotkey]`）の読み取りと検証
+- キー割り当ての設定（`[keys]`、`[keys.bindings]`、`[keys.apps]`、`[hotkey]`）の読み取りと検証
 - 画面のモード（通常、実行、引数入力）の状態遷移と、検索モードとインデックスの切り替えの状態
 - 呼び出しキーの登録と解除（`furler-win`）、キー入力から機能への変換と、入力欄への文字の抑止
 - 設定の再読み込みの手順（失敗時の維持、変更の差分の判定）
@@ -113,7 +113,7 @@ crates/furler-core/src/keys/
 ├── wintap.rs       # WinTapGuard（Win の単独押しの再送への対処）
 ├── controller.rs   # UiMode、Controller、Effect、遷移
 ├── reload.rs       # ReloadPlan、plan_reload
-└── config.rs       # [hotkey] と [keys] の読み取り、診断の種類
+└── config.rs       # [hotkey] と [keys]（defaults、bindings、apps）の読み取り、診断の種類
 crates/furler-win/src/
 ├── hotkey.rs       # HotkeyService（登録、解除、差分の適用、結果）
 ├── hook.rs         # HookService、WinHookApi（低レベル キーボード フックの設置と解除、フックの手続き）
@@ -150,7 +150,7 @@ sequenceDiagram
 ```
 
 - IME が処理中（`VK_PROCESSKEY`、または `ui` が示す変換中の印）のキーは、変換せずに、IME に任せる（要件 2.14）
-- 割り当てが `Action::None`（設定の `none`）のキーは、機能を実行せず、入力欄にも渡さない。 割り当てがない（`unassigned`）キーは、入力欄に渡す（要件 2.4、2.11）
+- 割り当てが `Action::Block`（設定の `block`）のキーは、機能を実行せず、入力欄にも渡さない。 設定の `passthrough` は、キーマップに残さず、そのキーの既定の割り当てを外す（`Action::Passthrough`）。 割り当てがない（`unassigned`）キーは、`passthrough` を指定したキーを含め、入力欄に渡す（要件 2.4、2.11）
 - 割り当てられたキーを処理した場合は、続く `WM_CHAR`（Ctrl との組み合わせの制御文字、Enter、Esc、Tab の文字）を 1 回だけ捨てる。 割り当てのないキーは、入力欄の標準の処理に渡す（要件 2.11）
 
 
@@ -192,7 +192,7 @@ stateDiagram-v2
 - 2.1（V1）: `KeyMap` が、キーから機能への対応と、機能ごとの複数のキーを持つ。 確認: T-keymap
 - 2.2（V1）: `Action` の一覧。 確認: T-action
 - 2.3（V1）: `parse_chord`（Emacs 風、`vk:`、記号の文字）。 確認: T-chord
-- 2.4（V1、V2）: `none` が、割り当てを外し、キーを入力欄に渡さない（`Action::None`）。 確認: T-keymap、実機の操作
+- 2.4（V1、V2）: `block` が、割り当てを外し、キーを入力欄に渡さない（`Action::Block`）。 `passthrough` が、既定の割り当てを外し、キーを入力欄に渡す（キーマップに何も残らない）。 `none` は、指定を無効にして警告する（`keys.none_removed`）。 確認: T-keymap、実機の操作
 - 2.5（V1）: `defaults`（`all`、`basic`、`none`）と、利用者の指定による、同じキーの上書き。 確認: T-keymap
 - 2.6（V1）: 既定の割り当てが、衝突しない。 確認: T-keymap
 - 2.7（V2）: 既定の割り当ての一覧。 確認: 実機の操作、T-keymap
@@ -211,7 +211,7 @@ stateDiagram-v2
 - 3.6（V1）: 実行モードで、切り替えを無視する。 確認: T-controller
 - 3.7（V1）: ウィンドウを閉じる機能の、モードごとの動作。 確認: T-controller
 - 3.9（V1）: `cycle_kind_filter`（既定 `F6`）。 確認: 「要件 3.9」の試験
-- 2.16（V1）: `[keys.external]` の、キーから外部アプリケーションの名前への対応（大文字小文字を区別しない）。 確認: T-config（`keybindings_modes_2_16_*`）
+- 2.16（V1）: `[keys.apps]` の、キーから外部アプリケーションの名前への対応（大文字小文字を区別しない）。 確認: T-config（`keybindings_modes_2_16_*`）
 - 2.17（V1）: 文字入力だけのキーへの指定を、無効にして警告する。 確認: T-keymap
 - 2.18（V1）: `execute` にキーがないとき、警告する。 確認: T-keymap
 - 2.15（V2）: 押し続けの繰り返し。 確認: T-key_input（`keybindings_modes_2_15_*`）、実機の操作
@@ -266,13 +266,13 @@ impl KeyChord { pub fn canonical(&self) -> String; pub fn is_printable_only(&sel
 ```
 
 - 呼び出しキー（`[hotkey] keys`）は、`Ctrl`、`Alt`、`Win` のいずれかを含む組み合わせだけを受け付ける。 書式の誤り、修飾キーなし、空の配列は、全体を既定（`Win+Ctrl+I`）にして警告する（要件 1.4）
-- 表記は、Emacs 風だけである。 呼び出しキー（`[hotkey]`）と、キー割り当て（`[keys]`）が、同じ解析器（`parse_chord`）を使う。 `Ctrl+A` のように `+` でつなぐ表記は、受け付けない（`UnknownKey`）
+- 表記は、Emacs 風だけである。 呼び出しキー（`[hotkey]`）と、キー割り当て（`[keys.bindings]`、`[keys.apps]`）が、同じ解析器（`parse_chord`）を使う。 `Ctrl+A` のように `+` でつなぐ表記は、受け付けない（`UnknownKey`）
     - 修飾キー: 先頭に、`-` で区切った接頭辞を、0 個以上書く。 `C-`（Ctrl）、`S-`（Shift）、`A-`（Alt）、`W-`（Win）。 接頭辞は大文字だけで、順序は問わない。 同じ接頭辞の重複は `DuplicateModifier`。 例は `C-a`、`C-S-a`、`A-x`、`W-C-i`、`C--`（Ctrl と `-` のキー）、`C-S--`
     - 接頭辞の取り除き: 前後の空白を取り除いた文字列の先頭が `[CSAW]-` の間、接頭辞として取り除く。 残りがキー名である。 残りが空（`C-`、`C-S-A-`）は `MissingKey`（`C--` は、`C-` を取り除いた残りが `-` で、`Minus` のキー）。 小文字の接頭辞（`c-a`）と、未知の接頭辞（`M-x`、`s-a`）は、接頭辞でなく、全体が 1 つのキー名として扱われ、`UnknownKey` になる。 接頭辞とキー名の間の空白（`C- a`）は、キー名の一部となり、`UnknownKey` になる
     - キー名: 大文字小文字を区別しない（`C-A` は `C-a`。 Emacs と異なり、Shift は `S-` だけで指定する）。 英数字 1 文字、`F1`〜`F24`、`Enter`（`Return`、`RET`）、`Esc`（`Escape`）、`Space`（`SPC`）、`Tab`（`TAB`）、`Backspace`（`BS`）、`Delete`（`Del`、`DEL`）、`Insert`（`Ins`）、`Home`、`End`、`PageUp`（`PgUp`）、`PageDown`（`PgDn`）、`Up`、`Down`、`Left`、`Right`、`Plus`（`Equal`）、`Minus`、`Comma`、`Period`、`Slash`、`Backslash`、`Semicolon`、`Quote`、`Backquote`、`LBracket`、`RBracket`。 `=` と `+` と `Equal` と `Plus` は、同じ仮想キー（`VK_OEM_PLUS`）のため、すべて `Plus` と同じキーになる（重複の判定を、仮想キーで行うため）。 名前は `<` と `>` で囲んでもよい（`C-<f5>`）。 記号のキーは、文字そのもの（`\`、`/`、`;`、`,`、`.`、`'`、`` ` ``、`[`、`]`、`=`、`-`、`+`）でも書ける。 文字そのものの `-` と `+` は、`C--`、`C-+` のほか、`C-Minus`、`C-Plus`、`C-vk:0xBD`（`-`）、`C-vk:0xBB`（`+`）でも書ける。 利用者向けの文書（README）には、`-` を `C--` または `C-Minus` と書くことを、注意として書く。 Emacs の `DEL` は Backspace だが、Furler では `Del` と同じ Delete である（誤解を避けるため、文書に書く）
     - 仮想キーコード: キー名に `vk:0xE2` または `vk:226` を書く（`C-vk:0xE2`）。 値は 1〜254 で、修飾キー（0x10〜0x12、0x5B、0x5C、0xA0〜0xA5）、マウスのボタン（0x01〜0x06）、`VK_PROCESSKEY`（0xE5）は不正（`InvalidVk`）。 名前のあるキーのコードは、そのキーに正規化する（`vk:0x41` は `a`。 `vk:0xBB` は `Plus`）。 名前のないコードは `Key::Vk(n)`
 - 正規の表記は、接頭辞を `C-`、`A-`、`S-`、`W-` の順に固定し、キー名は、英字を小文字にする（`C-A-S-W-k`。 `Key::Vk(n)` は `vk:0xNN`）。 同じキーの別の表記（接頭辞の順序、大文字小文字、`vk:`、記号の文字、`<>`）は、同じ `KeyChord` になる（重複の判定のため）
-- `is_printable_only` は、`Ctrl`、`Alt`、`Win` を持たず、文字を入力するキー（英数字、`Space`、記号のキー、仮想キーコードが 0xBA〜0xC0、0xDB〜0xDF、0xE2 の `Key::Vk`）の組み合わせで真になる。 `Shift` だけの組み合わせを含む。 文字入力を妨げるため、画面内の割り当て（`none` を含む）として不正である
+- `is_printable_only` は、`Ctrl`、`Alt`、`Win` を持たず、文字を入力するキー（英数字、`Space`、記号のキー、仮想キーコードが 0xBA〜0xC0、0xDB〜0xDF、0xE2 の `Key::Vk`）の組み合わせで真になる。 `Shift` だけの組み合わせを含む。 文字入力を妨げるため、画面内の割り当て（`block`、`passthrough` を含む）として不正である
 
 
 #### action
@@ -286,29 +286,33 @@ pub enum Action {
     NextSearchMode, CycleKindFilter, ToggleRunMode, StartArgsInput, StartExternalLauncher, CopyPath,
     RebuildIndex, SaveSnapshot, ClearHistory, ReloadConfig, Quit,
     External(String),
-    None,                      // 設定の `none`。 何も実行せず、キーを入力欄に渡さない
+    Block,                      // 設定の `block`。 何も実行せず、キーを入力欄に渡さない
+    Passthrough,               // 設定の `passthrough`。 `build_keymap` が、そのキーの既定の割り当てを外し、キーマップには残さない
 }
 ```
 
-設定の機能名は、`execute`、`toggle_select`、`clear_selection`、`move_up`、`move_down`、`move_first`、`move_last`、`page_up`、`page_down`、`caret_left`、`caret_right`、`caret_home`、`caret_end`、`close_window`、`next_index`、`prev_index`、`index_1`〜`index_9`、`next_search_mode`、`cycle_kind_filter`、`toggle_run_mode`、`start_args_input`、`start_external_launcher`、`copy_path`、`rebuild_index`、`save_snapshot`、`clear_history`、`reload_config`、`quit` である。 外部アプリケーションは、`[keys.external]` の表で、キーに、外部アプリケーションの名前を指定する。 機能名のほかに、値 `none` は、割り当てを外し、キーを入力欄に渡さない指定である（`Action::None`）
+設定の機能名は、`execute`、`toggle_select`、`clear_selection`、`move_up`、`move_down`、`move_first`、`move_last`、`page_up`、`page_down`、`caret_left`、`caret_right`、`caret_home`、`caret_end`、`close_window`、`next_index`、`prev_index`、`index_1`〜`index_9`、`next_search_mode`、`cycle_kind_filter`、`toggle_run_mode`、`start_args_input`、`start_external_launcher`、`copy_path`、`rebuild_index`、`save_snapshot`、`clear_history`、`reload_config`、`quit` である。 `[keys.bindings]` の値は、機能名のほかに、特別な値 `block`（割り当てを外し、キーを入力欄に渡さない。 `Action::Block`）と `passthrough`（既定の割り当てを外し、キーを入力欄に渡す。 `Action::Passthrough`）を受け付ける。 値 `none` は受け付けず、指定を無効にして警告する（`keys.none_removed`。 `block` または `passthrough` を案内する）。 外部アプリケーションは、`[keys.apps]` の表で、キーに、外部アプリケーションの名前（`[[launch.apps]]` の `name`）を指定する。 この表の右辺は、機能名や `block`、`passthrough` とは別の語彙で、`block` と `none` も名前として扱う
 
 
 #### keymap
 
 ```toml
 [hotkey]
-keys = ["W-C-i"]                       # 呼び出しキー（Win+Ctrl+I）。 複数可。 修飾キーに C、A、W のいずれかが要る。 キーの表記は `[keys]` と同じ
+keys = ["W-C-i"]                       # 呼び出しキー（Win+Ctrl+I）。 複数可。 修飾キーに C、A、W のいずれかが要る。 キーの表記は `[keys.bindings]` と同じ
 hook_keys = []                        # フックで受け取る呼び出しキー（既定は空）。 "W-a"（Win+A）など、keys で登録できないキー。 同じ規則
 
 [keys]
-defaults = "basic"                    # 既定の割り当ての範囲。 "all"（既定）、"basic"、"none"。 予約語
+defaults = "basic"                    # 既定の割り当ての範囲。 "all"（既定）、"basic"、"none"。 この表の直下に書けるキーは、defaults、bindings、apps だけ
+
+[keys.bindings]
 "C-n" = "move_down"                   # キー = 機能名。 キーは TOML の引用符つきのキーで書く
 "C-S-k" = "clear_history"             # Ctrl+Shift+K
 "vk:0xE2" = "move_up"                 # 仮想キーコード（日本語配列の `\`（ろ）のキーなど）
-"C-z" = "none"                       # 割り当てを外し、入力欄にも渡さない
+"C-z" = "block"                       # 割り当てを外し、入力欄にも渡さない
+"C-a" = "passthrough"                 # 既定の割り当て（caret_home）を外し、入力欄に渡す
 
-[keys.external]
-"C-A-e" = "Editor"                   # キー = 外部アプリケーションの名前（Ctrl+Alt+E）
+[keys.apps]
+"C-A-e" = "Editor"                    # キー = 外部アプリケーション（[[launch.apps]]）の名前（Ctrl+Alt+E）
 ```
 
 ```rust
@@ -327,7 +331,7 @@ impl KeyMap {
 
 既定の割り当て（要件 2.7、2.6）は、次のとおりである。
 
-- `defaults = "basic"` の集合: 実行 `Enter`、ウィンドウを閉じる `Esc`、候補の移動 `Up`、`Down`、`PageUp`、`PageDown`、入力欄のカーソル `Left`、`Right`（8 つのキー。 `all` の割り当てのうち、移動、実行、閉じるに使う、修飾キーなしのもの）。 `none` は空。 `all` は、次のとおり
+- `defaults = "basic"` の集合: 実行 `Enter`、ウィンドウを閉じる `Esc`、候補の移動 `Up`、`Down`、`PageUp`、`PageDown`、入力欄のカーソル `Left`、`Right`（8 つのキー。 `all` の割り当てのうち、移動、実行、閉じるに使う、修飾キーなしのもの）。 `defaults = "none"` は空。 `all` は、次のとおり
 - 実行: `Enter`。 ウィンドウを閉じる: `Esc`。 引数入力モードの開始: `Tab`。 External Launcher モードの開始: `C-Tab`
 - 候補の移動: 上は `Up`、`Ctrl+P`、下は `Down`、`Ctrl+N`、`PageUp`、`PageDown`、先頭は `Ctrl+Home`、末尾は `Ctrl+End`
 - 入力欄のカーソル: 左は `Left`、`Ctrl+B`、右は `Right`、`Ctrl+F`、先頭は `Ctrl+A`、末尾は `Ctrl+E`
@@ -340,13 +344,13 @@ impl KeyMap {
 
 検証の規則は、次のとおりである。
 
-1. `defaults` を読む。 `all`、`basic`、`none` 以外の文字列は、`all` にして警告する（`keys.defaults_invalid`）。 文字列でない値は、`all` にして、共通の警告（`config.invalid_value`）にする
-2. `[keys]` の `defaults` 以外のエントリを、キーの表記（`parse_chord`）と値（機能名、`none`）の組として読む。 表記が不正（`ChordError`）、`Win` を含む（画面内の割り当てに不可）、機能名が未知の組は、その組だけを捨てて警告する（`keys.chord_invalid`、`keys.action_unknown`）。 値が文字列でない組は、その組だけを捨てて、共通の警告（`config.invalid_value`）にする。 `[keys]` の中のキーは、文字コード順に読む。 `is_printable_only` が真のキーは、その組を捨てて警告する（`keys.printable_only`。 `none` を含む）。 `external` は、表（`[keys.external]`）のため、読み飛ばす。 値 `none` は、機能名の一覧（`builtin_actions`）に含めず、値の読み取りで特別に扱う。 旧書式の `[keys]` の機能名（`move_down = [...]`）は、表記として不正なため、同じ警告になる（互換の専用の処理は持たない）
-3. 同じ `KeyChord` になる組が 2 つ以上ある場合（表記の違いだけの重複）、値が同じなら 1 つにまとめる（警告しない）。 値が異なるなら、そのキーの組をすべて捨てて警告する（`keys.duplicate`）。 既定の割り当ては、そのキーに残る。 割り当て全体は戻さない。 理由: `"C-z" = "none"` と `"C-Z" = "none"` の両方を捨てると、遮断したいキーが入力欄に渡り、意図と逆になるため
-4. 実効の割り当ては、`default_chords(defaults)` に、残った利用者の組を、キー単位で重ねて作る（同じキーは、利用者の組が上書きする。 上書きされた機能は、そのキーを失う）。 外部アプリケーションは、`[keys.external]` の組を同様に読み、名前を、定義済みの外部アプリケーションの名前と、完全一致を優先して、大文字小文字を区別せずに対応させる。 対応しない名前の組は、捨てて警告する（`keys.action_unknown`）
+1. `defaults` を読む（`get_enum`。 前後の空白を除き、大文字と小文字を区別しない）。 `all`、`basic`、`none` 以外の値は、文字列でない値も、`all` にして、共通の警告（`config.invalid_value`）にする
+2. `[keys.bindings]` のエントリを、キーの表記（`parse_chord`）と値（機能名、`block`、`passthrough`）の組として読む。 表記が不正（`ChordError`）、`Win` を含む（画面内の割り当てに不可）、機能名が未知の組は、その組だけを捨てて警告する（`keys.chord_invalid`、`keys.action_unknown`）。 値が文字列でない組は、その組だけを捨てて、共通の警告（`config.invalid_value`）にする。 `[keys.bindings]` の中のキーは、文字コード順に読む。 `is_printable_only` が真のキーは、その組を捨てて警告する（`keys.printable_only`。 `block`、`passthrough` を含む）。 値 `block`、`passthrough` は、機能名の一覧（`builtin_actions`）に含めず、値の読み取りで特別に扱う。 値 `none` は、その組を捨てて警告する（`keys.none_removed`。 `block` または `passthrough` を使うことを案内する。 既定の割り当ては残る）。 `[keys]` 直下の `defaults`、`bindings`、`apps` 以外のキーは、割り当てとして読まない（未知のキーとして警告する）。 旧書式の機能名（`move_down = [...]`）を `[keys.bindings]` に書いた場合は、表記として不正なため、同じ警告になる（互換の専用の処理は持たない）
+3. 同じ `KeyChord` になる組が 2 つ以上ある場合（表記の違いだけの重複）、値が同じなら 1 つにまとめる（警告しない）。 値が異なるなら、そのキーの組をすべて捨てて警告する（`keys.duplicate`）。 既定の割り当ては、そのキーに残る。 割り当て全体は戻さない。 理由: `"C-z" = "block"` と `"C-Z" = "block"` の両方を捨てると、遮断したいキーが入力欄に渡り、意図と逆になるため
+4. 実効の割り当ては、`default_chords(defaults)` に、残った利用者の組を、キー単位で重ねて作る（同じキーは、利用者の組が上書きする。 上書きされた機能は、そのキーを失う）。 `passthrough` は、`build_keymap` で、そのキーの、それまでの割り当て（既定を含む）を外し、キーマップに残さない。 外部アプリケーションは、`[keys.apps]` の組を同様に読み、名前を、定義済みの外部アプリケーションの名前と、完全一致を優先して、大文字小文字を区別せずに対応させる。 対応しない名前の組は、捨てて警告する（`keys.action_unknown`）
 5. 実行（`execute`）にキーが 1 つもない場合は、警告する（`keys.no_execute`）。 割り当ては、そのまま使う
 6. 警告は、キーの表記と、機能名（設定ファイル由来の文字列だけ）を示す
-7. 利用者が、既定のキーを残したまま、同じ機能に別のキーを足せる。 機能の既定のキーを、置き換える指定は、`defaults` を選ぶか、既定のキーを `none` で外して行う
+7. 利用者が、既定のキーを残したまま、同じ機能に別のキーを足せる。 機能の既定のキーを、置き換える指定は、`defaults` を選ぶか、既定のキーを `block` または `passthrough` で外して行う
 
 
 #### controller
@@ -478,7 +482,7 @@ pub fn no_call_key(results: &[HotkeyResult], hook: HookResult) -> bool;
 
 - 仮想キーコードの表（`vk_of`、`keys_of_vk`）は、`parse_chord` が `vk:` の正規化に使うため、`furler-core` の `chord.rs`（`Key::vk_code`、`Key::from_vk`）に置く。 `furler-core` は `furler-win` に依存しないため、`furler-win` が、これを呼び出す。 値は Microsoft の「Virtual-Key Codes」の表による。 表と状態機械（`KeyInput`）は OS に依存せず、Linux で試験する。 `Key::Vk(n)` の `vk_of` は `n`。 `keys_of_vk` は、名前のないコードに `Key::Vk(vk)` を返す（修飾キー、マウスのボタン、`VK_PROCESSKEY` を除く）。 押下のキーは、`Key::from_vk` で 1 つの `KeyChord` にする（`Plus` と `Equal` は、同じキー）。 `GetKeyState` の呼び出し（`current_mods`）だけが Windows 専用である。 入力欄のサブクラスの登録は、`ui` の結線で行う
 - 入力欄のサブクラスの `WM_KEYDOWN`、`WM_SYSKEYDOWN` で、`wParam` の仮想キーコードと、`GetKeyState` の修飾キーの状態から、`KeyChord` を作る。 `wParam` が `VK_PROCESSKEY`（0xE5）のとき、または `ui` が変換中を示すとき、何もせず、IME に任せる（要件 2.14）
-- `KeyMap::lookup` が `Action::None` に当たったら、何も実行せず、そのキーを処理済みにする（`KeyOutcome::Ignored` と同じ。 続く `WM_CHAR` も捨てる）。 入力欄の標準の編集のキー（`Ctrl+Z` など）も、入力欄に渡らない。 IME の変換中は、遮断しない（要件 2.14）。 `KeyMap::lookup` に当たったそれ以外の `Action` は、`Controller::dispatch` に渡し、そのキーを処理済みとして、`WM_KEYDOWN` の結果を `0` にする。 続く `WM_CHAR`（Ctrl との組み合わせの制御文字 0x01〜0x1A、Enter の 0x0D、Esc の 0x1B、Tab の 0x09）と `WM_SYSCHAR` を、1 回だけ捨てる。 当たらなかったキーは、入力欄の標準の処理（`DefSubclassProc`）に渡す（要件 2.11）
+- `KeyMap::lookup` が `Action::Block` に当たったら、何も実行せず、そのキーを処理済みにする（`KeyOutcome::Ignored` と同じ。 続く `WM_CHAR` も捨てる）。 入力欄の標準の編集のキー（`Ctrl+Z` など）も、入力欄に渡らない。 IME の変換中は、遮断しない（要件 2.14）。 `KeyMap::lookup` に当たったそれ以外の `Action` は、`Controller::dispatch` に渡し、そのキーを処理済みとして、`WM_KEYDOWN` の結果を `0` にする。 続く `WM_CHAR`（Ctrl との組み合わせの制御文字 0x01〜0x1A、Enter の 0x0D、Esc の 0x1B、Tab の 0x09）と `WM_SYSCHAR` を、1 回だけ捨てる。 当たらなかったキーは、入力欄の標準の処理（`DefSubclassProc`）に渡す（要件 2.11）
 - フォーカスは、入力欄に置いたままである。 一覧は、フォーカスを受け取らず、選択の移動と描画は、`ui` が、効果（`Move`）で行う（要件 2.13）
 - `Caret` の効果の実行（`EM_GETSEL`、`EM_SETSEL`）は、`ui` が行う（PoC-09 の `move_edit_caret` と同じ方式）
 
@@ -509,7 +513,7 @@ pub fn no_call_key(results: &[HotkeyResult], hook: HookResult) -> bool;
 
 ### Error Categories and Responses
 
-- 利用者への警告: `hotkey.hook_invalid`（`hook_keys` の書式。 全体を空にする）、`hotkey.hook_duplicate`（`keys` と `hook_keys` の重なり）、`keys.chord_invalid`、`keys.action_unknown`、`keys.duplicate`、`keys.printable_only`、`keys.defaults_invalid`、`keys.no_execute`、`hotkey.invalid`、`hotkey.register_failed`（`Detail::Key`、`Detail::OsError`）、`reload.kept`（`Detail::Key` に原因の種類）。 設定ファイル由来の文字列（キーの表記、機能名）だけを `SafeText` で示す
+- 利用者への警告: `hotkey.hook_invalid`（`hook_keys` の書式。 全体を空にする）、`hotkey.hook_duplicate`（`keys` と `hook_keys` の重なり）、`keys.chord_invalid`、`keys.action_unknown`、`keys.duplicate`、`keys.printable_only`、`keys.none_removed`、`keys.no_execute`、`hotkey.invalid`、`hotkey.register_failed`（`Detail::Key`、`Detail::OsError`）、`reload.kept`（`Detail::Key` に原因の種類）。 設定ファイル由来の文字列（キーの表記、機能名）だけを `SafeText` で示す
 - 再試行: 呼び出しキーの登録は、再試行しない。 利用者が設定を直して、再読み込みする
 - フックの設置の失敗: `hotkey.hook_failed`（`Detail::Key` に `hook_keys (error N)`）。 `keys` の呼び出しキーは使える。 システムが、時間切れでフックを外した場合は、検出できない。 利用者が、再読み込み（`reset` と `apply` が、設置を作り直す）で復旧する。 実機で頻度を観察する
 
@@ -521,9 +525,9 @@ pub fn no_call_key(results: &[HotkeyResult], hook: HookResult) -> bool;
 
 ### Unit Tests（V1）
 
-- T-chord（2.3）: PoC-05 の 56 事例を、Emacs 風の表記に書き換えて移す。 `Plus` と `Minus`、`C--`、`C-+`、`C-S--`、接頭辞の順序の違いが同じ `KeyChord` になること、正規の表記への往復、`is_printable_only`。 `RET`、`SPC`、`TAB`、`DEL`、`<f5>`、記号の文字（`C-\\`、`C-;`）、`vk:` の正常（10 進、16 進、名前のあるキーへの正規化、`vk:0xBB`）。 **誤った指定は、エラーを返す**。 `Empty`: 空、空白だけ。 `MissingKey`: `C-`、`S-`、`A-`、`W-`、`C-S-`、`C-S-A-`、`C-S-A-W-`。 `DuplicateModifier`: `C-C-a`、`C-S-C-a`、`S-S-`（残りが空でも、重複を先に検出する）。 `UnknownKey`: `c-a`、`s-S-a`、`M-x`、`s-a`、`Ctrl+A`（`+` 形式）、`C-Ctrl`、`C-aa`、`C-foo`、`C-F0`、`C-F25`、`C-<f5`（閉じていない `<`）、`C-<>`、`C---`、`C- a`、`a-`、`C-S-A-x-`。 `InvalidVk`: `vk:`、`vk:0x`、`vk:0`、`vk:255`、`vk:256`、`vk:-1`、`vk:abc`、`vk:0x10`（修飾キー）、`vk:0x5B`、`vk:0xE5`（`VK_PROCESSKEY`）、`vk:0x01`（マウス）。 `[keys]` に誤った表記があるとき、その 1 件だけが警告になり、ほかの指定は有効なままであること（T-keymap）。 呼び出しキー（`[hotkey]`）に誤った表記があるとき、全体が既定になること（T-config）
+- T-chord（2.3）: PoC-05 の 56 事例を、Emacs 風の表記に書き換えて移す。 `Plus` と `Minus`、`C--`、`C-+`、`C-S--`、接頭辞の順序の違いが同じ `KeyChord` になること、正規の表記への往復、`is_printable_only`。 `RET`、`SPC`、`TAB`、`DEL`、`<f5>`、記号の文字（`C-\\`、`C-;`）、`vk:` の正常（10 進、16 進、名前のあるキーへの正規化、`vk:0xBB`）。 **誤った指定は、エラーを返す**。 `Empty`: 空、空白だけ。 `MissingKey`: `C-`、`S-`、`A-`、`W-`、`C-S-`、`C-S-A-`、`C-S-A-W-`。 `DuplicateModifier`: `C-C-a`、`C-S-C-a`、`S-S-`（残りが空でも、重複を先に検出する）。 `UnknownKey`: `c-a`、`s-S-a`、`M-x`、`s-a`、`Ctrl+A`（`+` 形式）、`C-Ctrl`、`C-aa`、`C-foo`、`C-F0`、`C-F25`、`C-<f5`（閉じていない `<`）、`C-<>`、`C---`、`C- a`、`a-`、`C-S-A-x-`。 `InvalidVk`: `vk:`、`vk:0x`、`vk:0`、`vk:255`、`vk:256`、`vk:-1`、`vk:abc`、`vk:0x10`（修飾キー）、`vk:0x5B`、`vk:0xE5`（`VK_PROCESSKEY`）、`vk:0x01`（マウス）。 `[keys.bindings]` に誤った表記があるとき、その 1 件だけが警告になり、ほかの指定は有効なままであること（T-keymap）。 呼び出しキー（`[hotkey]`）に誤った表記があるとき、全体が既定になること（T-config）
 - T-action（2.2）: 設定の機能名と `Action` の往復、一覧の網羅（要件 2.2 の列挙との照合）、`index_0` と `index_10` が未知であること
-- T-keymap（2.1、2.4〜2.9、2.12、2.17、2.18）: `all` の割り当てが、すべての機能に 1 つ以上あり、衝突しないこと（`Action::External` を除く）。 `basic` が 8 つのキーだけであること、`none` が空であること。 複数のキー、`none`（`Action::None` の対応）、利用者の指定が既定を上書きすること（上書きされた機能がキーを失う）、不正な表記（その組だけ捨てる）、未知の機能名、不正な値、`Win` を含む、`is_printable_only`（`none` を含む）、表記の違いの重複（`C-n` と `C-N`、`C-=` と `C-+`）。 値が同じなら 1 つになり（警告なし）、異なるなら、そのキーの組を捨てて警告し、既定が残る。 `"C-z" = "none"` の重複が、遮断のまま残ること、外部アプリケーションの割り当て（未知の名前を含む）、`defaults` の不正な値、`execute` にキーがない場合の警告、旧書式（`move_down = [...]`）と `+` 形式（`Ctrl+A`）が、不正な表記の警告になること
+- T-keymap（2.1、2.4〜2.9、2.12、2.17、2.18）: `all` の割り当てが、すべての機能に 1 つ以上あり、衝突しないこと（`Action::External` を除く）。 `basic` が 8 つのキーだけであること、`defaults = "none"` が空であること。 複数のキー、`block`（`Action::Block` の対応）、`passthrough`（既定の割り当てを外し、キーマップに何も残さないこと）、`none` の拒否（`keys.none_removed`。 既定の割り当てが残ること）、利用者の指定が既定を上書きすること（上書きされた機能がキーを失う）、不正な表記（その組だけ捨てる）、未知の機能名、不正な値、`Win` を含む、`is_printable_only`（`block`、`passthrough` を含む）、表記の違いの重複（`C-n` と `C-N`、`C-=` と `C-+`）。 値が同じなら 1 つになり（警告なし）、異なるなら、そのキーの組を捨てて警告し、既定が残る。 `"C-z" = "block"` の重複が、遮断のまま残ること、外部アプリケーションの割り当て（未知の名前を含む）、`defaults` の不正な値（`config.invalid_value`）、`execute` にキーがない場合の警告、`[keys.bindings]` の旧書式（`move_down = [...]`）と `+` 形式（`Ctrl+A`）が、不正な表記の警告になること
 - T-controller（3.1〜3.7、5.1）: 遷移の表の全組（モード × 機能）。 検索モードの循環、インデックスの循環、1 つのとき、`Index(n)` の範囲、実行モードでの無視、閉じる機能のモードごとの動作、`reset`
 - T-config（1.1、1.4）: 呼び出しキーの複数、不正な書式、修飾キーなし、`Shift` だけ、空の配列（既定）
 - T-hook（6.13）: `WinTapGuard`。 3 つの値の読み取り、`swallow` が再送の押下と離しを 1 回だけ飲み込むこと、`mask` が押下で注入を要求し、押下と離しを渡すこと、`off` と Win 以外のキーで作用しないこと、成立がない Win の離しの後の再送を妨げないこと、200 ミリ秒の境界、待ちが 1 回で解けること、時刻の 1 周、`set_mode` による初期化、再送された離しが届かない場合に次の押下へ持ち越さないこと。 T-config: `win_tap_guard` の既定、3 つの値、未知の値の警告。

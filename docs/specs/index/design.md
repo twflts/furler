@@ -27,7 +27,7 @@
 ### This Spec Owns
 
 - 変更イベントの型（`ChangeEvent`）と、列挙の入力の型（`RawEntry`、`Lister`）
-- インデックスの定義の設定（`[[index]]` の `name`、`search_target`、`default_index`）と既定の定義
+- インデックスの定義の設定（`[[indexes.index]]` の `name`、`search_target`、`[indexes] default`）と既定の定義
 - インデックスのメモリ上のデータ構造、項目の登録と削除、ディレクトリの木、重複の排除、件数の上限（100 万件）
 - 複数のインデックスの保持（`IndexSet`）、読み取りの契約（`IndexView`）、更新の排他
 - スナップショットの形式、保存、復元、検証、削除（保存先のファイル名を含む）
@@ -117,7 +117,7 @@ crates/furler-core/src/index/
 ├── mod.rs           # 公開の再エクスポート
 ├── event.rs         # ChangeEvent、EventPath、EntryKind、Attrs、RawEntry、Lister
 ├── flags.rs         # 項目の種類と属性の印（ItemFlags。 要件 9）
-├── config.rs        # [[index]] の読み取り（IndexConfig、既定の定義、診断の種類）
+├── config.rs        # [[indexes.index]] の読み取り（IndexConfig、既定の定義、診断の種類）
 ├── data.rs          # IndexData（小文字化した名前の領域、大文字の印、ディレクトリの木、生存の印、側表）
 ├── names.rs         # NameStore（名前の領域。 小文字化した列と、大文字の印）
 ├── lookup.rs        # 開番地法のハッシュ表（ディレクトリと項目の索引）
@@ -129,7 +129,7 @@ crates/furler-core/src/index/
 ├── memtree.rs       # MemTree（試験用のメモリ上の木。 Lister と Probe を実装する）
 ├── snapshot.rs      # スナップショットの符号化、復号、検証（CRC-32 は common/crc32.rs）
 └── snapshot_mgr.rs  # 保存、復元、保存先の掃除（Storage を使う）
-crates/furler-core/res/default_config.toml   # [[index]] の既定の定義を足す
+crates/furler-core/res/default_config.toml   # [[indexes.index]] の既定の定義を足す
 ```
 
 
@@ -184,13 +184,13 @@ flowchart TD
 
 ## Requirements Traceability
 
-- 1.1（V1）: `IndexConfig::parse` が `[[index]]` の配列を読み、複数を保持する。 確認: T-config
-- 1.2（V1）: `[[index.definition]]` の配列を `path-rules` の `Definition` に渡す。 確認: T-config
+- 1.1（V1）: `IndexConfig::parse` が `[[indexes.index]]` の配列を読み、複数を保持する。 確認: T-config
+- 1.2（V1）: `[[indexes.index.definition]]` の配列を `path-rules` の `Definition` に渡す。 確認: T-config
 - 1.3（V1）: 名前が空または重複するインデックスを、警告して除外する。 確認: T-config
-- 1.4（V1）: `default_index` を解決し、未指定なら最初の有効なインデックスにする。 確認: T-config
+- 1.4（V1）: `[indexes] default` を解決し、未指定なら最初の有効なインデックスにする。 確認: T-config
 - 1.5（V1）: 既定の指定が存在しないか無効なら、最初の有効なインデックスにして警告する。 確認: T-config
 - 1.6（V1）: 有効なインデックスが 0 件のとき、空の `IndexSet` で警告する。 確認: T-config
-- 1.8（V1）: `index` が配列なら `[[index]]` の形式、表なら名前つきの形式として読む（`Section::is_table`）。 名前つきの形式の並びは、`Section::named_tables`（`ConfigDoc` が読み込み時に求めた `key_order` を使う）。 確認: T-config-named
+- 1.8（V1）: `[[indexes.index]]` の配列の並びを、書かれた順に保つ。 `[indexes.index]`（表）との混在は、TOML の構文の誤り（`config.syntax`）になる。 0.1.x の `[index.<名前>]` は読まず、`config.migrated_key` で案内する。 確認: T-config-named
 - 1.7（V2）: `default_config.toml` のスタート メニューの定義。 確認: 実機のフォルダー確認
 - 2.1（V1）: `build.rs` が、対象のリスト、除外、登録の順で作る。 確認: T-build
 - 2.2（V1）: `ItemLookup` による重複の排除。 確認: T-build、T-apply
@@ -234,7 +234,7 @@ flowchart TD
 ## Components and Interfaces
 
 - `event`（core）: 変更イベントと列挙の入力の型。 要件: 4.1〜4.8。 依存: `common::text`（P0）。 契約: Event
-- `config`（core）: `[[index]]` の読み取りと既定の定義。 要件: 1.1〜1.7、3.1。 依存: `common::config_read`（P0）、`path-rules`（P0）。 契約: Service
+- `config`（core）: `[[indexes.index]]` の読み取りと既定の定義。 要件: 1.1〜1.7、3.1。 依存: `common::config_read`（P0）、`path-rules`（P0）。 契約: Service
 - `data`、`lookup`（core）: 索引のデータ構造。 要件: 2.2〜2.4、3.1。 依存: なし。 契約: State
 - `build`（core）: 列挙の結果から作る。 要件: 2.1、2.5、2.6、8.1、8.2。 依存: `path-rules`（P0）、`data`（P0）。 契約: Batch
 - `apply`（core）: 変更イベントの適用。 要件: 4.1〜4.9。 依存: `path-rules`（P0）、`data`（P0）。 契約: Service
@@ -286,18 +286,19 @@ pub struct IndexConfigSet { pub indexes: Vec<IndexConfig>, pub default: usize } 
 pub fn read_indexes(doc: &ConfigDoc, bag: &mut DiagBag, lookup: &dyn Fn(&str) -> Option<String>) -> IndexConfigSet;
 ```
 
-名前つきの形式（要件 1.8）: `[index.<名前>]` の表を、インデックスとして読む。 表のキーが、インデックスの名前である（`name` キーは、読まない。 書かれていれば、未知のキーとして警告される）。 名前に空白や日本語を含むときは、`[index."Start Menu"]` のように引用符で囲む（TOML の規則）。 `search_target`、`paths`、定義は、表の中に置く（`[[index.<名前>.definition]]`）。 名前の検証（空、長さの上限、大文字小文字を区別しない重複）は、`[[index]]` の形式と同じである。 `toml` の表は、既定では、キーの辞書順に並び、書かれた順が失われる。 そのため、`ConfigDoc` は、読み込みのときに、`toml::de::DeTable::parse`（キーの位置を持つ）で、最上位の表ごとに、子のキーを位置の順に並べて保持する（`key_order_of`。 `named_tables` は、最上位のキーに限り、これを使う）（`preserve_order` の機能は、有効にしない。 依存を増やさないため）。 `index` が配列（`[[index]]`）か、表（`[index.<名前>]`）かで、形式を決める。 並びは、`[index.<名前>]` の見出しの位置で決まる。 見出しがなく、子の表（`[[index.<名前>.definition]]`）だけのときは、最初に現れた位置で決まる（`DeTable` のキーの位置の規則）。 両方の形式の混在は、`[index.<名前>]` を先に書くと TOML の構文の誤りになり、`[[index]]` を先に書くと、`[index.<名前>]` が直前の要素の子の表（未知のキーの警告）になる。 黙って読まれることはない `default_config.toml` は、従来の `[[index]]` の形式のままにし、名前つきの形式の例を、コメントで加える
+インデックスの定義の構文（要件 1.8）: インデックスは、`[[indexes.index]]` の表配列でだけ定義する。 並びは、配列の要素の順（書かれた順）である。 `toml` の表配列は、書かれた順を保つため、`ConfigDoc` は、並びを得るための 2 回目の解析（`key_order`）を持たない。 `[[indexes.index]]` と `[indexes.index]`（表）の混在は、TOML の構文の誤りであり、`config.syntax`（`nfr` の要件 5.4）になる。 黙って読まれることはない。 0.1.x の `[index.<名前>]` は、読まず、`config.migrated_key` で移行先を案内する。 `default_config.toml` は、`[[indexes.index]]` の形式で書く
 
-設定のキーは、次のとおりである（`path-rules` のキーは、`[[index.definition]]` の中に置く）。
+設定のキーは、次のとおりである（`path-rules` のキーは、`[[indexes.index.definition]]` の中に置く）。
 
 ```toml
-default_index = "Start Menu"          # 省略可。 最初の有効なインデックスが既定になる
+[indexes]
+default = "Start Menu"                # 省略可。 最初の有効なインデックスが既定になる
 
-[[index]]
+[[indexes.index]]
 name = "Start Menu"                   # 必須。 128 文字以内。 重複は設定の誤り
 search_target = "name"                # "name"（既定）または "path"
 
-[[index.definition]]                  # 1 つ以上。 キーは path-rules の設計が定める
+[[indexes.index.definition]]          # 1 つ以上。 キーは path-rules の設計が定める
 dir = '%ProgramData%\Microsoft\Windows\Start Menu\Programs'
 include = ["*.lnk", "*.url"]
 ```
@@ -555,7 +556,7 @@ pub fn cleanup_orphans(storage: &mut Storage, cfg: &IndexConfigSet);
 
 ### Unit Tests（V1）
 
-- T-config-named（1.8）: 名前つきの形式で、辞書順でない並び（`Zeta`、`Alpha`、`Mid`）が、書かれた順に保たれること。 空白と日本語の名前（引用符）、空の名前、大文字小文字を区別しない重複、長すぎる名前、`name` キーの警告、`default_index` が名前で解決されること、`[[index]]` の形式が従来どおり読めること、2 つの形式の混在が（書く順序によって）構文の誤り、または未知のキーの警告になること、見出しの位置と、子の表だけのときの並び、定義（`[[index.<名前>.definition]]`）が、その名前のインデックスに入ること
+- T-config-named（1.8）: `[[indexes.index]]` の並びが、辞書順でない名前（`Zeta`、`Alpha`、`Mid`）でも、書かれた順に保たれること。 空と大文字小文字を区別しない重複と長すぎる名前の除外、`[indexes] default` が名前で解決されること、定義（`[[indexes.index.definition]]`）が、そのインデックスに入ること、`[indexes.index]`（表）との混在が構文の誤りになること、0.1.x の `[index.<名前>]` が読まれず、旧キーの警告になること
 - T-config（1.1〜1.6、3.1）: 複数、名前なし、名前の重複、128 文字超、既定の指定が存在しない、有効が 0 件、検索の対象の不正な値、定義が 0 件
 - T-data（2.2〜2.4、3.1）: 重複の排除、ASCII 大小文字違いの探索、孤立したサロゲートの名前（側表が保持され、元の UTF-16 を復元できる）、空の名前、長い名前（255 符号単位）、`Path` 用の領域の更新
 - T-build（2.1、2.5、2.6）: 含める → 除外の順、除外されたディレクトリの配下を辿らないこと、同じファイルが複数のインデックスに入ること、作成の途中の読み取り

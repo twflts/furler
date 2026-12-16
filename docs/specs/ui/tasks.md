@@ -248,7 +248,7 @@
 
 - [ ] 8. アイコンの大きさと、行と入力欄の高さ
 - [ ] 8.1 (P) 大きさと高さの設定の読み取り
-  - `[ui] icon_size`（`"auto"` または整数。 12〜64）、`[ui] icon_min_size`（12〜64、既定 16）、`[ui.list] row_height`（`"auto"` または整数。 12〜128）、`[ui.input] height`（`"auto"` または整数。 16〜128）を、`SizeSpec { Auto, Px }` として読む
+  - `[ui.icons] size`（`"auto"` または整数。 12〜64）、`[ui.icons] min_size`（12〜64、既定 16）、`[ui.list] row_height`（`"auto"` または整数。 12〜128）、`[ui.input] height`（`"auto"` または整数。 16〜128）を、`SizeSpec { Auto, Px }` として読む
   - 範囲外、型の誤り、`"auto"` 以外の文字列は、その項目だけ既定にして、外観の設定の警告と同じ仕組みで警告する
   - 完了条件: 既定、`"auto"`、範囲の境界（11 と 12、64 と 65、128 と 129。 入力欄は 15 と 16）、型の誤り、`"auto"` 以外の文字列の試験が通る（変異を入れると失敗する）
   - _Boundary: settings_
@@ -306,7 +306,7 @@
   - _Boundary: iconcache_
   - _Requirements: 12.6, 12.7, 12.9, 12.10, 12.11_
 - [ ] 9.5 (P) 縮小の方式と保持の設定の読み取り
-  - `[ui] icon_scaling`（`"fast"`、`"smooth"`、`"smooth_cached"`、`"none"`。 既定 `"smooth_cached"`）、`[ui] icon_cache_entries`（32〜65536、既定 256）、`[ui] icon_cache_dir`（ドライブ文字で始まる絶対パス。 `%名前%` を展開する）を読む。 範囲外、型の誤り、相対パス、`\\` で始まるパス、定義されていない環境変数は、その項目だけ既定にして警告する
+  - `[ui.icons] scaling`（`"fast"`、`"smooth"`、`"smooth_cached"`、`"none"`。 既定 `"smooth_cached"`）、`[ui.icons] cache_entries`（32〜65536、既定 256）、`[ui.icons] cache_dir`（ドライブ文字で始まる絶対パス。 `%名前%` を展開する）を読む。 範囲外、型の誤り、相対パス、`\\` で始まるパス、定義されていない環境変数は、その項目だけ既定にして警告する
   - 完了条件: 既定、4 つの方式、それ以外の文字列、範囲の境界（31 と 32、65536 と 65537）、型の誤り、保存先のパスの規則の試験が通る（変異を入れると失敗する）
   - _Boundary: settings_
   - _Requirements: 12.1, 12.15_
@@ -377,7 +377,7 @@
 
 - [ ] 11. 外観のスタイル、角、背景の素材
 - [ ] 11.1 (P) 設定の読み取り
-  - `[ui] style`、`[ui.window] corner`、`[ui.window] backdrop`、`[ui.input] border_width` を読む。 寸法の設定を、項目ごとの `Option`（指定なし）にする。 `size` を、0.1 ポイントの整数で持ち、小数を受け付ける（`nan`、`inf`、負の値、丸めた後の範囲外は、値の誤り）
+  - `[ui] style`、`[ui.window] corner`、`[ui.backdrop] type`、`[ui.input] border_width` を読む。 寸法の設定を、項目ごとの `Option`（指定なし）にする。 `size` を、0.1 ポイントの整数で持ち、小数を受け付ける（`nan`、`inf`、負の値、丸めた後の範囲外は、値の誤り）
   - 完了条件: 各キーの読み取り、未知の値、型の誤り、範囲外、`size` の境界（5.94、5.96、72.04、72.06）と `nan`、`inf` の試験が通る（変異を入れると失敗する）
   - _Boundary: settings_
   - _Requirements: 9.7, 9.9, 13.1, 13.12_
@@ -405,7 +405,7 @@
   - _Boundary: paint, gdi_
   - _Requirements: 13.7, 13.8_
 - [ ] 11.6 既定の設定の例と README
-  - `default_config.toml` と README に、`style`、`corner`、`backdrop`、`[ui.input] border_width`、小数の `size`、引き継ぎの順序（スタイルの段）を書く
+  - `default_config.toml` と README に、`style`、`corner`、`[ui.backdrop] type`、`[ui.input] border_width`、小数の `size`、引き継ぎの順序（スタイルの段）を書く
   - 完了条件: コメントを外した設定が、警告なしで読める試験が通り、README に項目と既定値が書かれている
   - _Depends: 11.3_
   - _Requirements: 13.1, 13.4, 13.5, 13.6_
@@ -418,13 +418,13 @@
 
 - [ ] 12. 区画ごとの背景の不透明度、入力欄の半透明、カーソルの色
 - [ ] 12.1 (P) 設定の読み取り
-  - `[ui.window]`、`[ui.input]`、`[ui.list]`、`[ui.status]` の `background_opacity` と `margin_opacity`、`[ui.list] selected_background_opacity` を、項目ごとの `Option`（`UserOpacity`）で読む。 `[ui.input.colors] caret` を読み、`[ui.colors] caret` は未知のキーとして警告する
+  - `[ui.backdrop]`、`[ui.input]`、`[ui.list]`、`[ui.status]` の `background_opacity` と `margin_opacity`、`[ui.list.selection] background_opacity` を、項目ごとの `Option`（`UserOpacity`）で読む。 `[ui.input.colors] caret` を読み、`[ui.colors] caret` は未知のキーとして警告する
   - 完了条件: 9 つの不透明度の読み取り、範囲（0、100、101、-1）、小数、型の誤り、`caret` の書式の誤りと未知のキーの試験が通る（変異を入れると失敗する）
   - _Boundary: settings, theme_
   - _Requirements: 13.12, 13.14, 13.17, 13.18_
 - [ ] 12.2 (P) 不透明度の決め方と区画
   - `style.rs` に `resolve_opacity`、`opacity_alpha`、`opacity_ignored`、`Opacities::all_opaque`（`ui.backdrop_hidden` の判定）を置く。 `layout.rs` に `sections` を置く。 帯の部品の撤去は、描画を切り替える 12.5 で行う（`furler-win` の描画が使っているため）
-  - 完了条件: 引き継ぎの順序（領域、全体、背景の色、スタイルの既定）、`selected_background_opacity` が全体を引き継がないこと、素材 `None` ですべて 100、`opacity_ignored` の 3 通り、`sections` の境界（奇数と 0 の隙間、状態の行の非表示、3 つの区画が隙間なく覆う）、配置が素材の有無で変わらないことの試験が通る（変異を入れると失敗する）
+  - 完了条件: 引き継ぎの順序（領域、全体、スタイルの既定。 背景の色の指定は、不透明度を変えない）、`[ui.list.selection] background_opacity` が全体を引き継がないこと、素材 `None` ですべて 100、`opacity_ignored` の 3 通り、`sections` の境界（奇数と 0 の隙間、状態の行の非表示、3 つの区画が隙間なく覆う）、配置が素材の有無で変わらないことの試験が通る（変異を入れると失敗する）
   - _Boundary: style, layout_
   - _Requirements: 13.6, 13.14, 13.16, 13.19_
 - [ ] 12.3 (P) 半透明の画素の計算
@@ -495,7 +495,7 @@
   - _Boundary: rowfmt (parse), paint (mechanical)_
   - _Requirements: 8.3, 8.6, 14.3, 14.4, 14.14_
 - [ ] 13.7 行とラベルの装飾の設定の読み取り
-  - `[ui.row] defaults`、`allow_plain_extension` を `RowOptions` に、`[ui.input.label]`、`[ui.input.label.args]`、`[ui.input.label.run]` をモードごとの装飾に読み、共通の指定へ重ねて解決する（色がなければ `[ui.input.colors] label`）。 `UiDiag` に `ui.ext_plain_restored` を足す。 ラベルが `italic` を指定しているかを求め、書式（13.6）の結果と合成して、斜体を使うかを 1 つの値にする関数を置く
+  - `[ui.list] default_decoration`、`[ui.status] default_decoration`、`[ui.list] allow_plain_extension` を `RowOptions` に、`[ui.input.label]`、`[ui.input.label.args]`、`[ui.input.label.run]` をモードごとの装飾に読み、共通の指定へ重ねて解決する（色がなければ `[ui.input.colors] label`）。 `UiDiag` に `ui.ext_plain_restored` を足す。 ラベルが `italic` を指定しているかを求め、書式（13.6）の結果と合成して、斜体を使うかを 1 つの値にする関数を置く
   - 完了条件: 正常、未知の値、型の誤り（その項目だけ既定にして `config.invalid_value` を警告）、引き継ぎの順序、色の既定、斜体の使用の有無（書式だけ、ラベルだけ、両方、どちらもない）の試験が通る（変異を入れると失敗する）
   - _Depends: 13.1, 13.3, 13.6_
   - _Boundary: settings_
@@ -538,7 +538,7 @@
   - _Boundary: effects, app, paint_
   - _Requirements: 14.6, 14.15_
 - [ ] 13.14 既定の設定の例と README
-  - `default_config.toml` と README に、`[ui.row]`、`styles` の規則（`match`、`pattern`、`when`、属性）、`[ui.input.label]`、`allow_plain_extension` と拡張子の補い、検索語に一致した部分の注意（パス全体と結果が異なる場合）、選択した行で色を使わないこと、正規表現の上限を書く。 既存の拡張子の強調の説明を直す
+  - `default_config.toml` と README に、`[ui.list]` の `default_decoration`、`styles` の規則（`match`、`pattern`、`when`、属性）、`[ui.input.label]`、`allow_plain_extension` と拡張子の補い、検索語に一致した部分の注意（パス全体と結果が異なる場合）、選択した行で色を使わないこと、正規表現の上限を書く。 既存の拡張子の強調の説明を直す
   - 完了条件: コメントを外した設定が、警告なしで読める試験が通り、README に項目と既定値が書かれている
   - _Depends: 13.6, 13.7_
   - _Requirements: 4.4, 14.2, 14.4, 14.9, 14.11, 14.12_
@@ -574,8 +574,8 @@
   - _Boundary: theme_
   - _Requirements: 15.4, 15.6, 15.9, 15.10, 15.12_
 - [ ] 14.3 設定の読み取りと診断
-  - 色の項目を `ColorValue` で読み（`auto` は `selected_foreground` だけ）、`[ui.list]` の `selected_background_strength`、`selection_indicator`、`selection_indicator_width`、`[ui.list.colors]` の `indicator` を読む。 `ui.windows_color_unavailable` を足す。 不正な値は、その項目だけ既定にして警告する
-  - 完了条件: T-settings の追加（名前、割合の範囲と型、`selection_indicator` の値、幅、`indicator`、診断の識別子と文言）が通る。 既定の設定ファイルが、診断 0 件で、内蔵の既定値と一致する
+  - 色の項目を `ColorValue` で読み（`auto` は `[ui.list.selection] foreground` だけ）、`[ui.list.selection]` の `background_strength`、`indicator`、`indicator_width`、`indicator_color` を読む。 `ui.windows_color_unavailable` を足す。 不正な値は、その項目だけ既定にして警告する
+  - 完了条件: T-settings の追加（名前、割合の範囲と型、`[ui.list.selection] indicator` の値、幅、`indicator_color`、診断の識別子と文言）が通る。 既定の設定ファイルが、診断 0 件で、内蔵の既定値と一致する
   - _Depends: 14.1_
   - _Boundary: settings_
   - _Requirements: 15.4, 15.7, 15.9, 15.11, 15.12_
@@ -615,12 +615,12 @@
 
 - [ ] 15. Windows 11 のデザイン ガイドに合わせた既定の外観
 - [ ] 15.1 (P) 既定値と設定の読み取り
-  - `modern` の配色、余白、素材の上の層の既定を直し、`hover`、`focus_line`、`focus` の設定と、`selection_indicator` のスタイルの既定を足す。 `get_opt_bool` を足す
+  - `modern` の配色、余白、素材の上の層の既定を直し、`hover`、`focus_line`、`focus` の設定と、`[ui.list.selection] indicator` のスタイルの既定を足す。 `get_opt_bool` を足す
   - 完了条件: 要件 16.1、16.7、16.9、16.10 の試験が通る（余白が 4 の倍数、`classic` が従来のまま、`dim` の対比が 4.5 以上、層がライト 50 とダーク 30）
   - _Boundary: style, settings, config_read_
   - _Requirements: 16.1, 16.2, 16.7, 16.9, 16.10_
 - [ ] 15.2 (P) 配色の決定
-  - `hover_color`、`InputColors::focus`、`Style::hover`、`modern` の `indicator` と `focus` の既定（Windows のアクセント）、`text_accent`、`accent` の指定の判定を足す
+  - `hover_color`、`InputColors::focus`、`Style::hover`、`modern` の `indicator_color` と `focus` の既定（Windows のアクセント）、`text_accent`、`accent` の指定の判定を足す
   - 完了条件: ライト、ダーク、取得できない、`accent` の指定、`classic`、ハイ コントラストの試験が通る
   - _Boundary: theme, style_
   - _Requirements: 16.2, 16.3, 16.8_

@@ -1,6 +1,6 @@
 # 外観のスタイル、角、背景の素材の実機の確認手順
 
-Windows 実機で、外観のスタイル（`[ui] style`）、角（`[ui.window] corner`）、背景の素材（`[ui.window] backdrop`）、既定の書体、タイトルバーとの組み合わせを確認する手順である。
+Windows 実機で、外観のスタイル（`[ui] style`）、角（`[ui.window] corner`）、背景の素材（`[ui.backdrop] type`）、既定の書体、タイトルバーとの組み合わせを確認する手順である。
 対象は、仕様 `ui` の要件 7.1、9.12、10.15、13 とタスク 11.7 である。 利用者が実行し、結果を `dist/verify/` に記録する。
 
 
@@ -16,18 +16,18 @@ Windows 実機で、外観のスタイル（`[ui] style`）、角（`[ui.window]
 
 ## 設定
 
-| 記号 | 内容                                                    |
-|------|---------------------------------------------------------|
-| a    | 設定なし（既定の `modern`）                             |
-| b    | `style = "classic"`                                     |
-| c    | `modern` と `backdrop = "mica"`                         |
-| d    | `modern` と `backdrop = "acrylic"`、`title_bar = true`  |
-| e    | `modern` と `backdrop = "mica_alt"`、`corner = "small"` |
-| f    | `classic` に、`corner = "round"` と `backdrop = "mica"` |
-| g    | `modern` と Mica、一覧の背景だけを指定                  |
-| h    | `modern` と Mica、全体の背景を指定                      |
-| i    | 値の誤り（未知のスタイル、角、素材、`size = nan`）      |
-| j    | `[ui.font] face = ["Segoe UI Variable Text"]`           |
+| 記号 | 内容                                                 |
+|------|------------------------------------------------------|
+| a    | 設定なし（既定の `modern`）                          |
+| b    | `style = "classic"`                                  |
+| c    | `modern` と `[ui.backdrop] type = "mica"`            |
+| d    | `modern` と `type = "acrylic"`、`title_bar = true`   |
+| e    | `modern` と `type = "mica_alt"`、`corner = "small"`  |
+| f    | `classic` に、`corner = "round"` と `type = "mica"`  |
+| g    | `modern` と Mica、一覧の背景と、一覧の不透明度 100 % |
+| h    | `modern` と Mica、全体の背景と、不透明度 100 %       |
+| i    | 値の誤り（未知のスタイル、角、素材、`size = nan`）   |
+| j    | `[ui.font] face = ["Segoe UI Variable Text"]`        |
 
 
 ## 自動の撮影
@@ -77,7 +77,7 @@ Windows 実機で、外観のスタイル（`[ui] style`）、角（`[ui.window]
     - 期待: 角が、S1 より小さく丸い
     - 撮るもの: `st_C1_small.png`
 - C2: 設定 f にして F5 を押す
-    - 期待: `classic` の外観（1 画素の枠、OS のフォント）のまま、角が丸い。 Furler の四角い枠の角は、Windows の丸みで切られる
+    - 期待: `classic` の外観（1 画素の枠、OS のフォント）のまま、角が丸い。 Furler の四角い枠の角は、Windows の丸みで切られる。 一覧と状態の行の背景には、素材の上の薄い層（ライトは 50 %、ダークは 30 %）が付く（要件 16.7）
     - 撮るもの: `st_C2_classic_round.png`
 
 
@@ -128,7 +128,7 @@ Windows 実機で、外観のスタイル（`[ui] style`）、角（`[ui.window]
 要件 13.12 を確認する。
 
 - E1: 設定 i にして F5 を押す
-    - 期待: 値の誤りの警告が出る（`style`、`corner`、`backdrop`、`size` の 4 件。 ログ `%LOCALAPPDATA%\Furler\furler.log` に、キーごとの 4 行がある）。 外観は、設定 a と同じ（既定の `modern`）
+    - 期待: 値の誤りの警告が出る（`style`、`corner`、`[ui.backdrop] type`、`size` の 4 件。 ログ `%LOCALAPPDATA%\Furler\furler.log` に、キーごとの 4 行がある）。 外観は、設定 a と同じ（既定の `modern`）
     - 撮るもの: `st_E1.png`
 
 

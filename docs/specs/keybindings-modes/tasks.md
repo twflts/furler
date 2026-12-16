@@ -116,14 +116,14 @@
   - _Boundary: chord、config_
   - _Requirements: 1.1, 1.4, 2.3_
 - [ ] 7.2 既定の集合と、キーから機能への割り当て
-  - `DefaultSet`（`All`、`Basic`、`None`）、`Action::None`、`build_keymap`（既定に、利用者の指定をキー単位で重ねる）を実装する。 `read_keys` を、`defaults` と、`[keys]`、`[keys.external]` のキーから機能への読み取りに書き換える。 警告（`keys.defaults_invalid`、`keys.duplicate`（値が異なる重複だけ）、`keys.no_execute` など）を足し、`keys.conflict` を削除する
-  - 完了条件: 設計書の T-keymap の事例（`basic` の 8 つ、`none`、上書き、誤った 1 件だけを捨てること、表記の違いの重複、`execute` のキーなし、旧書式と `+` 形式の警告）が通る。 変異テストの生存が 0（理由つきを除く）
+  - `DefaultSet`（`All`、`Basic`、`None`）、`Action::Block`、`Action::Passthrough`、`build_keymap`（既定に、利用者の指定をキー単位で重ねる）を実装する。 `read_keys` を、`defaults` と、`[keys.bindings]`、`[keys.apps]` のキーから機能への読み取りに書き換える。 警告（`keys.none_removed`、`keys.duplicate`（値が異なる重複だけ）、`keys.no_execute` など）を足し、`keys.conflict` を削除する
+  - 完了条件: 設計書の T-keymap の事例（`basic` の 8 つ、`block`、`passthrough`、`none` の拒否、上書き、誤った 1 件だけを捨てること、表記の違いの重複、`execute` のキーなし、旧書式と `+` 形式の警告）が通る。 変異テストの生存が 0（理由つきを除く）
   - _Boundary: keymap、config_
   - _Depends: 7.1_
   - _Requirements: 2.1, 2.4, 2.5, 2.8, 2.9, 2.12, 2.16, 2.17, 2.18_
 - [ ] 7.3 キー入力の結線
-  - `key_input` が、`Action::None` を、処理済み（入力欄に渡さず、続く `WM_CHAR` を捨てる）として扱い、IME の変換中は遮断しない。 `vk_of`、`keys_of_vk` を、`chord.rs` の表の呼び出しに置き換える（`Key::Vk(n)` を扱う）
-  - 完了条件: `Action::None`、`Key::Vk`、変換中の試験が通る。 Windows ターゲットの型検査と clippy の警告が 0。 実機（V2）は、7.5 で確かめる
+  - `key_input` が、`Action::Block` を、処理済み（入力欄に渡さず、続く `WM_CHAR` を捨てる）として扱い、IME の変換中は遮断しない。 `vk_of`、`keys_of_vk` を、`chord.rs` の表の呼び出しに置き換える（`Key::Vk(n)` を扱う）
+  - 完了条件: `Action::Block`、`Key::Vk`、変換中の試験が通る。 Windows ターゲットの型検査と clippy の警告が 0。 実機（V2）は、7.5 で確かめる
   - _Boundary: key_input_
   - _Depends: 7.2_
   - _Requirements: 2.4, 2.11, 2.14_
@@ -133,7 +133,7 @@
   - _Depends: 7.2_
   - _Requirements: 2.3, 2.5_
 - [ ] 7.5 実機の確認
-  - `none` のキーが入力欄に届かないこと（`C-z` など）、`defaults = "basic"` の動作、`vk:` の指定（`probe_keys.ps1` で確かめた日本語配列のキー）、IME の変換中に `none` が働かないことを確かめる手順を書き、利用者が実行する
+  - `block` のキーが入力欄に届かず、`passthrough` のキーが入力欄に届くこと（`C-z` など）、`defaults = "basic"` の動作、`vk:` の指定（`probe_keys.ps1` で確かめた日本語配列のキー）、IME の変換中に `block` が働かないことを確かめる手順を書き、利用者が実行する
   - 完了条件: 記録（`dist/verify/`）で、各項目が合格
   - _Depends: 7.3, 7.4_
   - _Requirements: 2.4, 2.14, 2.3_

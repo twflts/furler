@@ -1,6 +1,6 @@
 # ウィンドウの透過の実機の確認手順
 
-Windows 実機で、ウィンドウの透過（`backdrop = "transparent"`、`"layered"`）を確かめる手順である。 対象は、仕様 `ui` の要件 17 とタスク 15.12、15.13 である。 利用者が実行し、結果を `dist/verify/` に記録する。 根拠の比較（PoC-20）は `docs/poc/poc20_window_transparency.md` にある。
+Windows 実機で、ウィンドウの透過（`[ui.backdrop] type = "transparent"`、`"layered"`）を確かめる手順である。 対象は、仕様 `ui` の要件 17 とタスク 15.12、15.13 である。 利用者が実行し、結果を `dist/verify/` に記録する。 根拠の比較（PoC-20）は `docs/poc/poc20_window_transparency.md` にある。
 
 
 ## 前提

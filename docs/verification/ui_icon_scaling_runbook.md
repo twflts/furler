@@ -1,6 +1,6 @@
 # アイコンの縮小の方式と、アイコンの判定の実機の確認手順
 
-Windows 実機で、アイコンの縮小の方式（`[ui] icon_scaling`）、縮小した画像の保持と保存（`icon_cache_entries`、`icon_cache_dir`）、アイコンの問い合わせの単位（拡張子ごと、パスごと）、関連付けの変更の反映を確認する手順である。
+Windows 実機で、アイコンの縮小の方式（`[ui.icons] scaling`）、縮小した画像の保持と保存（`[ui.icons] cache_entries`、`[ui.icons] cache_dir`）、アイコンの問い合わせの単位（拡張子ごと、パスごと）、関連付けの変更の反映を確認する手順である。
 対象は、仕様 `ui` の要件 3.14、3.15、11.4、12.2、12.4、12.8、12.9、12.12、12.14、12.16 とタスク 9.11 である。 タスク 8.6 の表示倍率 100 % の周も、この確認で行う。
 利用者が実行し、結果を `dist/verify/` に記録する。
 
@@ -19,18 +19,18 @@ Windows 実機で、アイコンの縮小の方式（`[ui] icon_scaling`）、�
 
 ## 設定
 
-`tests\gui\configs\config_scale_{a〜g}.toml` は、ドッグフーディング用の設定（`tests\gui\configs\config_dogfood.toml`）の `[ui]` に、次の値を足したものである。
+`tests\gui\configs\config_scale_{a〜g}.toml` は、ドッグフーディング用の設定（`tests\gui\configs\config_dogfood.toml`）の `[ui.icons]` に、次の値を足したものである。
 アイコンの大きさ 24 画素は、OS が持つ画像の大きさ（16 と 32 画素。 実際の画素は、同じく表示倍率を掛ける）と異なるため、縮小して描く。
 
-| 名前 | 足した値                                                              | 確かめること                         |
-|------|-----------------------------------------------------------------------|--------------------------------------|
-| a    | `icon_size = 24`、`icon_scaling = "fast"`                             | 間引きの縮小                         |
-| b    | `icon_size = 24`、`icon_scaling = "smooth"`                           | 面積平均の縮小（保持しない）         |
-| c    | `icon_size = 24`、`icon_scaling = "smooth_cached"`                    | 面積平均の縮小と、保持、保存         |
-| d    | `icon_size = 24`、`icon_scaling = "none"`                             | 縮小せず、小さい画像を中央に描く     |
-| e    | なし（すべて既定）                                                    | 縮小しない大きさでは、保存しないこと |
-| f    | c に、`icon_cache_dir = 'C:\Windows\System32\furler_icon_cache'`      | 書き込めない保存先の警告             |
-| g    | c に、`icon_cache_entries = 32`、`icon_cache_dir` を `icon_cache_alt` | 再読み込みでの保存先の切り替え       |
+| 名前 | 足した値                                                    | 確かめること                         |
+|------|-------------------------------------------------------------|--------------------------------------|
+| a    | `size = 24`、`scaling = "fast"`                             | 間引きの縮小                         |
+| b    | `size = 24`、`scaling = "smooth"`                           | 面積平均の縮小（保持しない）         |
+| c    | `size = 24`、`scaling = "smooth_cached"`                    | 面積平均の縮小と、保持、保存         |
+| d    | `size = 24`、`scaling = "none"`                             | 縮小せず、小さい画像を中央に描く     |
+| e    | なし（すべて既定）                                          | 縮小しない大きさでは、保存しないこと |
+| f    | c に、`cache_dir = 'C:\Windows\System32\furler_icon_cache'` | 書き込めない保存先の警告             |
+| g    | c に、`cache_entries = 32`、`cache_dir` を `icon_cache_alt` | 再読み込みでの保存先の切り替え       |
 
 
 ## 手順

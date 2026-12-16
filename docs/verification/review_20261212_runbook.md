@@ -81,9 +81,9 @@ python3 scripts\check_gui_evidence.py dist\verify\tools_dll_search\<日時>
 
 Windows 10、または Windows 11 21H2（build 22621 未満）の環境がある場合だけ行う。
 
-1. 設定に `[ui.window] backdrop = "transparent"` を書き、Furler を起動する
+1. 設定に `[ui.backdrop] type = "transparent"` を書き、Furler を起動する
 2. 状態の行に、背景が使えない旨の警告（`ui.backdrop_unsupported`）が出ないことと、透過が有効なことを確かめる
-3. `backdrop = "layered"` と `window_opacity = 50` でも、同じように確かめる
+3. `[ui.backdrop] type = "layered"` と `window_opacity = 50` でも、同じように確かめる
 
 
 ### UIR-15: IME の変換の取り消し
@@ -122,7 +122,7 @@ Windows 10、または Windows 11 21H2（build 22621 未満）の環境がある
 
 ### WIN-18: タイトル バーと位置の復元
 
-1. `[ui.window] title_bar = true` と `[ui] remember_position = true` を設定し、Furler を起動する
+1. `[ui.window]` の `title_bar = true` と `remember_position = true` を設定し、Furler を起動する
 2. ウィンドウを、画面の左端の近くへ動かして閉じ、ホットキーで開き直す
 3. 位置が、右へ約 7 画素ずれていく（開き直すたびに、右へ動く）ことがないことを確かめる。 ずれるときは、ずれの量を知らせる（`DWMWA_EXTENDED_FRAME_BOUNDS` の補正は、まだ入れていない）
 

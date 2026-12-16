@@ -24,7 +24,7 @@
 
 ### This Spec Owns
 
-- `[[index.definition]]` の設定キーと、その読み取り（`Definition` の構築）
+- `[[indexes.index.definition]]` の設定キーと、その読み取り（`Definition` の構築）
 - `Pattern`（ワイルドカードと正規表現）の構文、コンパイル、照合、上限
 - `Definition::judge`、`is_pruned`、`path_sensitive`、`canonical`
 - パスの正準化（`canonicalize_path`）と、対象ディレクトリの検証（存在、ネットワーク、短い名前の展開）
@@ -33,7 +33,7 @@
 
 ### Out of Boundary
 
-- インデックスの定義の外側のキー（`name`、`search_target`、`default_index`）は `index` が持つ
+- インデックスの定義の外側のキー（`name`、`search_target`、`[indexes] default`）は `index` が持つ
 - 同じパスの重複の排除、複数の定義のまとめ方（`index`）
 - 検索語の分割、AND、モード、検索の上限（`search`）。 ただし、`Pattern` の構文と制約は、本設計に従う
 - ディレクトリの列挙と属性の取得の実装（`watcher-scanner` の `Lister`、`Probe`）
@@ -94,7 +94,7 @@ graph TB
 ### Technology Stack
 
 - 正規表現: `regex-lite` 0.1.9。 `RegexBuilder` の `case_insensitive(true)`、`size_limit(256 KiB)`、`nest_limit(50)`
-- ワイルドカード: 自前の照合（依存なし）。 PoC の `wildcard.rs` の方式を基にする。 照合の対象がパス（`match = "path"`）のワイルドカードは、読み込みのときに、`/` を `\` にし、末尾の `\` を除く（ドライブの根 `C:\` は残す）。 正準形のパスには、`/` も末尾の `\` もないため（全体レビュー S9）。 正規表現と、名前対象のパターンは、変えない。 正規表現の `(?-i)` の検出は、文字クラス（`[` から対応する `]`。 内側の POSIX 文字クラス `[:alpha:]` は、1 つの要素として飛ばす）の内側を飛ばす（全体レビュー S22、IDX-11）。 空白と `#` のコメントを解釈する `x` フラグ（`(?x)`、`(?ix:..)`）は、字面の走査で追えないため、`Invalid` にする（`(?-x)` は受け付ける）
+- ワイルドカード: 自前の照合（依存なし）。 PoC の `wildcard.rs` の方式を基にする。 照合の対象がパス（`match_target = "path"`）のワイルドカードは、読み込みのときに、`/` を `\` にし、末尾の `\` を除く（ドライブの根 `C:\` は残す）。 正準形のパスには、`/` も末尾の `\` もないため（全体レビュー S9）。 正規表現と、名前対象のパターンは、変えない。 正規表現の `(?-i)` の検出は、文字クラス（`[` から対応する `]`。 内側の POSIX 文字クラス `[:alpha:]` は、1 つの要素として飛ばす）の内側を飛ばす（全体レビュー S22、IDX-11）。 空白と `#` のコメントを解釈する `x` フラグ（`(?x)`、`(?ix:..)`）は、字面の走査で追えないため、`Invalid` にする（`(?-x)` は受け付ける）
 - 検証した性質（PoC-03）: 構文の誤り、`\p{..}` の拒否、`size_limit` による巨大な繰り返しの拒否
 
 
@@ -186,7 +186,7 @@ flowchart TD
 - 7.5（V1）: 診断に、定義の識別（`Detail::Key`）と、原因（診断の `id`）を含める。 確認: T-config
 - 7.6（V1）: 全定義が無効な場合の扱いは `index`。 本設計は、有効な定義の空のリストを返す。 確認: T-config
 - 8.1（V1）: ワイルドカードの照合の計算量、`regex-lite` の計算量。 確認: T-wildcard、T-pattern
-- 10.1（V1）: `read_global_exclude`（`index_exclude`）。 確認: T-global-exclude
+- 10.1（V1）: `read_global_exclude`（`indexes.exclude`）。 確認: T-global-exclude
 - 10.2（V1）: `judge` の 1a。 `target` によらず、フルパスで照合する。 確認: T-global-exclude
 - 10.3（V1）: `judge` の 1a が、含めるパターンに優先する。 確認: T-global-exclude
 - 10.4（V1）: ディレクトリの `SkipSubtree` と、`is_pruned`。 確認: T-global-exclude
@@ -311,11 +311,11 @@ impl Definition {
 ### config
 
 ```toml
-[[index.definition]]
+[[indexes.index.definition]]
 dir          = '%USERPROFILE%\Documents'     # 必須。 絶対パス。 環境変数を展開する
 include      = ["*.docx", { type = "regex", pattern = '^report_\d+\.pdf$' }]
 exclude      = ["~$*", { type = "regex", pattern = '(?i)\\node_modules$' }]
-match        = "name"                        # "name"（既定）または "path"
+match_target = "name"                        # "name"（既定）または "path"
 recurse      = true                          # 既定 true
 hidden       = true                          # 既定 true
 system       = false                         # 既定 false
@@ -337,17 +337,18 @@ pub struct DefCtx<'a> { pub label: &'a str, pub lookup: &'a dyn Fn(&str) -> Opti
 #### グローバルの除外リスト
 
 ```toml
-index_exclude = [                                         # すべてのインデックスの、すべての定義に適用する。 フルパスに照合する
+[indexes]
+exclude = [                                               # すべてのインデックスの、すべての定義に適用する。 フルパスに照合する
   '%USERPROFILE%\Downloads',                              # ディレクトリ（または、フルパスのファイル）。 そのパスと、配下のすべて
   'C:\Windows\Temp\*',                                   # ワイルドカード
   { type = "regex", pattern = '(?i)\\node_modules(\\|$)' },  # 正規表現
 ]
 ```
 
-- トップレベルのキー `index_exclude`（配列）。 要素は、`exclude` と同じ形（文字列はワイルドカード、または `type` と `pattern` を持つ表）。 パターンの種別、構文、一致の範囲、大文字小文字の扱いは、要件 1 と同じ（`Pattern` を使う）
-- 文字列の要素（と、種別がワイルドカードの表）は、パターンにする前に、`expand_env` で `%名前%` を展開し、`/` を `\` にし、末尾の `\` を取り除く（ドライブのルート `C:\` は、`C:` にしない。 定義の `match = "path"` のワイルドカードと同じ `normalize_path_wildcard`）。 正規表現の要素は、展開も置換もしない
-- 上限は、1 つのリストで 64 個（定義の上限と同じ理由）。 超える要素は、使わず、`rules.exclude_too_many` を 1 回出す。 未定義の環境変数を含む要素は、使わず、`rules.exclude_env_undefined`。 そのほかの誤り（未知の `type`、`pattern` のない表、長すぎる、構文、`\p{..}`、複雑さ、要素の型の誤り）は、その要素だけ使わず、`rules.exclude_invalid`。 診断の詳細は、キーの名前（`index_exclude[i]`）だけで、パターンの内容を含まない。 定義の診断（`rules.*`）と別にしたのは、定義の診断の文が「この定義を無視する」であり、要素の誤りに合わないため。 `index_exclude` が配列でないときは、共通の設定の診断（`config.invalid_value`）を出し、リストを空にする
-- `read_global_exclude(top, lookup, bag)` が、トップレベルの `index_exclude` を読む。 `read_indexes` が、定義を読む前に 1 回だけ呼び、`read_definitions` の結果の各定義に、`Definition::with_global_exclude` で複製を持たせる（`read_definition` の引数は変えない）
+- `[indexes]` のキー `exclude`（配列）。 要素は、`exclude` と同じ形（文字列はワイルドカード、または `type` と `pattern` を持つ表）。 パターンの種別、構文、一致の範囲、大文字小文字の扱いは、要件 1 と同じ（`Pattern` を使う）
+- 文字列の要素（と、種別がワイルドカードの表）は、パターンにする前に、`expand_env` で `%名前%` を展開し、`/` を `\` にし、末尾の `\` を取り除く（ドライブのルート `C:\` は、`C:` にしない。 定義の `match_target = "path"` のワイルドカードと同じ `normalize_path_wildcard`）。 正規表現の要素は、展開も置換もしない
+- 上限は、1 つのリストで 64 個（定義の上限と同じ理由）。 超える要素は、使わず、`rules.exclude_too_many` を 1 回出す。 未定義の環境変数を含む要素は、使わず、`rules.exclude_env_undefined`。 そのほかの誤り（未知の `type`、`pattern` のない表、長すぎる、構文、`\p{..}`、複雑さ、要素の型の誤り）は、その要素だけ使わず、`rules.exclude_invalid`。 診断の詳細は、キーの名前（`indexes.exclude[i]`）だけで、パターンの内容を含まない。 定義の診断（`rules.*`）と別にしたのは、定義の診断の文が「この定義を無視する」であり、要素の誤りに合わないため。 `indexes.exclude` が配列でないときは、共通の設定の診断（`config.invalid_value`）を出し、リストを空にする
+- `read_global_exclude(top, lookup, bag)` が、`[indexes]` の `exclude` を読む。 `read_indexes` が、定義を読む前に 1 回だけ呼び、`read_definitions` の結果の各定義に、`Definition::with_global_exclude` で複製を持たせる（`read_definition` の引数は変えない）
 - `judge` は、手順 1（対象ディレクトリの配下か）の後に、手順 1a を加える: `path` の全体（ドライブ文字から）を、`global_exclude` のいずれかと照合し、一致したら、ディレクトリは `SkipSubtree`、ファイルは `Skip`（含めるパターンと属性の判定に優先する。 要件 10.3、10.4）。 `target` が `Name` の定義でも、全体のパスで照合する（要件 10.2）
 - `is_pruned` は、`root` の配下の祖先のディレクトリを、`global_exclude` でも成分ごとに照合する（要件 10.4。 `judge` の 1a と一致する）
 - 定義の作成時に、`root` 自身と、`root` の祖先のディレクトリを、`global_exclude` と照合し、一致するとき、定義を「除外済み」にする（`Definition::root_excluded`）。 `judge` は、除外済みの定義で、常に `Skip`（ディレクトリは `SkipSubtree`）を返し、`is_pruned` は真を返す（要件 10.5）。 警告は出さない（利用者が明示した設定のため）。 ログにも、記録しない
@@ -357,31 +358,31 @@ index_exclude = [                                         # すべてのイン�
 #### paths
 
 ```toml
-[index.Work]                                   # テーブルの名前が、インデックスの名前（`index` の要件 1.8）
-paths = [                                      # 除外リスト（index_exclude）と同じ書式
+[[indexes.index]]
+name = "Work"                                   # インデックスの名前（`index` の要件 1.8）
+paths = [                                      # 除外リスト（indexes.exclude）と同じ書式
   '%USERPROFILE%\Documents',                   # ディレクトリ: 配下のすべてのファイル
   'C:\Tools\setup.exe',                         # ファイル: そのファイルだけ
   'C:\Tools\*.exe',                             # ワイルドカード: C:\Tools を根にし、フルパスが一致するファイル
 ]
 
-[[index.Work.definition]]                      # 従来の定義とも併用できる
+[[indexes.index.definition]]                   # 定義とも併用できる。 直前の [[indexes.index]] の要素に属する
 dir = 'D:\Projects'
 include = ["*.md"]
 
-[index."My Docs"]                              # 空白や日本語を含む名前は、引用符で囲む
+[[indexes.index]]
+name = "My Docs"                                # 空白や日本語を含む名前も、そのまま書ける
 search_target = "path"
 paths = ['%USERPROFILE%\Documents']
 ```
 
-`[[index]]`（配列。 `name` キー）の形式でも、同じ位置（`[[index]]` の中）に `paths` を置ける。
-
-- `paths`（配列）は、インデックスの設定（`[index.<名前>]`、または `[[index]]`）のキー。 要素は、文字列、または `type`（`"wildcard"`）と `pattern` を持つ表（`type = "regex"` は、使えない。 要件 11.7）。 `paths` から作る定義は、`[[index.definition]]` から作る定義の後ろに並べる。 定義の識別（診断用）は、`<インデックスの名前> paths <番号>`（1 から数える）
-- 要素の前処理は、`index_exclude`（要件 10）と同じ: `expand_env`、`/` の置換、末尾の `\` の除去（`normalize_path_wildcard`）
+- `paths`（配列）は、インデックスの設定（`[[indexes.index]]`）のキー。 要素は、文字列、または `type`（`"wildcard"`）と `pattern` を持つ表（`type = "regex"` は、使えない。 要件 11.7）。 `paths` から作る定義は、`[[indexes.index.definition]]` から作る定義の後ろに並べる。 定義の識別（診断用）は、`<インデックスの名前> paths <番号>`（1 から数える）
+- 要素の前処理は、`indexes.exclude`（要件 10）と同じ: `expand_env`、`/` の置換、末尾の `\` の除去（`normalize_path_wildcard`）
 - 要素の判別: `*` または `?` を含めば、ワイルドカード。 含まなければ、`canonicalize_path` した後、`RootProbe::probe` で判別する。 `Ok` はディレクトリ、`NotDirectory` はファイル、`NotFound`・`Error` は存在しない、`Network` はネットワーク
 - ディレクトリ: 定義の `dir` と同じ（`resolve_root`）。 `Definition::new(root, Path, 空, 空, 既定のオプション, 識別)`
 - ファイル: 親ディレクトリを根にし、含めるパターンに、正準化したファイルのパス（ワイルドカードとして）を 1 つ持つ定義。 `recurse = false`、照合の対象は `Path`。 Windows のファイル名には `*` と `?` を使えないため、パスをそのままワイルドカードにしてよい
 - ワイルドカード: 最初の `*` または `?` より前の文字列を、最後の `\` で切り、手前を根の候補にする（`C:\Tools\*.exe` は `C:\Tools`、`C:\a\b?\c` は `C:\a`、`C:\*\x` は `C:\`）。 `C:` で終わるときは `C:\` にする。 `\` がない、または根の候補が空（`*.exe`、`C:*.txt`）なときは、使わず、警告する。 根の候補は、`dir` と同じ検証（正準化、存在、ネットワーク）を行う。 含めるパターンは、ワイルドカード全体（`normalize_path_wildcard` の後）を 1 つ持ち、照合の対象は `Path`
-- 上限は、1 つのインデックスで 64 個（`index_exclude` と同じ理由）。 超える要素は、使わず、`rules.paths_too_many` を 1 回出す
+- 上限は、1 つのインデックスで 64 個（`indexes.exclude` と同じ理由）。 超える要素は、使わず、`rules.paths_too_many` を 1 回出す
 - 短い名前（8.3 形式）は、対象外とする。 ディレクトリの要素は、`RootProbe` が長い名前を返し、根に使う。 ファイルのフルパスとワイルドカードは、パターンを、書かれたままの文字列で作るため、短い名前を含むと、一致しない。 利用者には、長い名前で書くよう、README に記載する（利用者の判断。 2026-11-24）
 - 診断（`RulesDiag`）: `rules.paths_invalid`（相対、書式、正規表現、根を決められない、ディレクトリを根にできないファイル）、`rules.paths_missing`（存在しない）、`rules.paths_network`、`rules.paths_env_undefined`、`rules.paths_too_many`。 文は、「この要素を使わない」。 詳細は、キーの名前（`index[i].paths[j]`）だけで、パスの内容を含まない
 - `read_paths(sec, label_prefix, lookup, root, bag) -> Vec<Definition>` を、`rules::config` に置き、`read_indexes` が、`read_definitions` の結果の後ろに、並べる。 その後、すべてに `with_global_exclude` を適用する（要件 11.9）
@@ -433,7 +434,7 @@ pub trait RootProbe { fn probe(&self, canonical: &str) -> RootStatus; }
 - T-canon（5.1、5.2、5.4、6.1、6.2）: `/` と `\`、`.`、`..`、重複、末尾、大文字と小文字のドライブ文字、`\\?\C:\`、`\\server\share`、`\\.\`、`C:` のみ、相対、不正な文字、成分のコロン、末尾のピリオドと空白、根を越える `..`、空、長いパス（32,767 符号単位）。 性質試験: 同じ場所を指す表記の組が、同じ正準形になること
 - T-definition（2〜4、6.2）: 名前とパスの対象、含めるパターンの有無、除外、ディレクトリの除外、除外と含めるの両方に一致する場合、各オプション、`recurse = false`、`is_pruned` と `judge` の一致、`path_sensitive`、`canonical` の安定性。 性質試験: 乱数のパスとパターンで、同じ入力が常に同じ結果を返すこと
 - T-global-exclude（10.1〜10.10）: フルパス、ディレクトリ、ワイルドカード、正規表現の各要素と、`target = Name` の定義でも一致すること。 ディレクトリの配下、含めるパターンへの優先、`root` 自身と祖先の一致、`%名前%`（未定義の要素だけが使われない）、`/` と末尾の `\`、`C:\` の扱い、65 個目、未知の `type`、`pattern` のない表、型の誤り、要素の順序が指紋に影響しないこと、要素の追加と削除で、すべての定義の指紋が変わること
-- T-paths（11.1〜11.11）: ディレクトリ、ファイル、ワイルドカードの各要素（偽の `RootProbe` で、パスごとに、ディレクトリ、ファイル、存在しない、ネットワークを返す）。 ワイルドカードの根（`C:\Tools\*.exe`、`C:\a\b?\c`、`C:\*\x`、`*.exe`、`C:*.txt`、`C:\Tools\sub\*`）、照合の対象が `Path` であること（`search_target` が `name` でも）、一致するファイルだけが入ること（`*` が `\` を含む）、正規表現の表、相対パス、存在しない、ネットワーク、未定義の環境変数、`/` と末尾の `\`、65 個目、`[[index.definition]]` との併用（順序と識別）、`index_exclude` の適用（根の除外を含む）、`paths` の変更で、そのインデックスの指紋だけが変わること
+- T-paths（11.1〜11.11）: ディレクトリ、ファイル、ワイルドカードの各要素（偽の `RootProbe` で、パスごとに、ディレクトリ、ファイル、存在しない、ネットワークを返す）。 ワイルドカードの根（`C:\Tools\*.exe`、`C:\a\b?\c`、`C:\*\x`、`*.exe`、`C:*.txt`、`C:\Tools\sub\*`）、照合の対象が `Path` であること（`search_target` が `name` でも）、一致するファイルだけが入ること（`*` が `\` を含む）、正規表現の表、相対パス、存在しない、ネットワーク、未定義の環境変数、`/` と末尾の `\`、65 個目、`[[indexes.index.definition]]` との併用（順序と識別）、`indexes.exclude` の適用（根の除外を含む）、`paths` の変更で、そのインデックスの指紋だけが変わること
 - T-config（5.2、7.1〜7.3、7.5、7.6）: 正常、相対の `dir`、未知の `type`、`pattern` のない表、型の誤り、1,025 文字、正規表現の構文、巨大な式、65 個のパターン、環境変数が未定義、`RootProbe` が `NotFound`、`Network`、`NotDirectory` を返す場合、診断の `id` と `Detail`、すべて無効
 
 

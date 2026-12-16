@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File tests\gui\verify_ui_decor.ps1
 |-----------|----------------------------------------------------------------------------------------------------|--------------------------|
 | DC-B-diff | 規則（設定 b）で、一覧が基準から変わる                                                             | `diff_list`              |
 | DC-R-same | 基準（設定 a）に戻して再読み込みすると、一覧が、最初と同じになる                                   | `same_list`              |
-| DC-N-same | `defaults = "none"` でも、補いで拡張子の下線が付き、一覧が基準と同じになる                         | `same_list`              |
+| DC-N-same | `default_decoration = false` でも、補いで拡張子の下線が付き、一覧が基準と同じになる                | `same_list`              |
 | DC-N-log  | その間、警告 `ui.ext_plain_restored` が、再読み込みごとに 1 回出る                                 | `checks.csv`（ログ）     |
 | DC-P-diff | `allow_plain_extension = true` で補わず、拡張子の下線がなくなる                                    | `diff_list`              |
 | DC-P-log  | その間、警告 `ui.ext_plain_restored` が出ない                                                      | `checks.csv`（ログ）     |
@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File tests\gui\verify_ui_decor.ps1 -Label hc
 
 - DC-LOOK: 設定 b。 `.txt` が太字の青、フォルダー（`furler_k_b2` など）が斜体、ジャンクションが取り消し線で表示される。 文字が読める。 撮るもの: `dc_look.png`
 - DC-SEL: 設定 b。 現在の行（選択した行）が、ファイルのとき、`.txt` の色が青でなく、選択の文字色になる。 太字は反映される。 撮るもの: `dc_sel.png`
-- DC-WIDTH: 設定 b と e。 太字と斜体にしても、文字が重ならない。 日本語の名前が斜体のとき、字形が合成で表示される。 背景の素材（`backdrop = "mica"`）を指定したとき、取り消し線と下線が見える。 撮るもの: `dc_width.png`
+- DC-WIDTH: 設定 b と e。 太字と斜体にしても、文字が重ならない。 日本語の名前が斜体のとき、字形が合成で表示される。 背景の素材（`[ui.backdrop] type = "mica"`）を指定したとき、取り消し線と下線が見える。 撮るもの: `dc_width.png`
 
 
 ## 記録

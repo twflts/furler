@@ -269,6 +269,8 @@ crates/furler-tools/src/
 
 要件 11 の担当: config_read（`get_enum`、`get_auto_or_int`、`get_str_or_array`）、ui の列挙値の読み取り
 
+実装での差異（タスク 6.6、6.7）: UI の列挙値（スタイル、角、背景の種類、テーマ、アイコンの縮小、選択の指標、要素の `type`、省略位置、規則の `match`、色の名前と `auto`）は、各型の `from_name`（または同等の関数）が、前後の空白の除去と ASCII の大文字小文字の無視を行い、`get_enum` を経由しない。 未知の値の警告の ID は、領域ごとの既存の ID（`ui.color_invalid`、`ui.row_invalid` など）のままである。 挙動（受理する語、警告する語）は、要件 11 と同じで、`appconfig.rs` の試験が全領域で固定する
+
 - 11.1: 固定の語彙の列挙値（theme、style、corner、backdrop の種類、icon…
 - 11.2: 自由な文字列（フォントの名前、パス、索引の名前、正規表現、prefix、suffix、tex…
 - 11.3: 色の値は、#RRGGBB の 16 進の大文字と小文字を区別せず、色の名前（dim、acce…
@@ -484,7 +486,7 @@ pub fn convert(old_text: &str) -> Result<Converted, ConvertError>;
 
 ### 名前を変える診断
 
-- `external.*` → `launch.*`（5 件）。 `args_ext.*` → `launch.ext_*`（`entry_invalid`、`ext_invalid`、`external_unknown`、`external_unusable`。 `external_name_ignored` は、`external_name` が廃止されるため、削除する）
+- `external.*` → `launch.*`（5 件）。 `args_ext.*` → `launch.ext_entry_invalid`、`launch.ext_invalid`、`launch.ext_method_unknown`、`launch.ext_method_unusable`（`external_name_ignored` は、`external_name` が廃止されるため、削除する）。 `keys.defaults_invalid` と `hotkey.win_tap_invalid` は、共通の `get_enum` の `config.invalid_value` に置き換わり、削除する
 - 詳細に含まれるキーの名前（`index[i].name`、`index_exclude[i]`、`hotkey.*`、`keys.external`、`external[i]`、`args_ext[i]`）は、新しいキーの名前にする。 `hotkey.*` の ID は変えない
 - `NO_CALL_KEY_HINT`（`keys/config.rs:102`）の文は、`[hotkey]` を維持するため、変えない
 

@@ -61,7 +61,7 @@
 - 行と状態の書式のキー、要素の種類の変更（既定の設定ファイル）
 - マニフェストの DPI 宣言の変更（`nfr`）
 - 外観の設定のキー、範囲、既定値の変更（既定の設定ファイル）
-- 文字の装飾の規則のキー、`[ui.row]`、`[ui.input.label]` の変更（既定の設定ファイル、README）
+- 文字の装飾の規則のキー、`[ui.list]` と `[ui.status]` の `default_decoration`、`[ui.list] allow_plain_extension`、`[ui.input.label]` の変更（既定の設定ファイル、README）
 - `Matcher`、`Query`（`search`）、`Pattern`（`path-rules`）、`ItemFlags`（`index`）の変更（検索語に一致した部分と、項目の条件が使う）
 
 
@@ -129,7 +129,7 @@ graph TB
 crates/furler-core/src/ui/
 ├── mod.rs          # 公開の再エクスポート
 ├── messages.rs     # 検索語の拒否と実行の計画の拒否の定型文
-├── settings.rs     # UiSettings（[ui]、[ui.font]、[ui.colors]、[ui.window]、[ui.input]、[ui.list]、[ui.status] の外観の読み取り）、診断の種類
+├── settings.rs     # UiSettings（[ui]、[ui.icons]、[ui.warnings]、[ui.font]、[ui.colors]、[ui.window]、[ui.backdrop]、[ui.input]、[ui.list]、[ui.status] の外観の読み取り）、診断の種類
 ├── textstyle.rs    # 文字の装飾の型（ColorSpec、Attrs、Decor、Patch）。 最下層
 ├── safe_text.rs    # 制御文字と幅のない文字の可視化、拡張子の強調、省略（Seg は Decor を持つ）
 ├── decor.rs        # 文字の装飾の規則（解釈、適用、拡張子の補い、表示する色の決定）
@@ -165,7 +165,7 @@ crates/furler/res/furler.ico             # アイコン（新規に作成する�
 - `docs/specs/nfr/design.md`: マニフェストに、Per-Monitor v2 の DPI 宣言と、Common Controls の宣言（不要なら省く）を持たせる（`ui/7.2`）
 - `crates/furler-core/src/search/matcher.rs`: `Matcher::hit_ranges` を足す（要件 14.6）。 既存の契約は変えない
 - `crates/furler-core/src/rules/pattern.rs`: `Pattern::find_ranges` を足す（要件 14.6）。 既存の契約は変えない。 実装のときに、`search` と `path-rules` の設計書に、追加のメソッドを 1 行ずつ足す
-- `crates/furler-core/src/ui/settings.rs`: `[ui.row]`、`[ui.input.label]` の読み取りと、`UiDiag` の `ExtPlainRestored`（`ui.ext_plain_restored`）を足す
+- `crates/furler-core/src/ui/settings.rs`: `[ui.list]` の `default_decoration`、`allow_plain_extension`、`[ui.status] default_decoration`、`[ui.input.label]` の読み取りと、`UiDiag` の `ExtPlainRestored`（`ui.ext_plain_restored`）を足す
 - `crates/furler-core/src/ui/rowfmt.rs`、`safe_text.rs`、`crates/furler-win/src/ui/gdi.rs`、`paint.rs`、`window.rs`: `Elem`、`Seg`、`Atom`、`Measure`、`FontStyle` の変更（要件 14）
 
 > 依存の向きは、`textstyle` ← `safe_text` ← `decor` ← `rowfmt` ← `listmodel`・`status`、`theme`・`fontcfg` ← `settings` である。 `furler-win` は、`furler-core` の型を使う。 逆向きに参照しない。
@@ -228,8 +228,8 @@ sequenceDiagram
 - 2.4（V2）: 標準の `EDIT` の編集操作。 確認: 実機の操作
 - 3.1（V2）: `rowfmt` の既定の書式（名前、パス）。 確認: 実機の表示
 - 3.2（V2）: `icons.rs` が、システム イメージ リストの添字を取得する。 確認: 実機の表示
-- 3.3（V2）: `[ui] icons`。 確認: 実機の表示
-- 3.4（V2）: `[ui] rows`（1〜30）。 確認: 実機の表示、T-settings
+- 3.3（V2）: `[ui.icons] enabled`。 確認: 実機の表示
+- 3.4（V2）: `[ui.list] rows`（1〜30）。 確認: 実機の表示、T-settings
 - 3.5（V2）: `listmodel` のスクロール。 確認: 実機の表示、T-list
 - 3.6（V2）: 現在の候補の強調と、選択の記号。 確認: 実機の表示
 - 3.7（V2）: 「No matches」の表示。 確認: 実機の表示
@@ -274,7 +274,7 @@ sequenceDiagram
 - 7.8（V2）: 指定がないとき、OS のアプリのテーマに合わせる。 確認: 実機の表示、T-theme
 - 7.9（V2）: `theme = "light"` と `"dark"`。 確認: 実機の表示、T-theme
 - 7.10（V2）: `WM_SETTINGCHANGE` で、再起動せずに切り替える。 確認: 実機の操作
-- 8.1（V2）: `[ui.row]` の書式の描画。 確認: 実機の表示
+- 8.1（V2）: `[[ui.list.line]]` の書式の描画。 確認: 実機の表示
 - 8.2（V3）: 要素の種類と TOML の表記を、本設計に定めること。 確認: 文書の照合
 - 8.3（V2）: 要素のキー（色、飾り（太字、斜体、下線、取り消し線）、前後の文字列、最大の桁数、省略の位置）。 文字の一部への飾りは、要件 14。 確認: 実機の表示、T-rowfmt
 - 8.4（V2）: 複数行の書式。 確認: 実機の表示
@@ -349,12 +349,16 @@ sequenceDiagram
 
 ```toml
 [ui]
-rows = 10                       # 候補の行数（1〜30）
-icons = true                    # アイコンの表示
 close_on_blur = false           # 他のウィンドウがアクティブになったとき、閉じる
 theme = "system"                # "system"、"light"、"dark"
 style = "modern"                # "modern"（既定）、"classic"（要件 13）
 ime_live = false                # true のとき、変換中も検索を更新する
+
+[ui.list]
+rows = 10                       # 候補の行数（1〜30）
+
+[ui.icons]
+enabled = true                  # アイコンの表示
 
 [ui.font]
 face = ["Yu Gothic UI", "Meiryo UI"]   # 先頭から順に、インストールされているものを使う。 省略時はスタイルの書体（classic は OS のフォント）
@@ -363,8 +367,10 @@ size = 10                              # ポイント（6〜72。 0.1 単位の�
 [ui.colors]                     # "#RRGGBB"。 省略した色は、スタイルとテーマの色
 background = "#202020"
 foreground = "#E0E0E0"
-selected_background = "#264F78"
-selected_foreground = "#FFFFFF"
+
+[ui.list.selection]             # 選択した行の色
+background = "#264F78"
+foreground = "#FFFFFF"
 ```
 
 - 値の誤り（型、範囲、書式）は、その項目だけ既定にして警告する（`nfr/5.6`。 要件 7.5）。 `theme` の未知の値は、`"system"` にして警告する
@@ -395,7 +401,7 @@ pub fn cell_width(c: char) -> usize;                         // 半角 1、全�
 #### rowfmt
 
 ```toml
-[[ui.row.line]]                                   # 行。 複数書くと、候補 1 件が複数行になる
+[[ui.list.line]]                                   # 行。 複数書くと、候補 1 件が複数行になる
 elements = [
   { type = "mark", suffix = " " },
   { type = "icon" },
@@ -451,8 +457,6 @@ size = 10                       # ポイント（6〜72）
 [ui.colors]                     # "#RRGGBB"。 全領域の既定
 background = "#202020"          # 既存
 foreground = "#E0E0E0"          # 既存
-selected_background = "#264F78" # 既存
-selected_foreground = "#FFFFFF" # 既存
 dim = "#9A9A9A"                 # 目立たせない文字（パスなど）
 accent = "#4FC1FF"              # 強調、入力ボックスのラベル
 mark = "#FFB454"                # 可視化した記号、エラー
@@ -476,7 +480,8 @@ row_padding = 3                 # 候補 1 件の上下の余白（0〜16）
 line_spacing = 6                # 1 行の文字の高さに足す高さ（0〜32）
 [ui.list.font]                  # face、cjk_face、size、same_as_input
 same_as_input = false           # true: face と size の引き継ぎ先を、入力ボックスの書体と大きさにする
-[ui.list.colors]                # background、foreground、selected_background、selected_foreground、dim、accent、mark
+[ui.list.colors]                # background、foreground、dim、accent、mark、hover_background
+[ui.list.selection]             # background、foreground（選択した行の色。 要件 15）。 ほかのキーは、要件 15、16 の節
 
 [ui.status]                     # 既存の書式（[[ui.status.line]]）と同じ表
 row_padding = 3                 # 状態の上下の余白（0〜16）
@@ -489,9 +494,9 @@ line_spacing = 6                # （0〜32）
 - `[ui.list.font] same_as_input = true` のとき、一覧の `face` と `size` の引き継ぎ先は、全体の指定でなく、入力ボックスの解決後の値（入力ボックスの指定、全体の指定、OS の順に決めた結果）になる。 順序は、一覧に書いた項目、入力ボックスの解決後の値、の順である。 `cjk_face` は、入力ボックスが使わないため、対象外で、一覧の指定、全体の指定の順に決める。 入力ボックスの書体がインストールされていない警告は、入力ボックスの分だけ出す（一覧で重ねない）。 `same_as_input` が真偽値でない場合は、`false` にして警告する。 状態の領域には、この指定を設けない（要件 9.15）
 - `cjk_face` を省略した設定では、`face` が全文字に使われる。 `face` だけの既存の設定は、従来と同じに動く。 `[ui.input.font]` は `cjk_face` を読まない（要件 9.4）。 指定した場合は、未知の項目の警告（`nfr/5.5`）が出る
 - 領域の意味のない項目は読まない。 入力ボックスの色は `background`、`foreground`、`border`、`label`（既定は、ウィンドウの背景、文字、全体の `border`、`accent`。 `modern` の背景は、スタイルの入力ボックスの背景）。 状態の色は `background`、`foreground`、`dim`、`accent`、`mark`。 入力欄の下の 1 行（検索語のエラー、実行の表示）は、一覧の書体で、`mark` の色で描く。 背景は、一覧の背景にする（`mark` の色は、一覧の背景に対して決まるため）。 一覧と状態の領域は、それぞれの `background` で塗り、領域の間（`gap`）と余白は、ウィンドウの背景（全体の `background`、またはスタイルとテーマの色）のままにする
-- `[ui.status]` の書式の読み取り（`read_status_format`）は、`line` だけを読む。 `line` のない表は、書式の指定ではないため、既定の書式を使い、警告しない（`[ui.row]` も同じ）。 `font`、`colors`、`row_padding`、`line_spacing` は、画面の設定の読み取りが読み、「読んだ」と記録する。 記録がないと、未知の項目の警告が出る
+- `[ui.status]` の書式の読み取り（`read_status_format`）は、`line` だけを読む。 `line` のない表は、書式の指定ではないため、既定の書式を使い、警告しない（`[ui.list]` も同じ）。 `font`、`colors`、`row_padding`、`line_spacing` は、画面の設定の読み取りが読み、「読んだ」と記録する。 記録がないと、未知の項目の警告が出る
 - 範囲外の数値、数値でない値、`#RRGGBB` でない色は、その項目だけ、引き継ぎ先の値にして警告する（要件 9.9）。 余白と大きさの範囲外、型の誤りは、共通の `config.invalid_value`（他の設定と同じ）、色の形式の誤りは、`ui.color_invalid` で警告する。 診断の詳細に、キーのパス（`ui.input.padding_x` など）を含める
-- 状態の領域の非表示（要件 9.17）: `[ui.status] visible`（真偽値。 既定 `true`）。 `compute_layout` に `status_visible` を渡し、偽のとき、状態の領域の高さを 0 にし、その前の間隔（`gap`）も足さない（`Layout::status` は、高さ 0 の長方形）。 ウィンドウの高さは、その分だけ低くなる。 描画は、状態の高さが 0 のとき、状態の領域を塗らず、文字も描かない。 状態の文字の内容を作る処理（`status`）は、変えない。 通知は、状態の領域が出す表示で、非表示のとき、利用者には見えない。 ログへの記録（`unreadable_warning` の「ログだけ」と同じ）は、変えない。 理由: 状態の領域を持たない、最小の表示にしたいため。 通知を別の場所に出す案（入力欄の下の 1 行）は、その行が検索語のエラーと実行の表示の領域で、混在するため、採用しなかった。 `[ui.status]` の書式の読み取り（`read_status_format`）は `line` だけを読み、`visible` は、画面の設定の読み取りが読み、「読んだ」と記録する（記録がないと、未知の項目の警告が出る）
+- 状態の領域の非表示（要件 9.17）: `[ui.status] visible`（真偽値。 既定 `true`）。 `compute_layout` に `status_visible` を渡し、偽のとき、状態の領域の高さを 0 にし、その前の間隔（`gap`）も足さない（`Layout::status` は、高さ 0 の長方形）。 ウィンドウの高さは、その分だけ低くなる。 描画は、状態の高さが 0 のとき、状態の領域を塗らず、文字も描かない。 状態の文字の内容を作る処理（`status`）は、変えない。 通知は、状態の領域が出す表示で、非表示のとき、利用者には見えない。 ログへの記録（`[ui.warnings] unreadable` の「ログだけ」と同じ）は、変えない。 理由: 状態の領域を持たない、最小の表示にしたいため。 通知を別の場所に出す案（入力欄の下の 1 行）は、その行が検索語のエラーと実行の表示の領域で、混在するため、採用しなかった。 `[ui.status]` の書式の読み取り（`read_status_format`）は `line` だけを読み、`visible` は、画面の設定の読み取りが読み、「読んだ」と記録する（記録がないと、未知の項目の警告が出る）
 - ラベルと入力欄の間隔（要件 9.16）: `[ui.input] label_gap`（0〜32、既定 8。 96 DPI の画素）。 `Metrics::input_label_gap` に、DPI で拡大した値を持ち、`compute_layout` が、ラベルの幅 `label_w` が 0 より大きいときだけ、入力欄の左端を `ラベルの左端 + label_w + input_label_gap` にする（`label_w` が 0 のときは、従来と同じ）。 `label_w`（`window.rs` の `label_width`）は、ラベルの文字の幅だけにする。 従来は、ウィンドウの余白 `pad` を足していた（既定 8 で、これがラベルと入力欄の間隔だった）。 `label_gap` に置き換えたため、足さない。 足すと、既定で 16、`padding = 64` で 64 以上の間隔になる。 入力欄の幅は、その分だけ狭くなる（下限は従来と同じ）。 通常のモードは、ラベルがないため、影響を受けない。 理由: ラベルの文字（`Args: firefox.exe`）と入力した文字が、続いて見えるため（`firefox.exe-p`）。 既定の 8 は、ラベルと入力した文字を、見分けられる程度の間隔として選んだ値で、実機の表示で調整する。 ラベルの幅を広げる方法（ラベルの末尾に空白を足す）は、フォントの幅に依存し、DPI で拡大する数値の設定にならないため、採用しなかった
 - `classic` の既定値は、従来の固定値と同じである（要件 9.12）。 `modern` の既定値は、「要件 13」の節の表に従う。 `classic` の値: `padding` 8（枠を含む縁から中身まで）、`border_width` 1、`gap` 4、`padding_x` 6、`padding_y` 6、`row_padding` 3、`line_spacing` 6。 理由: 設定がなければ、見た目を変えないため。 余白と枠の太さの関係は、中身の位置を `max(padding, border_width)` にする（枠が余白より太い場合に、枠に重ならないため）
 
@@ -625,7 +630,7 @@ impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, i
 - 非表示の手順: `ShowWindow(SW_HIDE)`。 状態（入力欄、選択、`Controller`）は、次の表示のときに、初期化する（要件 1.2）
 - 表示中の表示の要求（2 つ目の起動、通知領域のメニューの「表示」）は、前面化と、入力欄へのフォーカスだけを行い、状態を初期化しない（入力中の検索語を消さない）
 - 表示の回の番号（`show_gen`）: 表示のたびに増やす。 実行の開始で記録し、完了の報告に付ける。 完了の処理は、番号が今の表示と一致し、表示中のときだけ、ウィンドウを閉じる、または入力欄の近くに失敗を示す。 一致しないとき（閉じて開き直した、閉じている）は、閉じず、失敗を警告（状態の行とログ）にする（全体レビュー U27。 2026-11-17）
-- 自動で外す警告（`Diag.auto_dismiss`。 読めないフォルダーの `scan.access_denied`）: ウィンドウを表示している間だけ、1 秒ごとのタイマー（`TIMER_NOTICE`）で、警告ごとの表示時間を数え、`[ui] unreadable_warning_seconds`（既定 10。 0 は外さない）に達したら外す（要件 5.8）。 閉じている間は数えず、閉じている間に出た警告は、次に開いたときから数える。 外した後は、読めない数が変わるまで、再び出ない（`SkipTracker` が、数が変わったときだけ診断を出すため）。 `[ui] unreadable_warning = false` のときは、この警告を、ログにだけ残し、画面に出さない。 理由: 読めないフォルダーは、権限の問題で、利用者が対応できないことが多く、どのフォルダーかも示さない。 条件が続く間、出し続けると、役目を終えた警告が、毎回の起動で残る（実機で判明: 2026-11-17）
+- 自動で外す警告（`Diag.auto_dismiss`。 読めないフォルダーの `scan.access_denied`）: ウィンドウを表示している間だけ、1 秒ごとのタイマー（`TIMER_NOTICE`）で、警告ごとの表示時間を数え、`[ui.warnings] unreadable_seconds`（既定 10。 0 は外さない）に達したら外す（要件 5.8）。 閉じている間は数えず、閉じている間に出た警告は、次に開いたときから数える。 外した後は、読めない数が変わるまで、再び出ない（`SkipTracker` が、数が変わったときだけ診断を出すため）。 `[ui.warnings] unreadable = false` のときは、この警告を、ログにだけ残し、画面に出さない。 理由: 読めないフォルダーは、権限の問題で、利用者が対応できないことが多く、どのフォルダーかも示さない。 条件が続く間、出し続けると、役目を終えた警告が、毎回の起動で残る（実機で判明: 2026-11-17）
 - 背景のスレッド（走査、索引のワーカー）の診断は、チャネルに送ると同時に、`WM_APP_DIAG` を画面に送り、画面がすぐ取り出して、警告に示す（`DiagSender`）。 取り出しを、ウィンドウの表示と、60 秒ごとの保守だけに任せると、ウィンドウを開いている間に起きた警告が、最大 60 秒、見えない（実機で、走査の警告が出なかったとの報告があった: 2026-11-17）
 - 完了の報告の置き場は、`App` が持つ（設定の再読み込みで作り直さない）。 `Services` に置くと、実行の途中の再読み込みで、報告が失われ、`Starting...` が残る
 - 入力欄の近くの 1 行（`message_line`）: 検索語のエラー（`error`）と、実行の表示（`launch_msg`。 開始の `Starting...`、計画と実行の失敗）を、別に持つ。 実行の表示を優先して示す。 検索の結果の採用は、`error` だけを消す（背景の索引の更新による再検索で、実行の失敗の表示が消えないため）。 `launch_msg` は、利用者が入力欄を変えたとき（`Starting...` を除く）、次の実行、表示のときに消す
@@ -705,13 +710,13 @@ impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, i
 
 | 設定                   | 値                  | 既定     | 範囲（96 DPI の画素） |
 |------------------------|---------------------|----------|-----------------------|
-| `[ui] icon_size`       | `"auto"` または整数 | `"auto"` | 12〜64                |
-| `[ui] icon_min_size`   | 整数                | 16       | 12〜64                |
+| `[ui.icons] size`      | `"auto"` または整数 | `"auto"` | 12〜64                |
+| `[ui.icons] min_size`  | 整数                | 16       | 12〜64                |
 | `[ui.list] row_height` | `"auto"` または整数 | `"auto"` | 12〜128               |
 | `[ui.input] height`    | `"auto"` または整数 | `"auto"` | 16〜128               |
 
 - 範囲外、型の誤り、`"auto"` 以外の文字列は、その項目を既定値にし、外観の設定の警告（要件 9.9）と同じ仕組みで知らせる（11.11）
-- `icon_min_size` は、自動のときだけ使う。 値の指定（`icon_size = 20`）には、かけない
+- `[ui.icons] min_size` は、自動のときだけ使う。 値の指定（`[ui.icons] size = 20`）には、かけない
 
 
 ### 寸法の規則（core: `ui/layout.rs`）
@@ -881,14 +886,14 @@ impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, i
 
 ### 設定
 
-| 設定                      | 値                                                | 既定              | 範囲      |
-|---------------------------|---------------------------------------------------|-------------------|-----------|
-| `[ui] icon_scaling`       | `"fast"`、`"smooth"`、`"smooth_cached"`、`"none"` | `"smooth_cached"` | 左の 4 つ |
-| `[ui] icon_cache_entries` | 整数                                              | 256               | 32〜65536 |
-| `[ui] icon_cache_dir`     | 絶対パスの文字列（`%名前%` を展開する）           | 指定なし          | 下記      |
+| 設定                       | 値                                                | 既定              | 範囲      |
+|----------------------------|---------------------------------------------------|-------------------|-----------|
+| `[ui.icons] scaling`       | `"fast"`、`"smooth"`、`"smooth_cached"`、`"none"` | `"smooth_cached"` | 左の 4 つ |
+| `[ui.icons] cache_entries` | 整数                                              | 256               | 32〜65536 |
+| `[ui.icons] cache_dir`     | 絶対パスの文字列（`%名前%` を展開する）           | 指定なし          | 下記      |
 
-- `icon_cache_dir` の指定がない場合、保存先は、ローカル用の保存先（`%LOCALAPPDATA%\Furler`）の下の `icon_cache` である
-- `icon_cache_dir` は、ドライブ文字で始まる絶対パスだけを受け付ける。 相対パス、ネットワークのパス（`\\` で始まる）、定義されていない環境変数を含むパスは、既定の保存先にして警告する（要件 9.9 と同じ仕組み）。 指定した場所は、`nfr` の要件 4.5 の保存先として扱う
+- `[ui.icons] cache_dir` の指定がない場合、保存先は、ローカル用の保存先（`%LOCALAPPDATA%\Furler`）の下の `icon_cache` である
+- `[ui.icons] cache_dir` は、ドライブ文字で始まる絶対パスだけを受け付ける。 相対パス、ネットワークのパス（`\\` で始まる）、定義されていない環境変数を含むパスは、既定の保存先にして警告する（要件 9.9 と同じ仕組み）。 指定した場所は、`nfr` の要件 4.5 の保存先として扱う
 - 範囲の下限 32 は、表示する行の上限（30）を下回らないための値である。 上限 65536 は、利用者が、アイコンの種類が多い環境で、保持の数を増やせるための値である。 メモリの使用量は、件数とは別に、画素の合計の上限（256 MiB。 下記）で抑える
 
 
@@ -921,7 +926,7 @@ impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, i
 - 項目: 元のリストの大きさ、描く大きさ、事前乗算した画素、アイコンの場所（下記。 ない場合もある）、最後に使った順番
 - 起動中の鍵: `(システムのイメージ リストの添字, 描く大きさ)`。 シェルは、同じアイコンを表すファイル（同じ関連付けの拡張子など）に、同じ添字を返す前提である（実機で未確認。 下記）。 この鍵で、起動中の重複がまとまる（12.9）
 - 保存の鍵: `(アイコンの場所, 元のリストの大きさ, 描く大きさ)`。 次の起動の後の重複と、保存したファイルの照合に使う（12.9）
-- 上限: 項目の数が `icon_cache_entries` 以下、画素の合計が 256 MiB 以下。 超える場合は、最後に使った順番が最も古い項目から捨てる（12.7）
+- 上限: 項目の数が `[ui.icons] cache_entries` 以下、画素の合計が 256 MiB 以下。 超える場合は、最後に使った順番が最も古い項目から捨てる（12.7）
     - 画素の合計の上限は、固定の値である。 大きいアイコンと多い件数を組み合わせた設定（128 画素で 65536 件は 4 GiB）で、メモリを使い切らないための値である。 36 画素なら約 51,000 件を保持できる
     - 最後に使った順番は、増え続ける番号（`u64`）で表し、番号から鍵への順序つきの表（`BTreeMap`）を持つ。 使うたびの番号の付け替えと、最も古い項目の取り出しは、O（log n） である
 - 状態: 最後の保存より後の変更の有無と、変更の最初の時刻を持つ。 インデックスと同じく、最初の変更から 5 分（`SAVE_DELAY`）で保存する
@@ -965,9 +970,9 @@ impl NoticeCenter { pub fn push(&mut self, d: Diag); pub fn resolve(&mut self, i
 
 - 方式を `smooth_cached` から他に変えた場合: 表を、保存せずに捨てる
 - 方式を他から `smooth_cached` に変えた場合: 読み込みから始める
-- `icon_cache_entries` を変えた場合: 上限を超える分を、古い順に捨てる
-- `icon_cache_dir` を変えた場合: 保存の鍵だけの項目（前の保存先から読んだもの）を捨て、新しい保存先から読み込む。 起動中の鍵を持つ項目は残し、次の保存で新しい保存先に書く
-- 大きさ（`icon_size`、書体、DPI）が変わった場合: 計画を求め直す。 表の古い大きさの項目は、上限で古い順に捨てる
+- `[ui.icons] cache_entries` を変えた場合: 上限を超える分を、古い順に捨てる
+- `[ui.icons] cache_dir` を変えた場合: 保存の鍵だけの項目（前の保存先から読んだもの）を捨て、新しい保存先から読み込む。 起動中の鍵を持つ項目は残し、次の保存で新しい保存先に書く
+- 大きさ（`[ui.icons] size`、書体、DPI）が変わった場合: 計画を求め直す。 表の古い大きさの項目は、上限で古い順に捨てる
 
 
 ### 異常系
@@ -1036,20 +1041,23 @@ style = "modern"          # "modern"（既定）、"classic"
 
 [ui.window]
 corner = "round"          # "system"、"round"、"small"、"square"。 既定はスタイルに従う
-backdrop = "none"         # "none"、"mica"、"acrylic"、"mica_alt"。 既定は、どちらのスタイルも "none"
 
+[ui.backdrop]
+type = "none"             # "none"、"mica"、"acrylic"、"mica_alt"（要件 17 は "transparent"、"layered"）。 既定は、どちらのスタイルも "none"
 background_opacity = 0    # 背景の不透明度（%）の全体の既定（0〜100。 0 は素材だけ、100 は不透明）。 背景の素材を使う間だけ効く
 margin_opacity = 0        # マージンの背景の不透明度の全体の既定。 省略時は background_opacity
 
 [ui.input]
-border_width = 1          # 入力ボックスの枠の太さ（0〜8）。 省略時は [ui.window] border_width、なければスタイルの既定
-background_opacity = 100  # 入力ボックスの中の背景の不透明度。 省略時は [ui.window] background_opacity、なければスタイルの既定
-margin_opacity = 0        # 入力欄の区画のマージンの不透明度。 省略時は [ui.window] margin_opacity
+border_width = 1          # 入力ボックスの枠の太さ（0〜8）。 省略時はスタイルの既定（[ui.window] border_width を引き継がない）
+background_opacity = 100  # 入力ボックスの中の背景の不透明度。 省略時は [ui.backdrop] background_opacity、なければスタイルの既定
+margin_opacity = 0        # 入力欄の区画のマージンの不透明度。 省略時は [ui.backdrop] margin_opacity
 
 [ui.list]
 background_opacity = 0    # 候補の一覧（入力欄の下の 1 行を含む）の中の背景の不透明度
 margin_opacity = 0        # 一覧の区画のマージンの不透明度
-selected_background_opacity = 100   # 選択した行の背景の不透明度（0〜100。 既定 100。 全体の既定を引き継がない）
+
+[ui.list.selection]
+background_opacity = 100   # 選択した行の背景の不透明度（0〜100。 既定 100。 全体の既定を引き継がない）
 
 [ui.status]
 background_opacity = 0
@@ -1060,15 +1068,15 @@ caret = "#1A1A1A"         # 入力欄のカーソルの色（入力ボックス�
 ```
 
 - `corner` の値と DWM の値: `system` は属性を指定しない。 `round` は `DWMWCP_ROUND`、`small` は `DWMWCP_ROUNDSMALL`、`square` は `DWMWCP_DONOTROUND`（属性は `DWMWA_WINDOW_CORNER_PREFERENCE`）
-- `backdrop` の値と DWM の値: `mica` は `DWMSBT_MAINWINDOW`、`acrylic` は `DWMSBT_TRANSIENTWINDOW`、`mica_alt` は `DWMSBT_TABBEDWINDOW`、`none` は `DWMSBT_NONE`（属性は `DWMWA_SYSTEMBACKDROP_TYPE`）。 値の名前は、利用者が設定アプリと文書で知る名前にした
-- `[ui.input] border_width`: 入力ボックスの枠の太さを、ウィンドウの枠と別に指定できるようにする。 理由: `modern` では、ウィンドウの枠を DWM が描き（Furler は描かない）、入力ボックスには枠を描くため、1 つの値では表せない。 省略時は、`[ui.window] border_width`（全体の指定）を引き継ぐ（要件 9.1 の順序）。 範囲は、`[ui.window] border_width` と同じ 0〜8
+- `[ui.backdrop] type` の値と DWM の値: `mica` は `DWMSBT_MAINWINDOW`、`acrylic` は `DWMSBT_TRANSIENTWINDOW`、`mica_alt` は `DWMSBT_TABBEDWINDOW`、`none` は `DWMSBT_NONE`（属性は `DWMWA_SYSTEMBACKDROP_TYPE`）。 値の名前は、利用者が設定アプリと文書で知る名前にした
+- `[ui.input] border_width`: 入力ボックスの枠の太さを、ウィンドウの枠と別に指定できるようにする。 理由: `modern` では、ウィンドウの枠を DWM が描き（Furler は描かない）、入力ボックスには枠を描くため、1 つの値では表せない。 省略時は、スタイルの既定を使い、`[ui.window] border_width`（全体の指定）を引き継がない。 理由: ウィンドウの枠の太さを変えたときに、入力ボックスの枠が、暗黙に変わらないようにするため。 範囲は、`[ui.window] border_width` と同じ 0〜8
 - 書体の大きさ（`size`）は、0.1 ポイント単位の小数を受け付ける（`10.5` など。 範囲は 6〜72 のまま）。 内部では、0.1 ポイントの整数（`u16`）で持つ。 理由: `modern` の既定の 10.5 ポイント（Fluent の Body の 14 epx）を表すため。 読み取りは、整数と小数の両方を受け付け、有限の数でない値（TOML の `nan`、`inf`）と負の値は、値の誤り（`config.invalid_value`）にして引き継ぎ先を使う。 0.1 単位に四捨五入してから、範囲（6〜72）を確かめる
-- 不透明度（`background_opacity`、`margin_opacity`、`selected_background_opacity`）: 0〜100 の整数（%）。 小数、範囲外、型の誤りは、値の誤り（`config.invalid_value`）にして、その項目だけ引き継ぎ先を使う。 不透明度は、背景の素材を使う間だけ効き、`none` の間は、すべての部分を不透明に描く（従来と同じ）。 区画の範囲と引き継ぎは、下の「値の決め方」と「背景の素材の描き方」に書く
+- 不透明度（`background_opacity`、`margin_opacity`、`[ui.list.selection] background_opacity`）: 0〜100 の整数（%）。 小数、範囲外、型の誤りは、値の誤り（`config.invalid_value`）にして、その項目だけ引き継ぎ先を使う。 不透明度は、背景の素材を使う間だけ効き、`none` の間は、すべての部分を不透明に描く（従来と同じ）。 区画の範囲と引き継ぎは、下の「値の決め方」と「背景の素材の描き方」に書く
 - 不透明度の項目を、色の表（`colors`）でなく、領域の節に置く理由: 余白の設定（`padding`、`gap`）と同じく、部分の描き方の設定だからである。 色の表には、色（`caret` を含む）だけを置く
-- キーの名前は、透ける色のキーの名前に `_opacity` を付けた形にした（`background` → `background_opacity`、`selected_background` → `selected_background_opacity`）。 理由: `opacity` だけでは、文字ごとウィンドウが透ける設定と読めるため。 透けるのは背景の面だけで、文字、枠の線、アイコン、カーソルは、常に不透明である。 マージンの色は、全体の背景の色（`[ui.colors] background`）で、キーは `margin_opacity` とした
+- キーの名前は、透ける色のキーの名前に `_opacity` を付けた形にした（`background` → `background_opacity`、`[ui.list.selection] background` → `[ui.list.selection] background_opacity`）。 理由: `opacity` だけでは、文字ごとウィンドウが透ける設定と読めるため。 透けるのは背景の面だけで、文字、枠の線、アイコン、カーソルは、常に不透明である。 マージンの色は、全体の背景の色（`[ui.colors] background`）で、キーは `margin_opacity` とした
 - 用語: マージンは、外周の余白（`[ui.window] padding`）と、部品の間隔（`gap`）の部分である。 入力ボックスの内側の余白（`[ui.input] padding_x`、`padding_y`）は、入力ボックスの中に含み、入力欄の `background_opacity` で塗る
 - `caret` は、入力ボックスの色の表（`[ui.input.colors]`）だけに置く。 理由: カーソルは入力欄にしかなく、同じく入力ボックスにしかない `label` と揃えるため。 `[ui.colors] caret` は、未知のキーとして警告する
-- `selected_background_opacity` に 0 を指定すると、選択した行は、文字の色（`selected_foreground`）でしか見分けられない。 値としては受け付け、README に注意を書く
+- `[ui.list.selection] background_opacity` に 0 を指定すると、選択した行は、文字の色（`[ui.list.selection] foreground`）でしか見分けられない。 値としては受け付け、README に注意を書く
 - 文字の高さ（`lfHeight`）は、`-round(0.1 ポイント単位の値 × DPI ÷ 720)` で求める（四捨五入は、0 から遠い方へ）。 整数の大きさのとき、従来の `-MulDiv(pt, dpi, 72)` と同じ結果になる（`MulDiv` も四捨五入する）。 これを T-uistyle で、6〜72 のすべての整数と、96、120、144、192 の DPI で確かめる（要件 13.3 を保つため）
 
 
@@ -1106,19 +1114,19 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 | `[ui.status] row_padding`  | 3         | 4        |
 | `[ui.status] line_spacing` | 6         | 8        |
 | `[ui.window] corner`       | `system`  | `round`  |
-| `[ui.window] backdrop`     | `none`    | `none`   |
+| `[ui.backdrop] type`       | `none`    | `none`   |
 
 不透明度（%。 背景の素材または `transparent` を使う間の既定）:
 
-| 部分                       | `modern`                          | `classic`                                        |
-|----------------------------|-----------------------------------|--------------------------------------------------|
-| 入力ボックスの中           | 100                               | 100                                              |
-| 候補の一覧と状態の行の中   | ライト 50、ダーク 30（`ui/16.7`） | 素材は 0、`transparent` は 50 と 30（`ui/17.2`） |
-| マージン（3 つの区画とも） | 0                                 | 0                                                |
-| 選択した行                 | 100（書いたときの扱いは下記）     | 100                                              |
+| 部分                       | `modern`                          | `classic`                         |
+|----------------------------|-----------------------------------|-----------------------------------|
+| 入力ボックスの中           | 100                               | 100                               |
+| 候補の一覧と状態の行の中   | ライト 50、ダーク 30（`ui/16.7`） | ライト 50、ダーク 30（`ui/16.7`） |
+| マージン（3 つの区画とも） | 0                                 | 0                                 |
+| 選択した行                 | 100（書いたときの扱いは下記）     | 100                               |
 
-- `modern` の既定は、入力ボックスを不透明、マージンを素材、一覧と状態の行の中を、背景の色の薄い層（素材の上の内容の層。 `ui/16.7`）にする。 `classic` は、素材を使う間、従来どおり、一覧と状態の行の中も素材だけにする。 `modern` で層を使わない（素材だけ）場合は、`background_opacity = 0` を指定する。 入力ボックスの中を半透明にするかは、利用者が `[ui.input] background_opacity` で選ぶ（PoC-17 では 70 % で読みやすかった）
-- 層の既定を使う条件は、スタイルが `modern` か、背景の素材が `transparent` であること（`UiSettings::layer_dark`）。 背景の素材が `none` と `layered` のときは、すべての部分を 100 にする（「値の決め方」）
+- `modern` と `classic` の既定は、入力ボックスを不透明、マージンを素材、一覧と状態の行の中を、背景の色の薄い層（素材の上の内容の層。 `ui/16.7`）にする。 層を使わない（素材だけ）場合は、`background_opacity = 0` を指定する。 素材も `transparent` も使わない `classic` は、すべての部分を 100 にするため、見た目が変わらない。 入力ボックスの中を半透明にするかは、利用者が `[ui.input] background_opacity` で選ぶ（PoC-17 では 70 % で読みやすかった）
+- 層の既定は、スタイルによらず、背景の素材（`mica`、`acrylic`、`mica_alt`）または `transparent` を使うときに使う（`UiSettings::layer_dark`。 配色がダークかを返す）。 背景の素材が `none` と `layered` のときは、すべての部分を 100 にする（「値の決め方」）。 選択した行の既定が、利用者の書いた一覧の不透明度に追従する条件（`modern`、または `transparent`）は、層の選択と別の判定である（`UiSettings::selected_follows_list`）
 
 書体:
 
@@ -1131,17 +1139,17 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 - `classic`: `palette` は `None`。 従来の `resolve_palette`（ライトはシステムの色、ダークは組み込みのダークの配色）を使う
 - `modern`: 下の表の配色を使う。 ライトは OS の色から、ダークは、OS のテーマから取得した背景と文字（取得できないとき、または値が妥当でないときは固定値）から求める（要件 16.11、16.12。 取得の方法は「ダークの背景と文字の取得」）。 `style_palette(style, dark, sys)` が、`SysColors` を受け取る。 薄い文字は `derive_dim`、強調と記号の読みやすさは `ensure_contrast`（どちらも `wincolor.rs`）
 
-| 項目                  | ライト                                                                  | ダーク                               |
-|-----------------------|-------------------------------------------------------------------------|--------------------------------------|
-| `background`          | `COLOR_WINDOW`                                                          | OS から取得（固定値は `#202020`）    |
-| `foreground`          | `COLOR_WINDOWTEXT`                                                      | OS から取得（固定値は `#EEEEEE`）    |
-| `selected_background` | 背景に黒を 4 %                                                          | 背景に白を 6 %                       |
-| `selected_foreground` | `foreground` と同じ                                                     | 同じ                                 |
-| `dim`                 | 背景に `foreground` を 55 %（対比 4.5 まで増やす）                      | 同じ式                               |
-| `accent`              | `AccentDark1`（なければ `COLOR_HIGHLIGHT`）。 対比 4.5 まで文字へ寄せる | `AccentLight2`（なければ `#60CDFF`） |
-| `mark`                | `#C42B1C`（固定。 対比 4.5 まで文字へ寄せる）                           | `#FF99A4`（固定）                    |
-| `border`              | 背景に `foreground` を 18 %                                             | 同じ式                               |
-| 入力ボックスの背景    | `COLOR_WINDOW`                                                          | 背景に `foreground` を 5 %           |
+| 項目                             | ライト                                                                  | ダーク                               |
+|----------------------------------|-------------------------------------------------------------------------|--------------------------------------|
+| `background`                     | `COLOR_WINDOW`                                                          | OS から取得（固定値は `#202020`）    |
+| `foreground`                     | `COLOR_WINDOWTEXT`                                                      | OS から取得（固定値は `#EEEEEE`）    |
+| `[ui.list.selection] background` | 背景に黒を 4 %                                                          | 背景に白を 6 %                       |
+| `[ui.list.selection] foreground` | `foreground` と同じ                                                     | 同じ                                 |
+| `dim`                            | 背景に `foreground` を 55 %（対比 4.5 まで増やす）                      | 同じ式                               |
+| `accent`                         | `AccentDark1`（なければ `COLOR_HIGHLIGHT`）。 対比 4.5 まで文字へ寄せる | `AccentLight2`（なければ `#60CDFF`） |
+| `mark`                           | `#C42B1C`（固定。 対比 4.5 まで文字へ寄せる）                           | `#FF99A4`（固定）                    |
+| `border`                         | 背景に `foreground` を 18 %                                             | 同じ式                               |
+| 入力ボックスの背景               | `COLOR_WINDOW`                                                          | 背景に `foreground` を 5 %           |
 
 - 入力ボックスの背景は、`classic` では、従来どおり、ウィンドウの背景を引き継ぐ
 - カーソルの色（`caret`）: 入力ボックスの指定、入力欄の文字の色（解決後の値）の順に決める。 `InputUserColors` に `caret` を足し、解決後の `InputColors` に `caret: Rgb` を足す
@@ -1153,7 +1161,7 @@ pub fn style_defaults(style: UiStyle, dark: bool) -> StyleDefaults;
 pub fn resolve_style(style: UiStyle, theme: ThemeSetting, os_dark: bool, high_contrast: bool, sys: &SysColors, user: &UserStyle) -> Style;
 pub fn resolve_spacing(style: UiStyle, user: &UserSpacing) -> StyleSpacing;   // UserSpacing は、項目ごとの Option。 UiSettings::spacing が layout::Spacing に直す
 pub fn effective_backdrop(user: Option<Backdrop>, high_contrast: bool) -> Backdrop;   // どちらのスタイルも既定は None
-pub fn resolve_opacity(backdrop: Backdrop, user: &UserOpacity, colors: &UserStyle, layer_dark: Option<bool>) -> Opacities;   // layer_dark: 素材の上の層を使う配色か。 Some(配色がダークか) か None（要件 16.7、17.2）
+pub fn resolve_opacity(backdrop: Backdrop, user: &UserOpacity, layer_dark: bool, selected_follows_list: bool) -> Opacities;   // layer_dark: 一覧と状態の層の選択（配色がダークなら 30、ライトなら 50。 スタイルによらない。 要件 16.7、17.2）。 selected_follows_list: 選択した行の既定が、書いた一覧の不透明度に追従するか（`modern`、または `transparent`。 要件 16.13）。 2 つは、別の判定
 pub fn sections(layout: &Layout) -> Sections;                            // core: layout.rs
 pub fn opacity_alpha(percent: u8) -> u8;                                  // 0〜100 % を 0〜255 にする（四捨五入）
 pub fn backdrop_hidden(in_use: Backdrop, opacities: &Opacities) -> bool; // ui.backdrop_hidden の判定
@@ -1163,13 +1171,13 @@ pub fn effective_corner(user: Option<Corner>, style: UiStyle) -> Corner;
 
 - 色: 領域の指定、全体の指定、スタイルの配色（`modern`）または従来の配色（`classic`）の順に、項目ごとに決める。 ハイ コントラストの間は、従来どおり、システムの色だけを使う（要件 9.6）
 - 書体: 領域の指定、全体の指定（`same_as_input` の一覧は、間に入力ボックスの解決後の値）、スタイルの書体、OS のフォントの順に、`face`、`cjk_face`、`size` を別々に決める
-- 寸法: 領域の指定、全体の指定（`[ui.input] border_width` だけが持つ）、スタイルの既定の順。 寸法の設定は、従来、読み取りで既定値を入れていた。 これを、項目ごとの `Option` にし、`resolve_spacing` でスタイルの既定を入れる
+- 寸法: 領域の指定、スタイルの既定の順（`[ui.window] border_width` は、ウィンドウの枠だけの値で、入力ボックスの枠に波及しない。 `[ui.input] border_width` が未指定なら、スタイルの既定）。 寸法の設定は、従来、読み取りで既定値を入れていた。 これを、項目ごとの `Option` にし、`resolve_spacing` でスタイルの既定を入れる
 - 角と背景の素材: 利用者の指定、スタイルの既定の順。 ハイ コントラストの間は、背景の素材を `None` にする（要件 13.10）
 - 不透明度（`resolve_opacity`）: 引数の `backdrop` は、実際に使う素材（`backdrop_in_use` の結果。 ハイ コントラストと、属性の指定の失敗を反映した値）である。 これが `None` なら、すべて 100 にする（素材を表示できない間に、半透明の面が黒く見えないため）。 それ以外は、部分ごとに次の順で決める（要件 13.14）
-    - 領域の中（入力、一覧、状態）: 領域の `background_opacity`、`[ui.window] background_opacity`、背景の色の指定（その領域か全体に `background` があれば 100）、スタイルの既定（入力 100。 一覧と状態は、上の表のとおり）
-    - マージン: 領域の `margin_opacity`、`[ui.window] margin_opacity`、`[ui.window] background_opacity`、全体の背景の色の指定（`[ui.colors] background` があれば 100）、スタイルの既定（0）
-    - 選択した行: `[ui.list] selected_background_opacity`、既定 100。 全体の既定を引き継がない（`classic`）。 理由: 全体を半透明にしても、選択した行は、どの候補を選んでいるかを示すため、既定では不透明に保つ。 `modern` は、利用者が `[ui.list] background_opacity`（なければ `[ui.window] background_opacity`）を書いたときだけ、その値を既定にする（要件 16.13。 実機で、背景 25 % のとき、不透明な選択行だけが浮いて見えたため）。 書かないときの層の既定（50、30）には合わせない。 薄い塗り（黒 4 %、白 6 %）が、ほぼ見えなくなるため
-    - 背景の色の指定を、不透明度の指定より後に置く理由: 不透明度を書かない利用者の、背景の色の指定の意味（その色で塗る）を変えないため（従来の扱い）。 色と不透明度を両方書くと、その色が半透明になる（例: `[ui.window] background_opacity = 50` のとき、`[ui.list.colors] background` の色も 50 % で塗る）
+    - 領域の中（入力、一覧、状態）: 領域の `background_opacity`、`[ui.backdrop] background_opacity`、スタイルの既定（入力 100。 一覧と状態は、上の表のとおり）
+    - マージン: 領域の `margin_opacity`、`[ui.backdrop] margin_opacity`、`[ui.backdrop] background_opacity`、スタイルの既定（0）
+    - 選択した行: `[ui.list.selection] background_opacity`、既定 100。 全体の既定を引き継がない。 理由: 全体を半透明にしても、選択した行は、どの候補を選んでいるかを示すため、既定では不透明に保つ。 `selected_follows_list` が真（`modern`、または `transparent`）のときは、利用者が `[ui.list] background_opacity`（なければ `[ui.backdrop] background_opacity`）を書いたときだけ、その値を既定にする（要件 16.13、17.2。 実機で、背景 25 % のとき、不透明な選択行だけが浮いて見えたため）。 書かないときの層の既定（50、30）には合わせない。 薄い塗り（黒 4 %、白 6 %）が、ほぼ見えなくなるため
+    - 背景の色の指定は、不透明度を変えない（引き継ぎの段に入れない）。 理由: 色だけを変えて、素材を見せ続けられるようにするため。 不透明に塗るには、不透明度を書く（`background_opacity = 100`）。 色と不透明度を両方書くと、その色が、書いた不透明度で塗られる（例: `[ui.backdrop] background_opacity = 50` のとき、`[ui.list.colors] background` の色も 50 % で塗る）
 - 不透明度が使われない警告（要件 13.19）: 実際に使う素材が `None` で、ハイ コントラストでなく、不透明度の 9 つの項目のいずれかが指定されている場合に、`ui.opacity_ignored` を 1 回出す。 判定は、コアの純粋な関数 `opacity_ignored(in_use: Backdrop, high_contrast: bool, user: &UserOpacity) -> bool` に置く。 1 回の判定は、設定の再読み込みで解除する
 
 ```rust
@@ -1205,7 +1213,7 @@ pub struct Sections { pub input: Rect, pub list: Rect, pub status: Rect }   // �
 
 - フレームの拡張: `DwmExtendFrameIntoClientArea` に、すべての辺を -1 にした `MARGINS` を渡し、クライアント領域の全体を、素材の上に描く。 配置を求め直したときは、使うかどうかが変わるときだけ渡す（全体を広げるため）。 属性の指定の後（タイトルバーの切り替え、再読み込み、`WM_SETTINGCHANGE`）は、渡し直す（タイトルバーの切り替えで拡張が外れるかが未確認のため）。 素材を `None` に戻したときは、0 を渡す
 - 二重のバッファ: 背景の素材の間は、`BeginBufferedPaint`（`BPBF_TOPDOWNDIB`、`BPPF_ERASE`。 アルファ 0 で消した 32 ビットの DIB）に描き、`EndBufferedPaint` で転送する。 起動時に `BufferedPaintInit` を 1 回呼び、終了時に `BufferedPaintUnInit` を呼ぶ
-- 面: マージンは全体の背景の色（`Style::window_bg`）、領域の中はその領域の背景の色、選択した行は `selected_background` を、それぞれの不透明度で塗る。 画素の色は、不透明度を掛けた値（DWM が求める、アルファを掛けた形）にし、`GetBufferedPaintBits` で得た画素に直接書く。 不透明度 100 の部分は、従来どおり GDI で塗って、`BufferedPaintSetAlpha(buffer, rect, 255)` で不透明にしてもよい（同じ結果になる）
+- 面: マージンは全体の背景の色（`Style::window_bg`）、領域の中はその領域の背景の色、選択した行は `[ui.list.selection] background` を、それぞれの不透明度で塗る。 画素の色は、不透明度を掛けた値（DWM が求める、アルファを掛けた形）にし、`GetBufferedPaintBits` で得た画素に直接書く。 不透明度 100 の部分は、従来どおり GDI で塗って、`BufferedPaintSetAlpha(buffer, rect, 255)` で不透明にしてもよい（同じ結果になる）
 - 文字（一覧、状態、入力欄の下の 1 行、ラベル）: 面の不透明度が 100 未満の部分は、`DrawThemeTextEx`（`DTT_COMPOSITED | DTT_TEXTCOLOR`）で、塗った面の上に重ねる。 PoC-17 で、半透明の面の上に崩れずに重なることを確かめた。 100 の部分は、従来どおり GDI で描く。 テーマのハンドルは、`WM_PAINT` のたびに `OpenThemeData(hwnd, "WINDOW")` で開き、描き終えたら閉じる（Windows のテーマの変更の後に、古いハンドルで描かないため）。 基線の揃えは、矩形の上端を「基線 − その書体の `tmAscent`」にして揃える。 下線（拡張子の強調）は、下線つきのフォントで描く
 - アイコン: 行のアイコンは、アルファを持つ画像で描く。 半透明の面の上で、アルファが正しく合成されるかは、実機で未確認である。 正しくない場合は、アルファつきの画素を `AlphaBlend` で描く
 
@@ -1255,7 +1263,7 @@ pub struct Sections { pub input: Rect, pub list: Rect, pub status: Rect }   // �
 | `ui.opacity_ignored`      | 警告 | `The area opacity settings have no effect without a translucent backdrop.` |
 
 - `ui.backdrop_hidden`: 背景の素材が `None` 以外で、すべての部分（3 つの区画の中とマージン、選択した行）の不透明度が 100 の場合に出す。 描き方は、指定どおりにする。 画面の文は、表のとおりである（`transparent` でも同じ文を使う）
-- 値の誤り（`style`、`corner`、`backdrop` の未知の値、型の誤り、`border_width` の範囲外、`size` の有限でない値と負の値、不透明度の範囲外と小数、`caret` の色の書式の誤り）は、既存の `config.invalid_value` で、その項目だけ引き継ぎ先にして警告する（要件 13.12）
+- 値の誤り（`style`、`corner`、`[ui.backdrop] type` の未知の値、型の誤り、`border_width` の範囲外、`size` の有限でない値と負の値、不透明度の範囲外と小数、`caret` の色の書式の誤り）は、既存の `config.invalid_value` で、その項目だけ引き継ぎ先にして警告する（要件 13.12）
 - 画面の文には、内部情報（HRESULT、関数名）を含めない。 HRESULT の値は、ログの詳細（`detail`）にだけ残す
 
 
@@ -1304,9 +1312,9 @@ pub struct Sections { pub input: Rect, pub list: Rect, pub status: Rect }   // �
 
 ### 試験
 
-- T-uistyle（core: `style.rs` の単体試験）: スタイル × テーマ × 利用者の指定（領域、全体、なし）× ハイ コントラストの組で、色、寸法、書体、角、背景の素材が、引き継ぎの順序どおりに決まること。 `classic` の既定値が、従来の既定値（`Spacing::default()` などの既存の定数）と一致すること。 期待値は、表の値を直接書き、実装と同じ式で求めない。 `resolve_opacity`: 素材 `None` ですべて 100、部分ごとの引き継ぎ（領域、全体、背景の色、スタイルの既定）、`margin_opacity` の全体の既定がないときの `opacity` の引き継ぎ、`selected_opacity` が全体を引き継がないこと、すべて 100 のときの `ui.backdrop_hidden`。 `opacity_ignored`（素材 `None` と指定あり、指定なし、ハイ コントラスト）。 `opacity_alpha` の端（0、50、100）。 `backdrop_in_use`（属性と拡張の成否、入力欄のサブクラス化の成否、ハイ コントラスト）。 文字の高さの式が、整数の大きさで従来の `MulDiv` と一致すること
+- T-uistyle（core: `style.rs` の単体試験）: スタイル × テーマ × 利用者の指定（領域、全体、なし）× ハイ コントラストの組で、色、寸法、書体、角、背景の素材が、引き継ぎの順序どおりに決まること。 `classic` の既定値が、従来の既定値（`Spacing::default()` などの既存の定数）と一致すること。 期待値は、表の値を直接書き、実装と同じ式で求めない。 `resolve_opacity`: 素材 `None` ですべて 100、部分ごとの引き継ぎ（領域、全体、スタイルの既定。 背景の色の指定は、不透明度を変えないこと）、`classic` の層の既定（ライト 50、ダーク 30）、`margin_opacity` の全体の既定がないときの `opacity` の引き継ぎ、`selected_opacity` が全体を引き継がないこと、`selected_follows_list` が真のときだけ、書いた一覧の不透明度に追従すること、すべて 100 のときの `ui.backdrop_hidden`。 `opacity_ignored`（素材 `None` と指定あり、指定なし、ハイ コントラスト）。 `opacity_alpha` の端（0、50、100）。 `backdrop_in_use`（属性と拡張の成否、入力欄のサブクラス化の成否、ハイ コントラスト）。 文字の高さの式が、整数の大きさで従来の `MulDiv` と一致すること
 - T-layout（core: `layout.rs` の単体試験）: `sections` が、隙間を上半分と残りに分けること（奇数の隙間、隙間 0）、状態の行を表示しない場合に一覧の区画が下端まで受け持つこと、入力欄の下の 1 行が一覧の区画に入ること、3 つの区画がクライアント領域を隙間なく覆うこと。 帯の部品を外した後、配置が素材の有無で変わらないこと
-- T-settings: `style`、`corner`、`backdrop`、`[ui.input] border_width`、小数の `size`、不透明度の 9 つの項目（範囲 0〜100、小数、型の誤り）、`caret`（入力ボックス、書式の誤り、`[ui.colors] caret` の未知のキーの警告）の読み取りと警告。 `size` の `nan`、`inf`、負の値、丸めた後の範囲の境界（5.94、5.96、72.04、72.06）
+- T-settings: `style`、`corner`、`[ui.backdrop] type`、`[ui.input] border_width`、小数の `size`、不透明度の 9 つの項目（範囲 0〜100、小数、型の誤り）、`caret`（入力ボックス、書式の誤り、`[ui.colors] caret` の未知のキーの警告）の読み取りと警告。 `size` の `nan`、`inf`、負の値、丸めた後の範囲の境界（5.94、5.96、72.04、72.06）
 - 変異試験の対象: `style.rs`、`layout.rs`、`theme.rs`、`settings.rs` の変更した関数。 画素の計算は、OS に依存しない純粋な関数として core（`ui/compose.rs`）に置き（`matte_pixel`、`surface_pixel`、矩形を塗る `fill_rect`、行ごとの合成 `matte_rows`。 画素は `iconscale` と同じ `u32` の `0xAARRGGBB` で、事前乗算の丸めも `premultiply` と同じ四捨五入）、`furler-win` は、バッファを得て呼ぶだけにする。 素材が見えない警告の判定（`backdrop_hidden`）、行の不透明度の選択（`Opacities::row`）も core に置き、単体試験と変異試験の対象にする（文字の画素、背景の画素、選択の反転の画素、不透明度 0 と 100）
 - V2（実機）: 手順書 `docs/verification/ui_style_runbook.md` と、撮影の自動化のスクリプト（`tests/gui/verify_ui_style.ps1` の共通の処理を使う）で確かめる。 対象: 入力欄の不透明度 100 と 70、一覧と状態とマージンの不透明度、選択した行の不透明度、カーソルの色と点滅と跡、IME（手作業）、ライトとダーク、Mica と Mica Alt、タイトルバーの有無、再読み込み（不透明度の変更、`none` への戻し）、ハイ コントラスト
 
@@ -1332,11 +1340,14 @@ pub struct Sections { pub input: Rect, pub list: Rect, pub status: Rect }   // �
 ### 設定
 
 ```toml
-[ui.row]
-defaults = "all"                  # "all"（既定）または "none"。 既定の装飾（拡張子の下線、選択の記号と警告の色）
+[ui.list]
+default_decoration = true        # 真偽値（既定 true）。 false: 候補の行の既定の装飾（拡張子の下線、選択の記号の色）を使わない
 allow_plain_extension = false     # true: 拡張子を区別しない表示を、補わずに許す（要件 4.4、14.11）
 
-[[ui.row.line]]
+[ui.status]
+default_decoration = true        # 真偽値（既定 true）。 false: 状態の行の既定の装飾（`notice` の色）を使わない
+
+[[ui.list.line]]
 elements = [
   { type = "mark", suffix = " ", italic = true },
   { type = "icon" },
@@ -1360,15 +1371,15 @@ color = "accent"
 ```
 
 - 要素のキー: 既存の `color`、`bold` に、`italic`、`underline`、`strike`（真偽）を足す。 `mark`、`name`、`dir`、`kind`、`text`、状態の行の要素が持つ。 `icon`、`fill`、`space` は、持たない。 要素の指定は、規則の前の初期値である。 要素の `underline = false` では、既定の拡張子の下線を消せない。 消すには、`ext` の規則で `underline = false` を指定する（既定の拡張子の下線は、規則として、要素の指定の後に入る）
-- `styles`: 規則の配列。 候補の行（`[[ui.row.line]]`）の `mark`、`name`、`dir`、`kind`、`text` が持つ。 状態の行は持たない。 1 つの要素で 16 個まで。 そのうち `match = "regex"` は 4 個まで
+- `styles`: 規則の配列。 候補の行（`[[ui.list.line]]`）の `mark`、`name`、`dir`、`kind`、`text` が持つ。 状態の行は持たない。 1 つの要素で 16 個まで。 そのうち `match = "regex"` は 4 個まで
 - 規則のキー: `match`（`"all"`（既定）、`"ext"`、`"stem"`、`"hit"`、`"regex"`）、`pattern`（`match = "regex"` のとき必須。 ほかでは使えない）、`when`、`bold`、`italic`、`underline`、`strike`、`color`
 - `match` の対象: `name` と `dir` は、すべての値を使える。 `ext`、`stem` は `name` だけである。 `mark`、`kind`、`text` は、`all` だけである（要件 14.4）
 - `when` のキー: `dir`（真偽。 偽はファイル）、`link`、`system`、`cloud`、`pinned`（いずれも真偽）、`index`（文字列。 検索しているインデックスの名前。 大文字小文字を区別しない）。 すべてを満たす項目だけに適用する（要件 14.2）。 隠し属性は、索引に持たない（定義の `hidden` で、索引に入れるかを決める）ため、条件にできない
 - 属性の値: 真偽は、指定した値に決める（`false` は、先の指定の解除。 要件 14.5）。 `color` は、`"dim"`、`"accent"`、`"#RRGGBB"`、`"default"`（先の色の指定を解除する）
 - `pattern`: `path-rules` の `Pattern`（正規表現。 `regex-lite`）。 大文字小文字は、区別しない（`Pattern` は、常に区別しない構築で、区別を戻す指定 `(?-i)` は、誤りになる。 `search` の照合と同じ）。 装飾の規則では、上限を、`PatternLimits { max_chars: 128, regex_size: 16 KiB, regex_nest: 20 }` にする（検索の既定より小さい。 理由: 描画のたびに評価するため）
 - ラベルの表: `[ui.input.label]` に、`bold`、`italic`、`underline`、`strike`、`color`。 `[ui.input.label.args]`、`[ui.input.label.run]` は、共通の指定に重ねる（属性ごとに、後の指定が勝つ）。 `color` がない場合は、`[ui.input.colors] label`（要件 14.12）
-- `[ui.row] defaults = "none"` で無効になる既定の装飾は、2 つである: (D1) `name` の拡張子の下線、(D2) `mark` と `notice` の要素の既定の色（記号の色）。 無効の間、D2 の要素の既定の色は、文字の色になる。 可視化した記号（要件 4.1、4.2）の色は、既定の装飾でなく、安全な表示の一部で、変わらない。 `notice` は状態の行の要素だが、`defaults` が支配する
-- 既存の設定との互換: `[ui.row]`、`styles`、`[ui.input.label]` がなければ、従来と同じ表示になる（D1、D2 が働く）。 ただし、選択した行の色の扱いは、要件 14.7 に従い、変わる（下の「選択した行と色」）
+- `default_decoration = false` で無効になる既定の装飾は、2 つである: (D1) `name` の拡張子の下線、(D2) `mark` と `notice` の要素の既定の色（記号の色）。 候補の行（`mark`、`name`）は `[ui.list] default_decoration`、状態の行（`notice`）は `[ui.status] default_decoration` に従う（要件 9.5）。 無効の間、D2 の要素の既定の色は、文字の色になる。 可視化した記号（要件 4.1、4.2）の色は、既定の装飾でなく、安全な表示の一部で、変わらない。 `RowOptions::defaults` は、この真偽値を領域別に持つ
+- 既存の設定との互換: `[ui.list]` の `default_decoration`、`allow_plain_extension`、`styles`、`[ui.input.label]` がなければ、従来と同じ表示になる（D1、D2 が働く）。 ただし、選択した行の色の扱いは、要件 14.7 に従い、変わる（下の「選択した行と色」）
 
 
 ### 型と依存（core）
@@ -1424,7 +1435,7 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 
 #### 選択した行と色
 
-- `effective_color` が、表示する色を 1 か所で決める（`paint` の `piece_color` と、拡張子の補いの判定が、これを使う）。 順序: 選択した行（`current`）は、選択の文字色。 ハイ コントラストは、`Dim`、`Accent` を OS の色（`palette`）にし、`Rgb` を使わず、文字の色にする。 それ以外は、`Rgb`、`Dim`、`Accent`、`Default`（`Mark`、`notice` の要素は、`defaults` が真なら記号の色。 偽なら文字の色）
+- `effective_color` が、表示する色を 1 か所で決める（`paint` の `piece_color` と、拡張子の補いの判定が、これを使う）。 順序: 選択した行（`current`）は、選択の文字色。 ハイ コントラストは、`Dim`、`Accent` を OS の色（`palette`）にし、`Rgb` を使わず、文字の色にする。 それ以外は、`Rgb`、`Dim`、`Accent`、`Default`（`Mark`、`notice` の要素は、`defaults`（`default_decoration` の値）が真なら記号の色。 偽なら文字の色）
 - 既存の挙動の変更: 従来、`piece_color` は、選択した行でも、`Rgb` の要素の色を使った。 要件 14.7 は、選択した行で、すべての色の指定を使わないと定める。 そのため、要素の `color = "#RRGGBB"` も、選択した行では、選択の文字色になる。 理由: 選択の背景の上で、指定の色が読めなくなることを、規則と要素で同じに防ぐ
 
 
@@ -1433,7 +1444,7 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 - 判定は、省略の後の `Rendered`（表示する `Seg` の並び）に対して行う。 最初の `Style::Ext` の文字を持つ名前だけが対象である。 基準の文字は、拡張子の直前の、可視化した記号でない文字（省略の記号を含む）。 なければ、要素の `decor` を基準にする
 - 区別がない: 拡張子の文字のうち、`attrs` と、`effective_color` が、基準の文字と同じものが、1 文字でもある。 `allow_plain_extension` が偽のとき、区別がなければ、補う
 - 補い: 拡張子のすべての文字の `underline` を、基準の文字の `underline` の逆にする。 色と、ほかの飾りは、変えない。 理由: 規則の結果によらず、`underline` の 1 つの属性だけで、区別が付く。 利用者の指定への変更は、これだけに限る
-- 警告: 選択していない行（`current` が偽）で補いを働かせたとき、`Piece.restored` を真にする。 `paint` は、設定の読み込みごとに 1 回だけ、`ui.ext_plain_restored` を出す。 選択した行は、色を使わず、補いが働きやすいため、警告の対象にしない。 `defaults = "none"` で、規則がなく、拡張子がある名前では、補い（下線）が、拡張子を持つすべての名前で働き、警告は 1 回出る。 利用者の意図が、区別を使わない表示なら、`allow_plain_extension = true` を指定する
+- 警告: 選択していない行（`current` が偽）で補いを働かせたとき、`Piece.restored` を真にする。 `paint` は、設定の読み込みごとに 1 回だけ、`ui.ext_plain_restored` を出す。 選択した行は、色を使わず、補いが働きやすいため、警告の対象にしない。 `[ui.list] default_decoration = false` で、規則がなく、拡張子がある名前では、補い（下線）が、拡張子を持つすべての名前で働き、警告は 1 回出る。 利用者の意図が、区別を使わない表示なら、`[ui.list] allow_plain_extension = true` を指定する
 - 補いは、既定の装飾を使わない場合も働く。 補いをなくせるのは、`allow_plain_extension = true` だけである。 理由: 要件 4 は、偽装された拡張子にだまされないための要件で、強調を、利用者の指定の見落としで失うことを防ぐ。 明示の指定は、区別を使わない表示を選ぶ意思表示である
 
 
@@ -1453,7 +1464,7 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 
 - 要素のキーの一覧（`allowed_keys`）に、`italic`、`underline`、`strike` を足す。 `styles` は、候補の行の `mark`、`name`、`dir`、`kind`、`text` に足す。 `fill` と `icon` と `space` のキーは、変えない
 - 検証（要件 8.6、14.14）: 次を、書式全体の誤りとして扱う（既定の書式にして、`ui.row_invalid` を警告する）: `styles` が配列の表でない、規則が 16 個を超える、`match = "regex"` の規則が 4 個を超える、規則に未知のキー、`match` の未知の値、`match` が使えない要素への指定、`pattern` の欠落と、`regex` 以外への指定、`pattern` の誤り（構文、上限、区別を戻す指定）、`when` に未知のキー、型の誤り、`color` の書式の誤り
-- `[ui.row]` の誤り（`defaults` の未知の値、型の誤り）は、その項目を既定にして、`config.invalid_value` を警告する。 `[ui.input.label]` とその下の表の誤り（未知のキー、型の誤り、色の書式の誤り）も、その項目だけを既定にして、同じ警告を出す
+- `[ui.list]` と `[ui.status]` の `default_decoration`、`[ui.list] allow_plain_extension` の誤り（型の誤り）は、その項目を既定にして、`config.invalid_value` を警告する。 `[ui.input.label]` とその下の表の誤り（未知のキー、型の誤り、色の書式の誤り）も、その項目だけを既定にして、同じ警告を出す
 - 未知の表とキーは、既存の未知のキーの警告に従う
 - 規則の `when.index` が、存在しないインデックスの名前でも、誤りにしない（常に一致しない）。 理由: 設定の再読み込みの前後で、インデックスの名前を替える途中の状態が起きる
 - 斜体の使用（`uses_italic`）: 設定の読み込みで、要素、規則、ラベルのいずれかが `italic` を指定しているかを、書式（`rowfmt`）とラベル（`settings`）のそれぞれで求め、合成して、再読み込みのたびに win の `FaceSet` へ渡す（次の項。 行の高さに使う）
@@ -1472,8 +1483,8 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 
 ### 診断
 
-- `ui.row_invalid`（警告。 既存）: `Invalid result row format. The default format is used.` `styles` の誤りも、これを使う
-- `config.invalid_value`（警告。 既存）: `[ui.row]` と、ラベルの指定の誤り
+- `ui.row_invalid`（警告。 既存。 識別子は変えない）: `Invalid result row format. The default format is used.` 詳細のキーは `ui.list.line`。 `styles` の誤りも、これを使う
+- `config.invalid_value`（警告。 既存）: `[ui.list]` の `default_decoration`、`allow_plain_extension`、`[ui.status] default_decoration` と、ラベルの指定の誤り
 - `ui.ext_plain_restored`（警告。 新規。 `settings.rs` の `UiDiag` に足す）: `The file extension was made distinct because its style matched the rest of the name.`
 - `ui.resource_failed`（警告。 既存）: フォントの作成の失敗
 - 画面の文には、内部情報（正規表現の誤りの詳細）を含めない。 詳細は、ログの `detail` にだけ残す
@@ -1525,11 +1536,11 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 
 ### 試験
 
-- T-decor（core: `decor.rs` の単体試験）: 規則の順序と属性ごとの上書き、`false` と `color = "default"` による解除、`when` の各条件（フォルダー、ファイル、リンク、システム、クラウド、ピン留め、インデックスの名前の大文字小文字）、`match` の各値（`ext`、`stem`、`hit`、`regex`）、拡張子のない名前、先頭の `.` だけの名前、複数の `.`、可視化した記号が規則を受けないこと、文字のまとまりへの範囲の拡張、省略での引き継ぎ（省略の記号の `decor`）、`defaults = "none"`、補い（区別がない、ある、基準が記号、基準が省略の記号、拡張子の途中で変わる、選択した行、下線が両方にある場合の逆転）、`allow_plain_extension`、`effective_color`（選択した行、ハイ コントラスト、`defaults` と D2）、名前の文字列が変わらない（性質試験）、256 文字を超える文字列で `Hit` と `Regex` を評価しないこと
+- T-decor（core: `decor.rs` の単体試験）: 規則の順序と属性ごとの上書き、`false` と `color = "default"` による解除、`when` の各条件（フォルダー、ファイル、リンク、システム、クラウド、ピン留め、インデックスの名前の大文字小文字）、`match` の各値（`ext`、`stem`、`hit`、`regex`）、拡張子のない名前、先頭の `.` だけの名前、複数の `.`、可視化した記号が規則を受けないこと、文字のまとまりへの範囲の拡張、省略での引き継ぎ（省略の記号の `decor`）、`default_decoration = false`、補い（区別がない、ある、基準が記号、基準が省略の記号、拡張子の途中で変わる、選択した行、下線が両方にある場合の逆転）、`allow_plain_extension`、`effective_color`（選択した行、ハイ コントラスト、`defaults` と D2）、名前の文字列が変わらない（性質試験）、256 文字を超える文字列で `Hit` と `Regex` を評価しないこと
 - T-hit（core: `matcher.rs`、`pattern.rs`）: 部分一致（複数の語、重なり、大文字小文字）、正規表現（空の一致、複数、16 個の上限、区別を戻す指定の拒否）、ワイルドカード（空）、検索語が空、検索語が不正、ASCII の大文字を小文字にしても、バイトの長さが変わらないこと（性質試験）
 - T-decor の追加（`HitSource`）: `seq` と `Query` の対応、不正な検索語で前回の `Query` を使い続けること、実行モードと引数入力モードで一致した部分がないこと、検索の対象が `name` のインデックスで `dir` に一致した部分がないこと
 - T-rowfmt の追加: `italic`、`underline`、`strike`、`styles` の正常、誤り（未知のキー、使えない要素への `match`、`pattern` の欠落と、不要な `pattern`、不正な正規表現、17 個の規則、5 個の正規表現の規則、`when` の型の誤り）が、書式の全体を既定にして、警告すること。 `Elem` の等値の比較（`RegexRule`）
-- T-settings の追加: `[ui.row]`（正常、未知の値、型の誤り）、`[ui.input.label]` とその下の表（引き継ぎの順序、色の既定、誤り）、`uses_italic`
+- T-settings の追加: `[ui.list]` と `[ui.status]` の `default_decoration`、`[ui.list] allow_plain_extension`（正常、型の誤り）、`[ui.input.label]` とその下の表（引き継ぎの順序、色の既定、誤り）、`uses_italic`
 - 性能の試験（core。 実装時）: 一覧の最大の行数、名前と `dir` の 2 要素、正規表現の規則 4 個で、規則の評価の時間を測る。 代表的な式と、`find_iter` の最悪を狙う式（先の分岐が全体を走査する選択）の両方で測り、結果を、設計の上限の根拠として残す
 - 変異試験の対象: `decor.rs`、`textstyle.rs`、`rowfmt.rs`、`settings.rs`、`safe_text.rs`、`matcher.rs`、`pattern.rs` の変更した関数
 - V2（実機）: 手順書 `docs/verification/ui_decor_runbook.md` と、撮影の自動化のスクリプト（`tests/gui/verify_ui_decor.ps1`。 試験用のデータは `gui_testdata.ps1`）で確かめる。 自動で判定する項目: 規則の有無で一覧が変わる（`diff`）、補いで拡張子の見た目が変わる、検索語の入力で一致した部分が変わる、`Run:` と `Args:` で、ラベルが変わる。 見て判断する項目: 太字、斜体、取り消し線の字形、桁の揃い、選択した行での色、背景の素材の上での読みやすさ
@@ -1550,7 +1561,7 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 
 ### 方針
 
-- Microsoft の既定（WinUI 3）は、選択した行の背景を、白（ダーク）または黒（ライト）の 2.4〜5.9 % の半透明にし、アクセントを、左端の指標だけに使い、文字の色を変えない。 本設計は、この見た目を、設定で再現でき（`selected_background = "#000000"`、`selected_background_strength = 4`、`selection_indicator = "bar"`）、アクセントで塗る見た目も、選べる形にする
+- Microsoft の既定（WinUI 3）は、選択した行の背景を、白（ダーク）または黒（ライト）の 2.4〜5.9 % の半透明にし、アクセントを、左端の指標だけに使い、文字の色を変えない。 本設計は、この見た目を、設定で再現でき（`[ui.list.selection]` の `background = "#000000"`、`background_strength = 4`、`indicator = "bar"`）、アクセントで塗る見た目も、選べる形にする
 - アクセント カラーの使い方は、次の 3 通りを、組み合わせて選べる（下の「設定の例」）。 （1）薄い塗り（既定の割合 20）、（2）アクセントそのものの塗り（割合 100）、（3）左端の指標
 - 色を薄める計算に、Microsoft の指針はない。 混ぜる計算は、WinUI の薄い塗りと同じ種類の演算（半透明の合成）である
 
@@ -1558,23 +1569,22 @@ pub fn should_warn_ext_restored(restored: bool, current: bool, once: &mut WarnOn
 ### 設定
 
 ```toml
-[ui.list]
-selected_background_strength = 20        # 0-100。 選択した行の背景の色を、一覧の背景に混ぜる割合（%）
-selection_indicator = "none"             # "none" または "bar"（選択した行の左端の棒）
-selection_indicator_width = 3            # 1-8（96 DPI の画素）
-[ui.list.colors]
-selected_background = "windows_accent"   # "#RRGGBB"、"windows_accent"、"windows_accent_base"、"windows_highlight"
-selected_foreground = "auto"             # "#RRGGBB"、"windows_highlight_text"、"auto"
-indicator = "windows_accent"             # 棒の色（既定: 一覧の accent）
+[ui.list.selection]
+background = "windows_accent"            # "#RRGGBB"、"windows_accent"、"windows_accent_base"、"windows_highlight"
+foreground = "auto"                      # "#RRGGBB"、"windows_highlight_text"、"auto"
+background_strength = 20                 # 0-100。 選択した行の背景の色を、一覧の背景に混ぜる割合（%）
+indicator = "none"                       # "none" または "bar"（選択した行の左端の棒）
+indicator_width = 3                      # 1-8（96 DPI の画素）
+indicator_color = "windows_accent"       # 棒の色（既定: 一覧の accent）
 [ui.colors]
 accent = "windows_accent_base"           # 強調の色にも使える
 ```
 
-- 色の項目の値は、`#RRGGBB`、`windows_accent`、`windows_accent_base`、`windows_highlight`、`windows_highlight_text` のいずれかである。 名前は、大文字と小文字を区別しない。 `auto` は、`selected_foreground` だけが受け付ける。 ほかの項目に書くと、不正な値（15.11）として扱う
+- 色の項目の値は、`#RRGGBB`、`windows_accent`、`windows_accent_base`、`windows_highlight`、`windows_highlight_text` のいずれかである。 名前は、大文字と小文字を区別しない。 `auto` は、`[ui.list.selection] foreground` だけが受け付ける。 ほかの項目に書くと、不正な値（15.11）として扱う
 - `windows_*` の名前は、色を指定するすべての項目（`[ui.colors]`、`[ui.input.colors]`、`[ui.list.colors]`、`[ui.status.colors]`）が受け付ける。 項目ごとに受け付ける名前を変えると、組み合わせの表が増え、利用者が覚えにくいためである
-- 状態の行には選択がないため、`[ui.status.colors]` は `selected_background` と `selected_foreground` を読まない。 書かれた場合は、ほかの未知のキーと同じく、`config.unknown_key` の警告になる（`indicator` を全体と状態に書いた場合と同じ）。 読み取りは、`ColorKeys`（枠、指標、選択のどれを読むか）で、表ごとに範囲を決める
+- 状態の行には選択がないため、選択の色は `[ui.list.selection]` だけに置く。 `[ui.status.colors]` は選択の色を読まず、書かれた場合は、ほかの未知のキーと同じく、`config.unknown_key` の警告になる。 読み取りは、`ColorKeys`（枠、ポインタの下の行の背景のどれを読むか）で、表ごとに範囲を決める
 - 文字の装飾の `color`（`dim`、`accent`、`#RRGGBB`）は、変えない。 `accent` は、配色の `accent` を指すため、`accent = "windows_accent"` に追従する
-- `selected_background_strength` と `selection_indicator` は、`[ui.list]` に置く。 選択のある領域は、候補の一覧だけである。 `selected_background_opacity`（背景の素材への透過）と、独立している。 混ぜる計算が色を決め、不透明度が素材への透け方を決める。 棒は、不透明度の対象にしない（不透明に描く）
+- 選択した行の設定（`background_strength`、`indicator` ほか）は、`[ui.list.selection]` に置く。 選択のある領域は、候補の一覧だけである。 `[ui.list.selection] background_opacity`（背景の素材への透過）と、独立している。 混ぜる計算が色を決め、不透明度が素材への透け方を決める。 棒は、不透明度の対象にしない（不透明に描く）
 - `windows_accent` と `windows_accent_base` の違い: `windows_accent` は、Microsoft の塗りの規則（`AccentFillColorDefault`）で、ライトが `AccentDark1`、ダークが `AccentLight2` である。 `windows_accent_base` は、変種にしない `SystemAccentColor` で、Windows 11 の `TextBox` の文字の選択の背景と同じである。 ライトかダークかは、Furler の配色（`theme` と OS のアプリのテーマで決まる）で決め、OS のテーマとは、直接には、関係しない
 - `windows_highlight`、`windows_highlight_text` は、Win32 の `COLOR_HIGHLIGHT`、`COLOR_HIGHLIGHTTEXT` である。 この環境（Windows 11 のビルド 26300）では、アクセントを赤に変えても `#0078D4` のままで、連動しなかった（実機の記録）。 README に、この値は、アクセントに連動しないことを書く
 - Furler の `accent`（強調の色。 入力ボックスのラベルなど）と、Windows の「アクセント カラー」は、別の概念である。 名前が紛らわしいため、Windows の色を指す名前に `windows_` を付ける
@@ -1582,17 +1592,17 @@ accent = "windows_accent_base"           # 強調の色にも使える
 
 ### 設定の例
 
-- アクセントの薄い塗り（割合 20）: `selected_background = "windows_accent"`
-- アクセントそのものの塗り: `selected_background = "windows_accent"` と `selected_background_strength = 100`。 文字は、対比が 4.5 未満のため、自動で黒か白になる
-- Windows 11 の一覧に近い見た目: `selected_background = "#000000"`、`selected_background_strength = 4`（ダークは `"#FFFFFF"`、6）、`selection_indicator = "bar"`、`indicator = "windows_accent"`
-- 現在の配色に、アクセントの棒だけを足す: `selection_indicator = "bar"`、`indicator = "windows_accent"`
+- アクセントの薄い塗り（割合 20）: `[ui.list.selection] background = "windows_accent"`
+- アクセントそのものの塗り: `[ui.list.selection]` の `background = "windows_accent"` と `background_strength = 100`。 文字は、対比が 4.5 未満のため、自動で黒か白になる
+- Windows 11 の一覧に近い見た目: `[ui.list.selection]` の `background = "#000000"`、`background_strength = 4`（ダークは `"#FFFFFF"`、6）、`indicator = "bar"`、`indicator_color = "windows_accent"`
+- 現在の配色に、アクセントの棒だけを足す: `[ui.list.selection]` の `indicator = "bar"`、`indicator_color = "windows_accent"`
 
 
 ### 型と規則（core: `ui/theme.rs`）
 
 ```rust
 pub enum WindowsColor { Accent, AccentBase, Highlight, HighlightText }
-pub enum ColorValue { Rgb(Rgb), Windows(WindowsColor), Auto }   // Auto は selected_foreground だけ
+pub enum ColorValue { Rgb(Rgb), Windows(WindowsColor), Auto }   // Auto は [ui.list.selection] foreground だけ
 pub struct SysColors { /* 既存 */ pub accent: Option<AccentShades> }   // 取得できなければ None
 pub struct WindowsRefs { /* 項目ごとの Option<WindowsColor> */ }     // 名前で指定した項目（UserColors、InputUserColors が持つ）
 pub struct AccentShades { pub base: Rgb, pub dark1: Rgb, pub light2: Rgb }
@@ -1604,11 +1614,11 @@ pub fn contrast_ratio(a: Rgb, b: Rgb) -> f64;                       // WCAG の�
 pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白。 比が大きい方
 ```
 
-- 設定の読み取りは、`#RRGGBB` の項目を、従来どおり `Option<Rgb>` で持ち、名前で指定した項目は、`refs`（`WindowsRefs`）に名前を持つ（`UserColors` と `InputUserColors` が持つ。 `selected_foreground = "auto"` は `selected_foreground_auto`）。 `resolve_style_full` が、`apply_windows_refs(user, sys, dark)` で、名前を `Rgb` にしてから、`resolve_style` の既存の規則（変えない）に渡す。 理由: `UserColors` の型を変えると、既存の規則と試験の全体に波及するため。 取得できない名前（`SysColors::accent` が `None`）は、その項目を `None`（指定なし）にして、診断の対象に加える（15.9）。 `dark` は、Furler の配色がダークか（`ThemeSetting::is_dark`）で、`windows_accent` の変種を決める
-- 割合の適用は、`resolve_style` の候補の一覧の配色を決めた後に行う: `list.sel_bg = mix(list.bg, list.sel_bg, strength)`。 `list.bg` は、領域の指定と全体の指定を重ねた後の、一覧の背景の色である（背景の不透明度が 0 でも、色の値を使う）。 割合は、指定があればその値、なければ、`selected_background` が `windows_` の名前のとき 20、それ以外 100 である。 100 のときは、`mix` を呼ばず、現在の配色と同じ値になる（15.12）
+- 設定の読み取りは、`#RRGGBB` の項目を、従来どおり `Option<Rgb>` で持ち、名前で指定した項目は、`refs`（`WindowsRefs`）に名前を持つ（`UserColors` と `InputUserColors` が持つ。 `[ui.list.selection] foreground = "auto"` は `selected_foreground_auto`）。 `resolve_style_full` が、`apply_windows_refs(user, sys, dark)` で、名前を `Rgb` にしてから、`resolve_style` の既存の規則（変えない）に渡す。 理由: `UserColors` の型を変えると、既存の規則と試験の全体に波及するため。 取得できない名前（`SysColors::accent` が `None`）は、その項目を `None`（指定なし）にして、診断の対象に加える（15.9）。 `dark` は、Furler の配色がダークか（`ThemeSetting::is_dark`）で、`windows_accent` の変種を決める
+- 割合の適用は、`resolve_style` の候補の一覧の配色を決めた後に行う: `list.sel_bg = mix(list.bg, list.sel_bg, strength)`。 `list.bg` は、領域の指定と全体の指定を重ねた後の、一覧の背景の色である（背景の不透明度が 0 でも、色の値を使う）。 割合は、指定があればその値、なければ、`[ui.list.selection] background` が `windows_` の名前のとき 20、それ以外 100 である。 100 のときは、`mix` を呼ばず、現在の配色と同じ値になる（15.12）
 - `mix` は、成分ごとに `(base × (100 − p) + over × p + 50) / 100`（整数）とする。 sRGB の値の、線形補間である。 理由: 計算が単純で、利用者が結果を予測しやすい。 線形光に変換する補間は、暗い背景で、同じ割合でも、選択が目立ちすぎる
 - `readable_text` は、`contrast_ratio` が大きい方の、`#000000` または `#FFFFFF` を返す。 比が等しいときは、白を返す
-- 文字の色の決定（15.6）: `selected_foreground` が `auto`、または、指定がなく `selected_background` が `windows_highlight_text` 以外の Windows の色の名前なら、既定の選択した行の文字の色 `fg0` を使い、`contrast_ratio(fg0, sel_bg) < 4.5` のときだけ、`readable_text(sel_bg)` にする。 `#RRGGBB` の背景で、`selected_foreground` の指定がないときは、現在の規則（スタイルの既定）のままにする。 現在の挙動を変えないためである（15.12）。 4.5 は、Microsoft が示す通常の文字の基準である
+- 文字の色の決定（15.6）: `[ui.list.selection] foreground` が `auto`、または、指定がなく `background` が `windows_highlight_text` 以外の Windows の色の名前なら、既定の選択した行の文字の色 `fg0` を使い、`contrast_ratio(fg0, sel_bg) < 4.5` のときだけ、`readable_text(sel_bg)` にする。 `#RRGGBB` の背景で、`foreground` の指定がないときは、現在の規則（スタイルの既定）のままにする。 現在の挙動を変えないためである（15.12）。 4.5 は、Microsoft が示す通常の文字の基準である
 - ハイ コントラストの間は、`resolve_colors` を呼ばず、`resolve_style` の既存の分岐（システムの色だけ）に任せる（15.10）
 
 
@@ -1616,8 +1626,8 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 
 - 矩形の計算（core。 純粋な関数）: `selection_indicator_rect(row: Rect, width_px: i32, dpi: u32) -> Rect`。 幅は `width_px` を DPI に合わせて拡大し（最小 1）、行の幅の 1/4 を上限にする。 高さは、行の高さの 2/3（四捨五入）で、行の上下の中央に置く。 左端は、行の左端である。 寸法は、WinUI の指標を参考にした案であり、実機の見た目で決める（未確認）
 - 描画（win）: 選択した行の塗りを描いた後に、`FillRect` で、棒を、不透明に塗る。 背景の素材を透かす領域でも、棒は、不透明度の対象にしない。 文字とアイコンの位置は、変えない
-- 色の決定: `[ui.list.colors] indicator`（解決後）、なければ、一覧の `accent`。 ハイ コントラストの間は、選択した行の文字の色（`COLOR_HIGHLIGHTTEXT`）。 WinUI の同じ状況の規則（`SystemColorHighlightTextColor`）に合わせた
-- 指標が `bar` で、選択した行の塗りが、選択した行の背景の不透明度 0（`selected_background_opacity = 0`）のとき、棒だけが選択を示す。 受け付ける（利用者の指定）
+- 色の決定: `[ui.list.selection] indicator_color`（解決後）、なければ、一覧の `accent`。 ハイ コントラストの間は、選択した行の文字の色（`COLOR_HIGHLIGHTTEXT`）。 WinUI の同じ状況の規則（`SystemColorHighlightTextColor`）に合わせた
+- 指標が `bar` で、選択した行の塗りが、選択した行の背景の不透明度 0（`[ui.list.selection] background_opacity = 0`）のとき、棒だけが選択を示す。 受け付ける（利用者の指定）
 
 
 ### 色の取得と再計算（win）
@@ -1632,16 +1642,16 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 診断
 
 - `ui.color_change_received`（`UiDiag::ColorChangeReceived`。 情報。 ログだけ。 詳細は通知の名前）: 色の変更の通知を受けたことを残す。 どの通知で届くかを、実機で確かめるため（15.8）
-- `ui.windows_color_unavailable`（`UiDiag::WindowsColorUnavailable`。 警告。 詳細は、設定のキー）: `A Windows color could not be read. The default color is used for this item.` `Detail::Key`（例: `ui.list.colors.selected_background`）。 同じ項目の警告を、再計算のたびに重ねない（`DiagBag` が、同じ識別子を 1 回だけ表示する）
-- 未知の名前（`windows_foo`）と、`auto` を受け付けない項目の `auto` は、既存の `ui.color_invalid`（項目名つき）。 割合と幅の範囲外、未知の `selection_indicator`、型の誤りは、既存の `config.invalid_value`（キー名つき）
+- `ui.windows_color_unavailable`（`UiDiag::WindowsColorUnavailable`。 警告。 詳細は、設定のキー）: `A Windows color could not be read. The default color is used for this item.` `Detail::Key`（例: `ui.list.selection.background`）。 同じ項目の警告を、再計算のたびに重ねない（`DiagBag` が、同じ識別子を 1 回だけ表示する）
+- 未知の名前（`windows_foo`）と、`auto` を受け付けない項目の `auto` は、既存の `ui.color_invalid`（項目名つき）。 割合と幅の範囲外、未知の `[ui.list.selection] indicator`、型の誤りは、既存の `config.invalid_value`（キー名つき）
 
 
 ### 異常系
 
 - アクセント カラーを取得できない（レジストリの値がない、長さの不足）: 該当項目を `None` にして、スタイルとテーマの既定の色にする。 警告は、1 回。 `windows_highlight`、`windows_highlight_text` は、`GetSysColor` が失敗しない（常に値を返す）ため、対象外
-- `selected_background_strength = 0`: 選択した行の背景が、一覧の背景と同じになり、選択が見えなくなる。 受け付ける（`selected_background_opacity = 0` と同様に、利用者の指定である）。 範囲（0〜100）の検査だけを行い、見えるかどうかは、検査しない。 指標が `bar` なら、棒が選択を示す
+- `[ui.list.selection] background_strength = 0`: 選択した行の背景が、一覧の背景と同じになり、選択が見えなくなる。 受け付ける（`background_opacity = 0` と同様に、利用者の指定である）。 範囲（0〜100）の検査だけを行い、見えるかどうかは、検査しない。 指標が `bar` なら、棒が選択を示す
 - 文字の色の自動の規則は、選択した行の背景が、一覧の背景と同じ（割合 0）でも、文字を、その背景で読める色にする
-- 利用者が `selected_foreground = "windows_highlight_text"` を、`selected_background = "#RRGGBB"` と組み合わせる: 指定どおりにする（読めるかは、利用者の責任）
+- 利用者が `[ui.list.selection] foreground = "windows_highlight_text"` を、`background = "#RRGGBB"` と組み合わせる: 指定どおりにする（読めるかは、利用者の責任）
 - 棒の幅が、行の幅の 1/4 を超える: 1/4 に切り詰める（検査はしない）
 - 指標の色が、選択した行の背景と同じ: 受け付ける（利用者の指定）
 
@@ -1651,14 +1661,14 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 - 15.1（V2）: `WindowsColor::Accent`、`parse_accent_palette`、`resolve_colors`。 確認: T-wincolor、実機の表示
 - 15.2（V2）: `WindowsColor::AccentBase`。 確認: T-wincolor、実機の表示
 - 15.3（V2）: `WindowsColor::Highlight`、`HighlightText`。 確認: T-wincolor、実機の表示
-- 15.4（V1）: `selected_background_strength`、既定の割合、`resolve_style` の適用。 確認: T-wincolor
+- 15.4（V1）: `[ui.list.selection] background_strength`、既定の割合、`resolve_style` の適用。 確認: T-wincolor
 - 15.5（V1）: `mix`。 確認: T-wincolor（0、50、100、端数、成分ごと）
 - 15.6（V1）: `readable_text`、`contrast_ratio`、`ColorValue::Auto`、4.5 の境界。 確認: T-wincolor
 - 15.7（V2）: `selection_indicator_rect`、`paint.rs` の棒の描画。 確認: T-indicator（矩形）、実機の表示
 - 15.8（V2）: `WM_SETTINGCHANGE`、`WM_DWMCOLORIZATIONCOLORCHANGED` の再計算。 確認: 実機の操作（アクセントの変更）
-- 15.9（V1）: `SysColors::accent = None` の扱いと診断。 背景の不透明度の既定（`ui/13.14`）が、名前による背景の指定を、背景の色の指定として数えること（`has_background`）。 確認: T-wincolor、T-settings
+- 15.9（V1）: `SysColors::accent = None` の扱いと診断。 確認: T-wincolor、T-settings
 - 15.10（V1）: ハイ コントラストの分岐と、棒の色。 確認: T-wincolor
-- 15.11（V1）: `parse_color_value`、割合と幅の範囲、`selection_indicator` の読み取り。 確認: T-settings
+- 15.11（V1）: `parse_color_value`、割合と幅の範囲、`[ui.list.selection] indicator` の読み取り。 確認: T-settings
 - 15.12（V1）: 指定なしの配色が、現在と同じこと。 既定の設定ファイルを読んだ結果が、内蔵の既定値と一致すること。 確認: T-wincolor、`appconfig` の既存の試験
 
 
@@ -1666,7 +1676,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 
 - T-wincolor（core: `theme.rs` の単体試験）: `parse_color_value`（4 つの名前、大文字小文字、`auto`、不正な名前、`#RGB`）、`parse_accent_palette`（32 バイト、31 バイト、空、並びの対応。 実機の 2 つの記録の値を使う）、`mix`（0、100、50、1 成分だけ違う値、四捨五入の境界。 255 と 0 の混色）、`contrast_ratio`（黒と白で 21、同色で 1）、`readable_text`（中間の輝度の境界の両側、等しい比で白）、`resolve_colors`（ライトとダークの変種、取得できる、できない、`auto` を受け付けない項目）、`resolve_style`（割合の既定が名前で 20、`#RRGGBB` で 100。 割合 0、100。 ハイ コントラストで無視。 文字の色が、対比 4.5 の境界の両側で、既定の色と黒または白になる。 `#RRGGBB` の背景では自動にならない）
 - T-indicator（core: `layout.rs`）: 矩形（幅の DPI 換算、最小 1、行の幅の 1/4 の上限、高さの 2/3、上下の中央。 行が極端に小さい場合）
-- T-settings の追加: 色の項目の名前の読み取り、`selected_background_strength`（正常、範囲外、小数、型の誤り）、`selection_indicator`（`none`、`bar`、未知の値）、`selection_indicator_width`、`indicator` の色、診断の識別子と文言
+- T-settings の追加: 色の項目の名前の読み取り、`[ui.list.selection] background_strength`（正常、範囲外、小数、型の誤り）、`indicator`（`none`、`bar`、未知の値）、`indicator_width`、`indicator_color`、診断の識別子と文言
 - 既存の試験: 既定の設定ファイルが、診断 0 件で、内蔵の既定値と一致すること（15.12）
 - 変異試験の対象: `theme.rs`、`layout.rs`、`settings.rs` の変更した関数
 - V2（実機）: 取得元は、`tests/gui/probe_system_colors.ps1` の記録で確定した。 撮影の自動化のスクリプト（`tests/gui/verify_ui_style.ps1` の拡張。 設定は `windows_accent` と、割合 20 と 100、棒）で、選択した行の画素の色が、`mix(list.bg, 変種, 割合)` と一致すること、棒の位置の画素の色が、指標の色と一致することを、固定の規則で判定する（アクセントの値は、同じ実行で取得した記録から求める）。 アクセントを変えた後の追従は、利用者の手作業の手順書に回す（設定アプリの変更を、スクリプトで行わないため）
@@ -1705,7 +1715,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 | ポインタの下の行                                             | 塗らない               | 選択の既定と同じ色で塗る                 | WinUI の `PointerOver`              |
 | 選択した行、ポインタの下の行、入力ボックスの角               | 直角                   | 半径 4（`corner = "round"`）             | 内側の要素は 4px                    |
 | 入力ボックスの下端                                           | 線なし                 | アクセントの線（太さ 2）                 | WinUI の `TextBox` のフォーカス     |
-| 素材の上の一覧と状態の背景（`classic` は変えない）           | 0 %（素材だけ）        | ライト 50 %、ダーク 30 %                 | 内容の層は低い不透明度の単色        |
+| 素材の上の一覧と状態の背景（`classic` も同じ）               | 0 %（素材だけ）        | ライト 50 %、ダーク 30 %                 | 内容の層は低い不透明度の単色        |
 | 余白（`padding`、`gap`、`padding_y`、状態の `line_spacing`） | 10、6、7、6            | 12、8、8、8                              | 4 epx の倍数                        |
 | Acrylic の上の `accent` の文字（`classic` は変えない）       | `accent` の色          | 通常の文字の色（利用者の指定がなければ） | アクセント色の文字を勧めない        |
 
@@ -1713,8 +1723,8 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 型と規則（core）
 
 - `style.rs`: `style_palette`（`modern` の配色。 ライトは OS の色から求める。 要件 16.11）と `style_spacing`（余白）の値を、上の表に変える。 `resolve_opacity` に、層の引数（`Option<bool>`。 `modern` は `Some(配色がダークか)`、`classic` は `None`）を足し、一覧と状態の既定を、`Some(false)` なら 50、`Some(true)` なら 30、`None` なら 0（従来）にする。 `item_corner_radius(corner, dpi)`（`round` 4、`small` 2、`square` と `system` 0。 DPI で拡大、0 でなければ 1 以上）、`text_accent`（Acrylic で、背景の不透明度が 100 未満で、利用者の指定がないとき、`accent` を文字の色にする）を足す
-- `theme.rs`: `Style` に `hover`（`hover_color(list.bg, dark)`。 ライトは黒 4 %、ダークは白 6 %）、`InputColors` に `focus` を足す。 `resolve_style_full` は、`modern` で、`windows_accent` の色を、`indicator` と `focus` の既定にする（利用者が `accent` を指定している間は、その色。 取得できなければ、配色の `accent`。 警告しない）。 `UserStyle` に、`accent` の指定の判定（`list_accent_set`、`status_accent_set`、`global_accent_set`、`label_set`）を足す
-- `settings.rs`: `[ui.list] hover` と `[ui.input] focus_line`（`Option<bool>`）、`[ui.input.colors] focus`（`InputUserColors`、`WindowsRefs`）を読む。 `selection_indicator` を `Option` にし、`indicator_width` が、指定がなければスタイルの既定（`modern` は棒）にする。 `hover_enabled`、`focus_line_enabled`、`item_corner_px(dpi)` を足す。 `[ui.list.colors] hover`（`UserColors::hover`、`WindowsRefs::hover`。 一覧だけ。 `ColorKeys::indicator` と同じ範囲）を読み、`Style::hover` は、指定があればその色、なければ `hover_color` で求めた色にする。 ハイ コントラストでは、指定を使わない。 `common/config_read.rs` に `get_opt_bool` を足す
+- `theme.rs`: `Style` に `hover`（`hover_color(list.bg, dark)`。 ライトは黒 4 %、ダークは白 6 %）、`InputColors` に `focus` を足す。 `resolve_style_full` は、`modern` で、`windows_accent` の色を、`[ui.list.selection] indicator_color` と `focus` の既定にする（利用者が `accent` を指定している間は、その色。 取得できなければ、配色の `accent`。 警告しない）。 `UserStyle` に、`accent` の指定の判定（`list_accent_set`、`status_accent_set`、`global_accent_set`、`label_set`）を足す
+- `settings.rs`: `[ui.list] hover` と `[ui.input] focus_line`（`Option<bool>`）、`[ui.input.colors] focus`（`InputUserColors`、`WindowsRefs`）を読む。 `[ui.list.selection] indicator` を `Option` にし、`indicator_width` が、指定がなければスタイルの既定（`modern` は棒）にする。 `hover_enabled`、`focus_line_enabled`、`item_corner_px(dpi)` を足す。 `[ui.list.colors] hover_background`（`UserColors::hover`、`WindowsRefs::hover`。 一覧だけ。 `ColorKeys::hover`）を読み、`Style::hover` は、指定があればその色、なければ `hover_color` で求めた色にする。 ハイ コントラストでは、指定を使わない。 `common/config_read.rs` に `get_opt_bool` を足す
 - `layout.rs`: `row_at`（一覧の中の点の行。 クリックとポインタの下の行が使う）、`focus_line_rect`（入力ボックスの下端の線の矩形）を足す
 - `compose.rs`: `rounded_coverage`（角の弧の被覆率。 1 画素を 4 × 4 に分ける）、`mix_pixel`、`fill_rounded_rect` を足す
 
@@ -1750,12 +1760,12 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 要件との対応
 
 - 16.1（V1）: `style_palette` の `dim`。 対比の試験（ライトの背景に対して 4.5 以上）
-- 16.2（V2）: `style_palette` の選択の色、`indicator_width` の既定。 確認: T-style、T-settings。 `hover_color` と一致すること
+- 16.2（V2）: `style_palette` の選択の色、`[ui.list.selection] indicator_width` の既定。 確認: T-style、T-settings。 `hover_color` と一致すること
 - 16.3（V1）: `resolve_style_full` の既定の色。 確認: T-theme（ライト、ダーク、取得できない、`accent` の指定、`classic`、名前）
 - 16.4（V2）: `row_at`、`App::hovered_row`、`WM_MOUSEMOVE`、`WM_MOUSELEAVE`、`UserColors::hover`。 確認: T-layout（行の判定）、実機の操作
 - 16.5（V2）: `item_corner_radius`、`rounded_coverage`、`mix_pixel`、`fill_rounded_rect`。 確認: T-style、T-compose、実機の表示
 - 16.6（V2）: `focus_line_rect`、`draw_box`。 確認: T-layout、実機の表示（`WC-F-FOCUS`）
-- 16.7（V2）: `resolve_opacity`。 確認: T-style（ライト、ダーク、利用者の指定、背景の色）
+- 16.7（V2）: `resolve_opacity`。 確認: T-style（ライト、ダーク、`classic`、利用者の指定。 背景の色の指定は、不透明度を変えない）
 - 16.8（V2）: `text_accent`、`UserStyle` の判定。 確認: T-style、T-theme
 - 16.9（V1）: `style_spacing`。 確認: T-style（4 の倍数、`classic` が従来のまま、利用者の指定が優先）
 - 16.10（V1）: `get_opt_bool`、設定の読み取り。 確認: T-settings、T-config-read
@@ -1767,8 +1777,8 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 試験
 
 - T-style: `modern` の配色と余白、`resolve_opacity` のライトとダーク、`item_corner_radius`、`text_accent`
-- T-theme: `hover_color`、`focus`、`indicator` の既定の色（ライト、ダーク、取得できない、`accent` の指定、`classic`）、`accent` の指定の判定
-- T-settings: `hover`、`focus_line`、`focus`、`selection_indicator` の既定のスタイル依存、`item_corner_px`
+- T-theme: `hover_color`、`focus`、`indicator_color` の既定の色（ライト、ダーク、取得できない、`accent` の指定、`classic`）、`accent` の指定の判定
+- T-settings: `hover`、`focus_line`、`focus`、`[ui.list.selection] indicator` の既定のスタイル依存、`item_corner_px`
 - T-layout: `row_at`、`focus_line_rect`
 - T-compose: `rounded_coverage`（弧の被覆率の独立した値、4 つの角、半径の丸め）、`mix_pixel`、`fill_rounded_rect`（内側の置き換え、弧の混合、バッファの外）
 - T-config-read: `get_opt_bool`
@@ -1794,18 +1804,18 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 
 ### 方針
 
-- 設定の形は、`[ui.window] backdrop` の新しい値 2 つ（`transparent`、`layered`）と、`layered` 用の `[ui.window] window_opacity` 1 つである。 `backdrop` の既定（`none`）は変えない
+- 設定の形は、`[ui.backdrop] type` の新しい値 2 つ（`transparent`、`layered`）と、`layered` 用の `[ui.backdrop] window_opacity` 1 つである。 `[ui.backdrop] type` の既定（`none`）は変えない
 - `transparent`（方式 A）: 既存の「素材の上の半透明」（要件 13.14）の仕組みを、そのまま使う。 違いは、Windows の素材（`DWMWA_SYSTEMBACKDROP_TYPE`）を `DWMSBT_NONE` にすることだけである。 フレームの拡張（全辺 -1）、画素を直接書く描画、入力欄の描き方（要件 13.15）、領域ごとの不透明度は、素材ありと同じである
 - `layered`（方式 B）: `WS_EX_LAYERED` と `SetLayeredWindowAttributes`（`LWA_ALPHA`）で、ウィンドウの全体に一様なアルファを掛ける。 描画は、素材なしと同じ（GDI）。 領域ごとの不透明度は使わない（文字も同じ割合で薄くなるため）
 - 主は `transparent` とする。 `layered` は、実装が小さく、確実に動く代わりに、文字も薄くなる簡易の選択肢である。 README に、この違いを書く
-- 1 つの `backdrop` の値で、どちらか 1 つを選ぶ。 `layered` と Mica の併用はしない（PoC-20 で、`layered` に Mica を指定しても、素材が見えなかった）
+- `[ui.backdrop] type` の 1 つの値で、どちらか 1 つを選ぶ。 `layered` と Mica の併用はしない（PoC-20 で、`layered` に Mica を指定しても、素材が見えなかった）
 
 
 ### 既定値
 
 | 項目                                 | 値                                                                                        | 根拠                                                                              |
 |--------------------------------------|-------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| `transparent` の領域の不透明度の既定 | ライト 50 %、ダーク 30 %（`modern` の素材の上の層の既定と同じ。 `classic` も）            | 0 % では、文字が、壁紙の上に直接並び、読めない。 素材のぼかしがないため、層は必須 |
+| `transparent` の領域の不透明度の既定 | ライト 50 %、ダーク 30 %（素材の上の層の既定と同じ。 スタイルによらない）                 | 0 % では、文字が、壁紙の上に直接並び、読めない。 素材のぼかしがないため、層は必須 |
 | `transparent` の選択した行           | 一覧の指定（なければ全体の指定）を書いたとき、その値（要件 16.13）。 書かなければ、不透明 | 既存の規則（要件 16.13）を、そのまま使う                                          |
 | `layered` の `window_opacity`        | 80 %（範囲 10〜100）                                                                      | 100 では、効果がない。 10 未満は、ほぼ見えず、ウィンドウを見失う                  |
 
@@ -1818,7 +1828,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
     - `backdrop_hidden` は `alpha_buffer` の値だけ、`opacity_ignored` は `alpha_buffer` でない値（`Layered` を含む）で、判定する（要件 17.4）
 - `settings.rs`:
     - `WindowSettings` に `window_opacity: Option<u8>`（10〜100）を足し、`UiSettings::window_alpha(backdrop)` が、`Layered` のときの値（既定 80）を返す。 範囲外、小数、型の誤りは、既存の不透明度と同じ規則（`config.invalid_value` 系の診断）で、その項目だけ既定にする
-    - `layer_dark(os_dark, backdrop)` に、使う `Backdrop`（`in_use`）を足す。 `Transparent` のときは、スタイルによらず `Some(配色がダークか)`、それ以外は従来どおり（`modern` だけ）。 要件 16.13 の「選択した行が、一覧の不透明度に合わせる」条件（`layer_dark` が `Some`）も、`transparent` では `classic` に及ぶ
+    - `UiSettings::layer_dark(os_dark)` は、配色がダークかを返す（一覧と状態の層の選択。 スタイルによらない。 要件 16.7）。 要件 16.13 の「選択した行が、一覧の不透明度に合わせる」条件は、別の判定 `UiSettings::selected_follows_list(backdrop)`（`modern`、または `transparent`）で決め、`transparent` では `classic` に及ぶ
     - 診断 `ui.opacity_ignored` の文は、`The area opacity settings have no effect without a translucent backdrop.` である。 素材と `transparent` がない間と、`layered` の間の両方で、同じ文を使う
 - ハイ コントラスト: 既存の `effective_backdrop` が、すべての値を `None` にする（要件 13.10）。 新しい値も、同じ規則に従う
 
@@ -1850,7 +1860,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 要件との対応
 
 - 17.1（V2）: `Backdrop::Transparent`、`backdrop_value`、`sync_backdrop`。 確認: T-style、実機（`verify_ui_transparency.ps1` の `TR-A-*`）
-- 17.2（V1）: `resolve_opacity`、`layer_dark`。 確認: T-style（ライト、ダーク、`classic`、設定の優先）
+- 17.2（V1）: `resolve_opacity`、`layer_dark`、`selected_follows_list`。 確認: T-style（ライト、ダーク、`classic`、設定の優先）
 - 17.3（V2）: `Backdrop::Layered`、`window_alpha`、`apply_layered`。 確認: T-settings、実機（`TR-B-*`）
 - 17.4（V1）: `resolve_opacity`（`Layered`）、`opacity_ignored`。 確認: T-style、T-settings
 - 17.5（V1）: `window_opacity` の読み取り。 確認: T-settings（範囲、小数、型、`layered` 以外）
@@ -1865,7 +1875,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 ### 試験
 
 - T-style: `Backdrop::from_name`、`uses_material`、`resolve_opacity`（`Transparent` のライトとダーク、`classic`、設定の優先、選択した行。 `Layered` はすべて不透明）、`backdrop_hidden`（`Layered` は偽）、`opacity_ignored`（`Layered` で真）
-- T-settings: `window_opacity`（範囲、小数、型、10 未満、`layered` 以外で使わない）、`layer_dark`（`Transparent` は `classic` でも `Some`）、`window_alpha`（既定 80、`Layered` 以外で `None`）、`ui.opacity_ignored` の発生条件
+- T-settings: `window_opacity`（範囲、小数、型、10 未満、`layered` 以外で使わない）、`layer_dark`（スタイルによらず、配色に従う）、`selected_follows_list`（`modern`、または `transparent`）、`window_alpha`（既定 80、`Layered` 以外で `None`）、`ui.opacity_ignored` の発生条件
 - 変異試験の対象: `style.rs`、`settings.rs` の変更した関数
 - V2（実機）: `tests/gui/verify_ui_transparency.ps1` を新設する。 PowerShell で、色の縞の補助のウィンドウ（Windows フォーム）を、Furler の後ろに置き、撮影の画素で判定する
     - `TR-A-SEE`（`transparent`、不透明度 0 %）: Furler の背景の面の位置で、縞の色が見える（縞の色の画素が、しきい値以上）
@@ -1952,7 +1962,7 @@ pub fn readable_text(bg: Rgb) -> Rgb;                               // 黒か白
 
 ## Security Considerations
 
-- ファイル名とパスは、外部入力である。 候補の表示は、すべて `safe_text` を通る。 制御文字の可視化と、拡張子を省略しないことは、書式で、迂回できない（要素の種類にも、キーにも、無効にする手段がない）。 拡張子の強調は、規則の結果が区別を失う場合に補い、補いをなくせるのは、利用者が `[ui.row] allow_plain_extension = true` を明示したときだけである（要件 14.10、14.11）。 装飾の規則は、可視化した記号に適用しない（要件 14.8）。 正規表現は、`regex-lite`（バックトラックしない）で、式の長さと大きさの上限、文字列の長さの上限（256 文字）、一致の個数の上限（16 個）を持つ。 最悪の評価時間は、実装で測る（要件 14 の節の「異常系」）
+- ファイル名とパスは、外部入力である。 候補の表示は、すべて `safe_text` を通る。 制御文字の可視化と、拡張子を省略しないことは、書式で、迂回できない（要素の種類にも、キーにも、無効にする手段がない）。 拡張子の強調は、規則の結果が区別を失う場合に補い、補いをなくせるのは、利用者が `[ui.list] allow_plain_extension = true` を明示したときだけである（要件 14.10、14.11）。 装飾の規則は、可視化した記号に適用しない（要件 14.8）。 正規表現は、`regex-lite`（バックトラックしない）で、式の長さと大きさの上限、文字列の長さの上限（256 文字）、一致の個数の上限（16 個）を持つ。 最悪の評価時間は、実装で測る（要件 14 の節の「異常系」）
 - 位置のファイル（`window_pos.toml`）は、モニターの識別子（ハードウェアの ID）を含み、ローカル用フォルダーにだけ置く。 外部へ送らず、ログにも、識別子の内容を出さない
 - 通知領域のメニューの `Open settings file` は、利用者の設定ファイルのパスだけを開く（利用者の入力から、パスを作らない）
 - 単一インスタンスの通知は、同じセッションの同じ名前のウィンドウだけに送る。 通知の内容は、表示の要求だけで、データを渡さない

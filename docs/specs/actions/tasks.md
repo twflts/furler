@@ -76,11 +76,11 @@
 
 - [ ] 5. 外部アプリケーションが受け付ける種類
 - [ ] 5.1 受け付ける種類の検査
-  - `[[external]] kinds` を読み、`Target` に種類（`TargetKind`）を持たせる。 起動の計画の前に、すべての対象を検査し、受け付けない種類があれば `PlanError::KindNotAccepted` を返して起動しない。 表示の文言を加える
+  - `[[launch.apps]] kinds` を読み、`Target` に種類（`TargetKind`）を持たせる。 起動の計画の前に、すべての対象を検査し、受け付けない種類があれば `PlanError::KindNotAccepted` を返して起動しない。 表示の文言を加える
   - 完了条件: 3 つの設定と、ファイル、フォルダー、混在、`Unknown` の組み合わせ、設定の誤りの試験が通る（変異を入れると失敗する）
   - _Requirements: 3.12, 3.13_
 - [ ] 5.2 要素の一部に書いた置き換えの警告
-  - `[[external]]` の読み込みで、`args` の要素の一部に書いた `{paths}`、`{args}`、`{N}`、`{N:quote}` を検出し、`external.placeholder_partial` を警告する（定義は有効のまま）
+  - `[[launch.apps]]` の読み込みで、`args` の要素の一部に書いた `{paths}`、`{args}`、`{N}`、`{N:raw}` を検出し、`launch.placeholder_partial` を警告する（定義は有効のまま）。 廃止した `{N:quote}` を検出した定義は、`launch.placeholder_quote` を警告して無効にする
   - 完了条件: 検出（一部、全体、`{path}`、未知の指定、範囲外の番号）と、警告の有無の試験が通る（変異を入れると失敗する）
   - _Depends: 5.1_
   - _Requirements: 3.14_
@@ -88,13 +88,13 @@
 
 - [ ] 6. 引数つきの起動の方法
 - [ ] 6.1 (P) 方法の定義と照合
-  - `[[args_ext]]`（`ext`、`use`、`external_name`、`args_input`）を読み、拡張子ごとの方法の一覧（`ArgsPolicy`）を作る。 内蔵の既定（`exe`、`com`、`lnk` の `open`、`bat`、`cmd` の `cmd`）、後の定義による置き換え、`args_input = false`、拡張子の照合（最後の拡張子、大文字小文字、フォルダーと拡張子なしは空）を実装する。 拡張子ごとに別の方法の一覧を持てる（`txt` と `md` で、組み合わせが違う）
-  - 設定の誤り（拡張子の書式、`use`、`external_name` の名前の不明と `{path}` なし、必須のキーの欠落、`external_name` と `use` の不一致）を、その名前または定義の無効と警告にする
+  - `[[launch.extensions]]`（`ext`、`methods`）を読み、拡張子ごとの方法の一覧（`ArgsPolicy`）を作る。 内蔵の既定（`exe`、`com`、`lnk` の `open`、`bat`、`cmd` の `cmd`）、後の定義による置き換え、`methods = []`、拡張子の照合（最後の拡張子、大文字小文字、フォルダーと拡張子なしは空）を実装する。 拡張子ごとに別の方法の一覧を持てる（`txt` と `md` で、組み合わせが違う）
+  - 設定の誤り（拡張子の書式、`methods` の名前の不明と `{path}` なし、必須のキーの欠落）を、その名前または定義の無効と警告にする（`launch.ext_entry_invalid`、`launch.ext_invalid`、`launch.ext_method_unknown`、`launch.ext_method_unusable`）
   - 完了条件: 内蔵の既定、上書き、照合、各設定の誤り、`name = "open"` の外部アプリケーションが衝突しないことの試験が通る（変異を入れると失敗する）
   - _Boundary: args_policy_
   - _Requirements: 6.1, 6.4, 6.9, 6.12, 6.13, 6.14_
 - [ ] 6.2 (P) 入力の分割と、引数の書式の入力の埋め込み
-  - 入力を、`CommandLineToArgvW` と同じ規則で分割する（`split_typed_args`）。 引数の書式の `{args}`、`{N}`、`{N:quote}` を解釈し、展開する（要素の全体だけ。 該当する入力がない要素は省く。 どれもない書式は、末尾に `{args}` がある扱い。 `{N}` の値の `"` は、`PlanError::TypedArgInvalid`）
+  - 入力を、`CommandLineToArgvW` と同じ規則で分割する（`split_typed_args`）。 引数の書式の `{args}`、`{N}`（1 つの引数として、必要なときに引用する）、`{N:raw}`（引用しない）を解釈し、展開する（要素の全体だけ。 該当する入力がない要素は省く。 どれもない書式は、末尾に `{args}` がある扱い。 `{N:raw}` の値の `"` は、`PlanError::TypedArgInvalid`。 `{N}` の値の `"` も、`cmd.exe` が解釈する実行ファイルでは同じ）
   - 完了条件: 分割（空白、引用符、`\"`、閉じない引用符、空）と、展開（各指定、省略、末尾への連結、要素の一部に書いた場合）の試験が通る（変異を入れると失敗する）
   - _Boundary: quote, plan_
   - _Requirements: 6.15, 6.16_
@@ -112,12 +112,12 @@
   - _Boundary: ui_
   - _Requirements: 6.1, 6.4, 6.12_
 - [ ] 6.5 設定の例と README
-  - `default_config.toml` に、コメントアウトした `args_ext` の例（`ps1`、複数の方法、上書き）と、入力の埋め込みの例を載せる。 README に、内蔵の既定と上書きの方法、`[[args_ext]]` の書き方、入力の埋め込み（`{args}`、`{N}`、`{N:quote}`）、関連付けが引数を受け取らない種類の注意、`.lnk` の注意を書く
+  - `default_config.toml` に、コメントアウトした `[[launch.extensions]]` の例（`ps1`、複数の方法、上書き）と、入力の埋め込みの例を載せる。 README に、内蔵の既定と上書きの方法、`[[launch.extensions]]` の書き方、入力の埋め込み（`{args}`、`{N}`、`{N:raw}`）、関連付けが引数を受け取らない種類の注意、`.lnk` の注意を書く
   - 完了条件: 例のコメントを外した設定が、警告なしで読める試験が通る
   - _Depends: 6.1, 6.2_
   - _Requirements: 6.9, 6.13, 6.14, 6.15, 6.16_
 - [ ] 6.6 実機の確認
-  - `tests/gui` に、既定と設定した拡張子だけが引数入力モードに入ること、`args_input = false` の拡張子が入らないこと、`.txt` を `echoargs.exe` の `[[external]]` で `{1}` と `{2:quote}` を使って起動して、引数が一致することの確認を足す
+  - `tests/gui` に、既定と設定した拡張子だけが引数入力モードに入ること、`methods = []` の拡張子が入らないこと、`.txt` を `echoargs.exe` の `[[launch.apps]]` で `{1:raw}` と `{2}` を使って起動して、引数が一致することの確認を足す
   - 完了条件: 自動で判定する項目が出て、`check_gui_evidence.py` が判定する
   - _Depends: 6.4_
   - _Requirements: 6.1, 6.4, 6.9, 6.11, 6.14, 6.16_
@@ -139,7 +139,7 @@
   - _Boundary: ui, tests/gui_
   - _Requirements: 6.17, 6.18, 6.19, 6.21, 6.22, 6.23, 6.24_
 - [ ] 6.10 内蔵の方法を一覧に混ぜる
-  - `external_name` の `open`、`cmd` を、内蔵の方法として解決する。 `[[external]]` の `name` の `open`、`cmd` を、警告して無効にする。 README と既定の設定を更新する
+  - `methods` の `open`、`cmd` を、内蔵の方法として解決する。 `[[launch.apps]]` の `name` の `open`、`cmd` を、警告して無効にする。 README と既定の設定を更新する
   - 完了条件: 混在の順序、重複、診断、予約名の警告の試験が通り（変異を入れると失敗する）、README の例が警告なしで読める
   - _Depends: 6.8_
   - _Boundary: args_policy, external_
