@@ -640,6 +640,33 @@ class FolderTests(unittest.TestCase):
             code = c.main(argv)
         return code, out.getvalue()
 
+    def test_a_gt_pitch_reads_its_reference_shots_from_disk(self):
+        """gt: の比べる先（A1、A1_down）は、ほかの行になくても読む（BLD-11）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "ui_style" / "run"
+            folder.mkdir(parents=True)
+            self.write_run(
+                folder, [],
+                [("P1", "r", "w", "pitch", "g1", "g1_down", "gt:a1")],
+                {"g1": 0, "g1_down": 1, "a1": 0, "a1_down": 1},
+            )
+            got = c.judge_images(folder)
+            self.assertEqual(len(got), 1)
+            self.assertNotIn("比べる撮影がない", got[0].actual)
+
+    def test_an_unknown_image_kind_fails_instead_of_vanishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "ui_style" / "run"
+            folder.mkdir(parents=True)
+            self.write_run(
+                folder, [],
+                [("K9", "r", "w", "smae", "s0", "s0", "same")],
+                {"s0": 0},
+            )
+            got = c.judge_images(folder)
+            self.assertEqual([(v.id, v.result) for v in got], [("K9", "FAIL")])
+            self.assertIn("未知の kind", got[0].actual)
+
     def test_a_complete_run_passes_with_exit_code_0(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "keybindings" / "run"

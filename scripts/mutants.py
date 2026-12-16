@@ -169,7 +169,9 @@ def mutants_command(args: argparse.Namespace) -> list[str]:
     if args.re:
         command += ["--re", args.re]
     # `--` の後の引数は、cargo mutants へそのまま渡す。
-    command += [a for a in args.extra if a != "--"]
+    # 先頭の `--`（argparse が残す区切り）だけを 1 回取り除く。 後ろの `--` は、`cargo test` への区切りのため、残す（BLD-06）。
+    extra = args.extra[1:] if args.extra[:1] == ["--"] else args.extra
+    command += extra
     return command
 
 

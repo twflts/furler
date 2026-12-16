@@ -70,7 +70,7 @@ $ProjectDir = (Resolve-Path -LiteralPath $ProjectDir).Path
 # イメージの名前の版は、build\Containerfile の `FROM .../rust:X.Y.Z-...` から読む（版の正本は Containerfile だけ。
 # scripts/check_rust_version.py が、他の記載との一致を検査する）。
 $ContainerfileText = (Get-Content -LiteralPath (Join-Path (Join-Path $ProjectDir 'build') 'Containerfile') -Encoding UTF8) -join "`n"
-$RustTag = [regex]::Match($ContainerfileText, '(?m)^FROM\s+\S*/rust:(\S+)')
+$RustTag = [regex]::Match($ContainerfileText, '(?m)^FROM\s+\S*/rust:([^\s@]+)')
 if (-not $RustTag.Success) {
   Write-Error 'build\Containerfile から Rust の版を読めない。'
   exit 2

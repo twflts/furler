@@ -16,7 +16,7 @@ readonly LOG_DIR="${PROJECT_DIR}/dist/logs"
 
 # イメージの名前の版は、build/Containerfile の `FROM .../rust:X.Y.Z-...` から読む（版の正本は Containerfile だけ。
 # scripts/check_rust_version.py が、他の記載との一致を検査する）。
-CONTAINER_TAG="$(sed -n 's|^FROM .*/rust:\(.*\)$|\1|p' "${SCRIPT_DIR}/Containerfile" | head -n 1)"
+CONTAINER_TAG="$(sed -n 's|^FROM .*/rust:\([^@ ]*\).*$|\1|p' "${SCRIPT_DIR}/Containerfile" | head -n 1)"
 readonly CONTAINER_TAG
 if [[ -z "${CONTAINER_TAG}" ]]; then
   echo "build/Containerfile から Rust の版を読めない" >&2

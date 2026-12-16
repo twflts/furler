@@ -9,51 +9,15 @@
 依存: 標準ライブラリのみ。
 """
 
-import struct
 import sys
 import zlib
 
+from image_sheet import read_image
+
 
 def load(path):
-    data = open(path, "rb").read()
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("PNG ではない")
-    pos, idat = 8, b""
-    while pos < len(data):
-        n, kind = struct.unpack(">I4s", data[pos : pos + 8])
-        body = data[pos + 8 : pos + 8 + n]
-        if kind == b"IHDR":
-            w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", body)
-        elif kind == b"IDAT":
-            idat += body
-        pos += 12 + n
-    if depth != 8 or inter != 0 or ctype not in (2, 6):
-        raise ValueError(f"未対応の形式: depth={depth} color={ctype} interlace={inter}")
-    bpp = 3 if ctype == 2 else 4
-    raw = zlib.decompress(idat)
-    stride = w * bpp
-    rows, prev, off = [], bytearray(stride), 0
-    for _ in range(h):
-        f = raw[off]
-        line = bytearray(raw[off + 1 : off + 1 + stride])
-        off += 1 + stride
-        for x in range(stride):
-            a = line[x - bpp] if x >= bpp else 0
-            b = prev[x]
-            c = prev[x - bpp] if x >= bpp else 0
-            if f == 1:
-                line[x] = (line[x] + a) & 255
-            elif f == 2:
-                line[x] = (line[x] + b) & 255
-            elif f == 3:
-                line[x] = (line[x] + ((a + b) >> 1)) & 255
-            elif f == 4:
-                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
-                p = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
-                line[x] = (line[x] + p) & 255
-        rows.append(line)
-        prev = line
-    return w, h, bpp, rows
+    """PNG を読み、幅、高さ、1 画素のバイト数、行を返す。 読めなければ ValueError。"""
+    return read_image(path)
 
 
 def main(argv):

@@ -418,7 +418,12 @@ def judge_images(folder: Path) -> list[Verdict]:
     shots: dict[str, Image] = {}
     verdicts: dict[str, Verdict] = {}
     for item in items:
-        for name in (item["shot_a"], item["shot_b"]):
+        names = [item["shot_a"], item["shot_b"]]
+        if item["kind"] == "pitch" and item["expect"].startswith("gt:"):
+            # 比べる先の撮影（`<名前>` と `<名前>_down`）も、読み込む。
+            ref = item["expect"].partition(":")[2]
+            names += [ref, f"{ref}_down"]
+        for name in names:
             file = folder / f"{name}.png"
             if name not in shots and file.exists():
                 shots[name] = read_image(str(file))
@@ -447,6 +452,10 @@ def judge_images(folder: Path) -> list[Verdict]:
             verdicts[item["id"]] = judge_region(item, shots, dpis)
         elif item["kind"] == "pitch":
             verdicts[item["id"]] = judge_pitch(item, shots, dpis)
+        elif item["kind"] != "row_delta":
+            verdicts[item["id"]] = _verdict(
+                item, False, "既知の kind", f"未知の kind: {item['kind']}"
+            )
     return [verdicts[i["id"]] for i in items if i["id"] in verdicts]
 
 

@@ -21,7 +21,7 @@ err() {
 #######################################
 run_test() {
   cargo test --workspace --locked || return 1
-  cargo clippy --workspace --locked --target "${WIN_TARGET}" -- -D warnings || return 1
+  cargo clippy --workspace --all-targets --locked --target "${WIN_TARGET}" -- -D warnings || return 1
   cargo fmt --check || return 1
 }
 

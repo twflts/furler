@@ -22,11 +22,15 @@ type Image = tuple[int, int, int, list[bytes]]
 
 def read_png(data: bytes) -> Image:
     """PNG を読む。 対応しない形式は、ValueError を送出する。"""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
     pos, idat = 8, b""
     width = height = bpp = 0
-    while pos < len(data):
+    while pos + 8 <= len(data):
         n, kind = struct.unpack(">I4s", data[pos : pos + 8])
         body = data[pos + 8 : pos + 8 + n]
+        if len(body) != n:
+            raise ValueError("truncated PNG chunk")
         pos += 12 + n
         if kind == b"IHDR":
             fields = struct.unpack(">IIBBBBB", body)
@@ -39,13 +43,22 @@ def read_png(data: bytes) -> Image:
             bpp = 3 if ctype == 2 else 4
         elif kind == b"IDAT":
             idat += body
-    raw = zlib.decompress(idat)
+    if bpp == 0:
+        raise ValueError("PNG without IHDR")
+    try:
+        raw = zlib.decompress(idat)
+    except zlib.error as e:
+        raise ValueError(f"PNG pixel data is broken: {e}") from e
     stride = width * bpp
+    if len(raw) < height * (stride + 1):
+        raise ValueError("PNG pixel data is shorter than the header says")
     rows: list[bytes] = []
     prev = bytearray(stride)
     i = 0
     for _ in range(height):
         filt = raw[i]
+        if filt > 4:
+            raise ValueError(f"unknown PNG filter type: {filt}")
         line = bytearray(raw[i + 1 : i + 1 + stride])
         i += 1 + stride
         for x in range(stride):

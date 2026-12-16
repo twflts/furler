@@ -102,6 +102,7 @@ Fix the READMEs and the default config comments: the key/value wording of `[keys
 Include the README images in the release zip, reject same-named files in deeper folders when checking the zip, and count several verification classes in the requirements overview (DOC-04, DOC-05, DOC-06, BLD-02).
 Bring the steering documents, the repository layout, the research links and the verification runbooks in line with the code (DOC-07 to DOC-11).
 Bring the ui, actions, keybindings-modes, nfr, search, index and path-rules design documents and the nfr references in the research notes in line with the requirements and the code (DOC-13 to DOC-17).
+Fix build scripts and checkers: mutants.py keeps later `--` separators, the image tag ignores an @sha256 digest, check_gui_evidence reads gt: reference shots and rejects unknown kinds, png_diff shares the validated PNG reader, and the build README and CLAUDE.md name furler-tools and the real clippy and image behavior (BLD-05, BLD-06, BLD-07, BLD-11, BLD-14).
 
 
 ## [0.1.0] - 2026-12-11

@@ -29,7 +29,7 @@ Rust と mingw-w64 はコンテナの中にだけ入り、ホストの環境に�
     ```
 
     - 前者（`All`）は、イメージの作成（作成済みなら省略）、試験、ARM64 の型検査、脆弱性とライセンスの検査、リリース ビルド、確認用の補助プログラム、zip の作成と検査を、順に実行する
-    - 後者は、`Release` と `Package` だけを実行する。 どちらも、`dist\release\Furler-<版>.zip` が同じ内容で作られる。 ただし、イメージがない場合（初回、または `podman image rm` の後）は、`-Step Image,Release,Package` にする。 `Release`、`Package` は、イメージを作らない
+    - 後者は、`Release` と `Package` だけを実行する。 どちらも、`dist\release\Furler-<版>.zip` が同じ内容で作られる。 先頭の段階が `Image` と `Clean` 以外のとき、`build_run.ps1` が `Image` を先頭に足し、イメージがなければ作る（作成済みなら省略する）。 `podman_build.sh` は足さないため、初回、または `podman image rm` の後は、先に `bash build/podman_build.sh image` を実行する
     - 失敗した段階で止まり、ログの場所を表示する。 `build\Containerfile` を変えた後は、`-RebuildImage` を付ける（`Image` を含む指定のとき）
 4. 成果物と、zip のハッシュを確認する。 `<版>` は、手順 1 の版に置き換える。
 
@@ -107,7 +107,7 @@ Windows 11 と Podman（`podman machine` が起動済み）で、WSL なしで�
 | 段階      | 内容                                                                                                             |
 |-----------|------------------------------------------------------------------------------------------------------------------|
 | Image     | `Containerfile` から、ビルド用イメージを作る                                                                     |
-| Test      | `cargo test --workspace`、Windows ターゲットの `clippy -D warnings`、`cargo fmt --check`                         |
+| Test      | `cargo test --workspace`、Windows ターゲットの `clippy --all-targets -D warnings`、`cargo fmt --check`           |
 | Arm64     | `aarch64-pc-windows-msvc` の型検査（リンカーなし。 成果物は作らない）                                            |
 | Audit     | `cargo-deny`（既知の脆弱性、ライセンス、取得元）                                                                 |
 | Release   | `x86_64-pc-windows-gnu` のリリース ビルドを `dist\bin\furler.exe` に、診断ツールを `dist\bin\tools\` に置く      |
@@ -170,7 +170,7 @@ WSL2 では、Windows のドライブ（`/mnt/d` など）上のプロジェク�
 `crates/` の製品のビルドと検査は、次の副コマンドで行う（Containerfile を変更したら、先に `image` を再実行する）。 結果は `dist/logs/` に残る。
 
 ```sh
-bash build/podman_build.sh test          # cargo test、Windows ターゲットの clippy、cargo fmt --check
+bash build/podman_build.sh test          # cargo test、Windows ターゲットの clippy（--all-targets）、cargo fmt --check
 bash build/podman_build.sh check-arm64   # ARM64 の型検査
 bash build/podman_build.sh audit         # cargo-deny（脆弱性、ライセンス）。 初回はネットワークを使う
 bash build/podman_build.sh release       # dist/bin/furler.exe（x86_64 のみ）
@@ -204,7 +204,7 @@ dist\bin\test\furler-inspect.exe tmp\idx_<16 桁>.snap --top-dirs --ext --limit 
 dist\bin\test\furler-inspect.exe tmp\idx_<16 桁>.snap --find lightroom --out tmp\result.txt
 ```
 
-オプションは `--help` で一覧できる（`--list`、`--find`、`--dirs`、`--top-dirs`、`--ext`、`--limit`、`--out`）。 日本語がコンソールで化ける場合は、`--out` で UTF-8 のファイルに書く。 Linux では、`cargo run -p furler-core --example inspect -- <ファイル>` でも実行できる。
+オプションは `--help` で一覧できる（`--list`、`--find`、`--dirs`、`--top-dirs`、`--ext`、`--limit`、`--out`）。 日本語がコンソールで化ける場合は、`--out` で UTF-8 のファイルに書く。 Linux では、`cargo run -p furler-tools --bin furler-inspect -- <ファイル>` でも実行できる。
 
 
 ## 出力先（dist/）
