@@ -344,6 +344,20 @@ class RegionTests(unittest.TestCase):
         margin = {(x, inset - 1): (200, 0, 0) for x in range(60, 300)}
         self.assertEqual(judge("same_input", margin), "PASS")
 
+    def test_the_input_band_excludes_the_line_under_the_input_and_the_row_below_it(self):
+        """入力欄の下の線と、その直下の行（理由の行）の違いは、入力欄の帯に数えない。 その上の行は数える。"""
+        lay = Layout(120)
+        guard = c.scaled(c.INPUT_BOTTOM_96 - c.INPUT_BAND_GUARD_96, lay.dpi)
+        a = lay.image(1)
+
+        def count(row: int) -> int | None:
+            b = lay.image(1, {(100, row): (0, 0, 0)})
+            return c.region_diff_pixels(a, b, lay.dpi, False, True)
+
+        self.assertEqual(count(guard - 1), 1)
+        self.assertEqual(count(guard), 0)
+        self.assertEqual(count(lay.first_row - 1), 0)
+
     def test_different_sizes_give_none(self):
         a = Layout(96).image(1)
         b = (W, a[1] - 1, 3, a[3][:-1])

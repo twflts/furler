@@ -32,7 +32,8 @@
     diff_list  diff と同じ。 ただし、状態の行を除く。
     same_input、diff_input
                入力欄（上から 63 画素。 120 DPI で 79）までの領域で、違う画素の数を
-               同じしきい値で判定する。 ウィンドウの周りの余白と端は除く。 ラベルの
+               同じしきい値で判定する。 ウィンドウの周りの余白と端は除く。 入力欄の下の
+               線と、その直下の行は除く（理由の行が、下に出るため）。 ラベルの
                装飾（`Run:` など）のように、入力欄の中の違いを見る。 タイトル バーは、
                同じ設定の 2 枚で同じ。 入力のカーソルの点滅で、15 個ほど変わるため、
                same_input は、カーソルの有無が揃う撮影に使う。
@@ -64,6 +65,9 @@ from image_sheet import Image, read_image  # noqa: E402
 # 120 DPI だけで測定した。 ほかの DPI は、寸法が DPI に比例する前提（行の高さは、文字の高さに依存し、
 # 完全には比例しない）。 画像の高さの割合にしない理由: 一覧の行数（ui.rows）で、窓の高さが変わるため。
 INPUT_BOTTOM_96 = 63.0
+# 入力欄の帯（`_input`）の下端を、INPUT_BOTTOM_96 より上げる長さ（96 DPI の画素）。 入力欄の下の線と、その直下の行
+# （引数を渡せない理由の行など、入力欄の下に出る行）を、入力欄の中の違いとして数えないため（120 DPI で 2 画素）。
+INPUT_BAND_GUARD_96 = 1.6
 # 状態の行と余白を除くため、選択行を探す範囲の下端（画像の高さの割合。 ui.rows = 10 の前提）。
 BAND_BOTTOM_RATIO = 0.88
 # 選択行を探す横の位置（画像の幅の割合）。 文字を避けた、行の中ほど。
@@ -204,7 +208,8 @@ def region_diff_pixels(
         bottom -= scaled(STATUS_HEIGHT_96, dpi)
     first = scaled(INPUT_BOTTOM_96, dpi)
     if input_band:
-        first, bottom = inset, min(first, bottom)
+        first = inset
+        bottom = min(scaled(INPUT_BOTTOM_96 - INPUT_BAND_GUARD_96, dpi), bottom)
     for y in range(first, bottom):
         ra, rb = rows_a[y], rows_b[y]
         if ra == rb:

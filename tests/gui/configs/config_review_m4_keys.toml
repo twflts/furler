@@ -15,3 +15,9 @@ keys = ["C-A-F9"]
 [ui]
 rows = 10
 close_on_blur = false
+
+# KEY-06: 割り当てたキーの直後に続く文字（Ctrl+Space の空白、Ctrl+Backspace の DEL）を、入力欄に渡さない。
+# 割り当てのないキーは、入力欄の標準の処理のまま（Windows の入力欄は、DEL を文字として入れる）。
+[keys]
+"C-Space" = "none"
+"C-Backspace" = "none"

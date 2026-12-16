@@ -17,7 +17,7 @@ Medium・Low の修正は、`tests\gui\verify_review_m4.ps1`（区分 `review_m4
 - WATCH-09: 走査の途中で終了を要求しても、5 秒以内に終わる。 `RM4-WATCH09-exit`
 - WIN-17: 終了の保存が失敗したとき、ログに `store.write_failed` が残る。 `RM4-WIN17-log`
 - WIN-08: Mica、タイトル バー、入力欄の背景色を、F5 で切り替えても、終了しない。 `RM4-WIN08-alive`、`RM4-WIN08-input`
-- KEY-06: Ctrl+Backspace と Ctrl+Space で、入力欄に文字が入らない。 `RM4-KEY06-*`
+- KEY-06: `none` を割り当てた Ctrl+Backspace と Ctrl+Space で、入力欄に文字が入らない（割り当てのないキーは、入力欄の標準の処理のまま）。 `RM4-KEY06-*`
 - KEY-08: 履歴の消去の確認の表示中に、ホットキーを押しても、ウィンドウとダイアログが残る。 `RM4-KEY08-*`
 - WIN-12: 前回の取り残しの `icons.bin.tmp` が消え、終了の保存の後、`icons.bin` だけが残る。 `RM4-WIN12-*`
 

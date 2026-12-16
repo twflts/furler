@@ -10,7 +10,7 @@
     B  WATCH-09: 走査の途中（Windows のフォルダー全体の作成）で終了する。 終了が 5 秒以内に終わる。
     C  WIN-17: 終了の保存が失敗する（スナップショットのファイルを、共有なしで開いておく）。 ログに store.write_failed が残る。
     D  WIN-08: Mica、タイトル バー、入力欄の背景色の指定を、F5 で切り替えることを繰り返しても、終了しない。
-    E  KEY-06、KEY-08: Ctrl+Backspace と Ctrl+Space で、入力欄に文字が入らない。 履歴の消去の確認のダイアログの表示中に、
+    E  KEY-06、KEY-08: 割り当てた（none）Ctrl+Backspace と Ctrl+Space で、入力欄に文字が入らない。 履歴の消去の確認のダイアログの表示中に、
        ホットキーを押しても、ダイアログとウィンドウが残る。
     F  WIN-12: 終了の保存の後、icon_cache に icons.bin だけが残る。 前回の取り残しの icons.bin.tmp は、消える。
 
@@ -218,7 +218,7 @@ try {
       }
       return
     }
-    # KEY-06: Ctrl+Backspace（0x7F）と Ctrl+Space の文字が、入力欄に入らない。
+    # KEY-06: Ctrl+Backspace（0x7F）と Ctrl+Space の文字が、入力欄に入らない（設定で、どちらも none を割り当てている）。
     Reset-Query 'abc'
     Send-Chord $VK.Back @($VK.Ctrl)
     $q1 = Get-Query
