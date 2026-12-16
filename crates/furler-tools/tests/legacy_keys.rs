@@ -255,3 +255,32 @@ fn new_probe(target: &str) -> String {
         _ => nested(target, "1"),
     }
 }
+
+/// 旧キーの表の全項目に、変換の規則がある。 旧キーを 1 つだけ含む設定を変換した結果に、旧キーの診断が出ない
+/// （値は検証しない。 移すだけで、旧キーが残らないことを確かめる）。
+#[test]
+fn every_table_entry_has_a_conversion_rule() {
+    for entry in LEGACY_KEYS {
+        let text = probe_for_entry(entry.old);
+        let converted = furler_tools::migrate::convert(&text)
+            .unwrap_or_else(|e| panic!("{}: {e:?}\n{text}", entry.old));
+        let ids = read(&converted.text);
+        assert!(
+            !ids.iter().any(|i| i == "config.migrated_key"),
+            "{}: {ids:?}\n{}",
+            entry.old,
+            converted.text
+        );
+    }
+    for key in keys().into_iter().filter(|k| is_moved(k)) {
+        let text = probe(key);
+        let converted = furler_tools::migrate::convert(&text)
+            .unwrap_or_else(|e| panic!("{key}: {e:?}\n{text}"));
+        let ids = read(&converted.text);
+        assert!(
+            !ids.iter().any(|i| i == "config.migrated_key"),
+            "{key}: {ids:?}\n{}",
+            converted.text
+        );
+    }
+}

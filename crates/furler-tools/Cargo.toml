@@ -20,6 +20,8 @@ path = "src/bin/furler_report.rs"
 [dependencies]
 furler-core.workspace = true
 furler-win.workspace = true
+# 設定の変換（`migrate`）が、旧設定を値として読む。 `furler-core` と同じ機能（`display` と `preserve_order` は足さない）。
+toml = { version = "1.2.1", default-features = false, features = ["std", "serde", "parse"] }
 
 [lints]
 workspace = true

@@ -24,7 +24,8 @@ pub const USAGE: &str = "\
   ファイルを指定しないとき、保存先（%LOCALAPPDATA%\\Furler）の保存ファイルを探して、一覧にする。
 
 共通:
-  --out <ファイル>     標準出力でなく、UTF-8 のファイルに書く（コンソールの文字コードに依存しない）
+  --out <ファイル>     標準出力でなく、UTF-8 のファイルに書く（コンソールの文字コードに依存しない）。
+                       --migrate-config では、存在しないファイルだけを指定できる（既存のファイルは上書きしない）
   --limit <N>          一覧の件数の上限（既定 50。 0 で無制限）
   --help               この説明
 
@@ -38,6 +39,12 @@ pub const USAGE: &str = "\
 履歴:
   （引数なしで、順位の値の降順に、--limit 件）
   --list               最終実行日時の新しい順に、--limit 件
+
+設定の変換:
+  --migrate-config <旧ファイル>
+                       0.1.x の設定（config.toml）を、新しい構文に変換して、標準出力か --out に書く。
+                       旧ファイルは書き換えない。 確認が要る箇所に、`# TODO:` のコメントを付ける。
+                       他のファイル用のオプションとは、同時に使えない
 ";
 
 #[derive(Debug, Default)]
@@ -58,6 +65,8 @@ pub struct Options {
     pub top_dirs: bool,
     /// 拡張子ごとの件数。
     pub ext: bool,
+    /// 旧設定（0.1.x）の変換元のファイル（`--migrate-config`）。
+    pub migrate_config: Option<String>,
     /// 使い方の表示（`--help`、`-h`。 オプションの位置にあるときだけ。 `--find` の値などは含まない）。
     pub help: bool,
 }
@@ -83,6 +92,9 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
                     .map_err(|_| "--limit は数値")?
             }
             "--find" => o.find = Some(it.next().ok_or("--find に値がない")?.clone()),
+            "--migrate-config" => {
+                o.migrate_config = Some(it.next().ok_or("--migrate-config に値がない")?.clone());
+            }
             "--list" => o.list = true,
             "--dirs" => o.dirs = true,
             "--top-dirs" => o.top_dirs = true,
@@ -92,6 +104,11 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             s if o.path.is_empty() => o.path = s.to_string(),
             s => return Err(format!("余分な引数: {s}")),
         }
+    }
+    if o.migrate_config.is_some()
+        && (!o.path.is_empty() || o.list || o.find.is_some() || o.dirs || o.top_dirs || o.ext)
+    {
+        return Err("--migrate-config は、ファイルの指定と、--list などの表示のオプションとは、同時に使えない".to_string());
     }
     Ok(o)
 }

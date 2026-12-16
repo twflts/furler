@@ -37,7 +37,27 @@ fn run(args: &[String]) -> Result<(), Failure> {
     run_options(&o).map_err(Failure::Runtime)
 }
 
+fn run_migrate_config(input: &str, out: Option<&str>) -> Result<(), String> {
+    let run = furler_tools::migrate::run_migrate(
+        std::path::Path::new(input),
+        out.map(std::path::Path::new),
+    )?;
+    if let Some(text) = run.stdout {
+        print!("{text}");
+    }
+    if run.todo_count > 0 {
+        eprintln!(
+            "確認が要る箇所が {} 件ある。 出力の `# TODO:` を探して、確認する",
+            run.todo_count
+        );
+    }
+    Ok(())
+}
+
 fn run_options(o: &furler_tools::inspect::Options) -> Result<(), String> {
+    if let Some(input) = &o.migrate_config {
+        return run_migrate_config(input, o.out.as_deref());
+    }
     let text = if o.path.is_empty() {
         let dir = local_dir()?;
         render_summaries("%LOCALAPPDATA%\\Furler", &summarize_storage(&dir))
