@@ -105,7 +105,7 @@ fn entry_from(data: &WIN32_FIND_DATAW) -> Option<RawEntry> {
 
 impl Lister for WinLister<'_> {
     fn should_stop(&self) -> bool {
-        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+        self.cancel.is_some_and(|c| c.load(Ordering::Acquire))
     }
 
     fn begin_walk(&mut self) {

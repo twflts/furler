@@ -7,14 +7,14 @@ use super::lister::WinLister;
 use super::probe::WinProbe;
 use super::watcher::{WatchContext, WatchService};
 use crate::thread_mode::BackgroundGuard;
-use furler_core::common::diag::{Diag, DiagBag};
+use furler_core::common::diag::{Detail, Diag, DiagBag};
 use furler_core::index::set::IndexSet;
 use furler_core::watch::runner::run_request;
 use furler_core::watch::scan::{ScanQueue, ScanRequest};
 use furler_core::watch::worker::{
     ScanEnqueue, StartMode, build_watch_plan, handle_message, startup_requests,
 };
-use furler_core::watch::{WatchMessage, is_pruned_by_all};
+use furler_core::watch::{WatchDiag, WatchMessage, is_pruned_by_all};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -142,9 +142,18 @@ impl ScanService {
         }
     }
 
-    /// 実行中の走査を中断する（次の要求から、再び実行する）。
-    pub fn cancel_current(&self) {
-        self.shared.cancel.store(true, Ordering::Relaxed);
+    /// 停止を要求する。 スレッドの終了は待たない（`stop` が待つ）。 実行中の走査は、すぐに中断される。
+    /// 監視の停止（最大 2 秒の待ち）より前に呼び、走査の中断が遅れないようにする。
+    fn request_stop(&self) {
+        {
+            // 走査スレッドは、キューのロックを持ったまま `stop` を読み、そのまま待機に入る。
+            // ロックなしで書くと、「読んだ後・待機に入る前」の通知が失われ、`join` が返らない。
+            // 走査スレッドは、`cancel` の取り下げも同じロックの下で行うため、この書き込みを打ち消せない。
+            let _queue = lock(&self.shared.queue);
+            self.shared.stop.store(true, Ordering::Release);
+            self.shared.cancel.store(true, Ordering::Release);
+        }
+        self.shared.wake.notify_all();
     }
 
     /// 停止する。 実行中の走査を中断してから、スレッドが終わる。
@@ -153,14 +162,7 @@ impl ScanService {
     }
 
     fn stop_inner(&mut self) {
-        {
-            // 走査スレッドは、キューのロックを持ったまま `stop` を読み、そのまま待機に入る。
-            // ロックなしで書くと、「読んだ後・待機に入る前」の通知が失われ、`join` が返らない。
-            let _queue = lock(&self.shared.queue);
-            self.shared.stop.store(true, Ordering::Relaxed);
-            self.shared.cancel.store(true, Ordering::Relaxed);
-        }
-        self.shared.wake.notify_all();
+        self.request_stop();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -184,11 +186,14 @@ fn scan_main(shared: &ScanShared, set: &IndexSet, diag: &DiagSender) {
         let next = {
             let mut q = lock(&shared.queue);
             loop {
-                if shared.stop.load(Ordering::Relaxed) {
+                if shared.stop.load(Ordering::Acquire) {
                     return;
                 }
                 let now = Instant::now();
                 if let Some(req) = q.pop_due(now) {
+                    // 取り出しと同じロックの下で、前の要求の中断の印を戻す。 停止の要求（`request_stop`）は
+                    // このロックの下で書かれるため、ここで読んだ `stop` が偽なら、その `cancel` は、戻した後に書かれる。
+                    shared.cancel.store(false, Ordering::Release);
                     break req;
                 }
                 q = match q.next_due() {
@@ -206,13 +211,8 @@ fn scan_main(shared: &ScanShared, set: &IndexSet, diag: &DiagSender) {
                 };
             }
         };
-        // 取り出しの後に停止が要求されたとき、中断の印を戻して実行を続けない（停止の遅れの原因になる）。
-        if shared.stop.load(Ordering::Relaxed) {
-            return;
-        }
-        shared.cancel.store(false, Ordering::Relaxed);
-        // 確認の後、`cancel` を戻すまでの間に、停止が要求されたとき、その中断を打ち消さない（全体レビュー W7）。
-        if shared.stop.load(Ordering::SeqCst) {
+        // 取り出しの後に停止が要求されたときは、実行を続けない（走査は、`cancel` が立っているため、すぐに戻る）。
+        if shared.stop.load(Ordering::Acquire) {
             return;
         }
         shared
@@ -285,7 +285,7 @@ impl WatchRuntime {
         let scan = Arc::new(ScanService::start(Arc::clone(&set), diag.clone()));
         let (tx, rx) = channel::<WatchMessage>();
         let worker = {
-            let (set, scan, diag) = (Arc::clone(&set), Arc::clone(&scan), diag);
+            let (set, scan, diag) = (Arc::clone(&set), Arc::clone(&scan), diag.clone());
             std::thread::Builder::new()
                 .name("furler-index".to_string())
                 .spawn(move || worker_main(&set, &rx, &scan, &diag))
@@ -298,7 +298,11 @@ impl WatchRuntime {
         };
         let (watch, watch_error) = match WatchService::start(build_watch_plan(&set), ctx) {
             Ok(w) => (Some(w), None),
-            Err(code) => (None, Some(code)),
+            Err(code) => {
+                // 自動反映が止まっていることを、利用者に示す（`watcher-scanner/2.2`）。
+                diag.send(Diag::new(WatchDiag::Disabled, Detail::OsError(code)));
+                (None, Some(code))
+            }
         };
         // 監視の開始の後で、走査を始める（走査の間の変更は、監視が拾い、冪等に反映される）。
         for r in startup_requests(modes) {
@@ -339,15 +343,18 @@ impl WatchRuntime {
     }
 
     fn stop_inner(&mut self) {
+        // 最初に走査を中断する。 監視の停止（最大 2 秒）とワーカーの終了を待つ間も、走査が進み続けないようにする。
+        if let Some(s) = &self.scan {
+            s.request_stop();
+        }
         if let Some(w) = self.watch.take() {
             w.stop();
         }
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
-        if let Some(s) = self.scan.take() {
-            s.cancel_current();
-        }
+        // 最後の `Arc` を手放すと、`ScanService` の `Drop` が、スレッドの終了を待つ。
+        drop(self.scan.take());
     }
 }
 
