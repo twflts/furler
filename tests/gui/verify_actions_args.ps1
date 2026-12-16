@@ -13,20 +13,20 @@
   設定: tests\gui\configs\config_args_<記号>.toml（試験データ %TEMP%\furler-v2\ui\args）
     a  内蔵の既定だけ（exe、com、lnk、bat、cmd が入る。 txt、md は入らない）
     b  既定の上書き（exe と lnk は入らない。 md は open で入る。 txt は外部アプリケーション EchoArgs で入る）
-    c  txt だけの索引と、EchoArgs（args = ["{1}", "{path}", "{2:quote}"]）。 受け取った引数を ECHOARGS_OUT に書く
-    e  d に、予約名 open の外部アプリケーションを足す（警告 launch.name_reserved が 1 件。 方法は d と同じ）。 さらに、.exe を external_name = ["EchoArgs", "open"] にする（既定の方法の確認）
-    d  c に、2 つ目の方法 EchoArgsTwo（args = ["second", "{path}", "{1}"]）を足す。 external_name = ["EchoArgs", "EchoArgsTwo"]
+    c  txt だけの索引と、EchoArgs（args = ["{1:raw}", "{path}", "{2}"]）。 受け取った引数を ECHOARGS_OUT に書く
+    e  d に、予約名 open の外部アプリケーションを足す（警告 launch.name_reserved が 1 件。 方法は d と同じ）。 さらに、.exe を methods = ["EchoArgs", "open"] にする（既定の方法の確認）
+    d  c に、2 つ目の方法 EchoArgsTwo（args = ["second", "{path}", "{1:raw}"]）を足す。 methods = ["EchoArgs", "EchoArgsTwo"]
 
   撮影（<名前>.png）と判定（Tab の前 0、後 1。 入るなら入力欄にラベル Args: が出て、入力欄が変わる）:
     A_exe、A_bat、A_cmd、A_lnk  変わる（入る）                  AR-A-exe、AR-A-bat、AR-A-cmd、AR-A-lnk
     A_txt、A_md                 変わらない（入らない）           AR-A-txt、AR-A-md
-    B_exe、B_lnk                変わらない（args_input = false）  AR-B-exe、AR-B-lnk
+    B_exe、B_lnk                変わらない（methods = []）  AR-B-exe、AR-B-lnk
     B_txt、B_md、B_bat          変わる（入る）                  AR-B-txt、AR-B-md、AR-B-bat
   名前が長い対象（A_long）の Tab の後も、入力欄は、ウィンドウの内側に残る（AR-LONG-LABEL）
   入れない対象（A_txt、A_md、B_exe、B_lnk）では、Tab の後に、引数を渡せない理由の行が出て、ウィンドウが高くなる（AR-REASON-A-txt、AR-REASON-A-md、AR-REASON-B-exe、AR-REASON-B-lnk。 actions 6.4、6.14）
   引数つきの実行（echoargs が書いた引数）:
-    AR-RUN-1  入力 -R "a b"  → -R、<パス>、a b（{1} は引用符なし、{2:quote} は 1 つの引数）
-    AR-RUN-2  入力 "x y"     → x、y、<パス>（{1} は引用符なしで差し込まれ、プログラムが分ける。 {2:quote} は省かれる）
+    AR-RUN-1  入力 -R "a b"  → -R、<パス>、a b（{1:raw} は引用符なし、{2} は 1 つの引数）
+    AR-RUN-2  入力 "x y"     → x、y、<パス>（{1:raw} は引用符なしで差し込まれ、プログラムが分ける。 {2} は省かれる）
 
   方法の選択（ケース d。 Ctrl+Tab は、Find-ModifierMethod が効く方法を決めてから送る。 効かない環境では、MANUAL）:
     AR-METHOD-PICK   Tab、Ctrl+Tab、↓、Enter（確定。 実行しない）、入力 q、Enter  → second、<パス>、q（2 つ目の方法で実行）
@@ -42,7 +42,7 @@
     AR-METHOD-NESC   通常の一覧から Ctrl+Tab、Esc（通常の一覧に戻る）、Tab（引数入力モード）、入力 e、Enter  → e、<パス>（先頭の方法。 要件 6.19）
     AR-METHOD-NTAB   通常の一覧から Ctrl+Tab、Tab（方法の一覧を表示したまま引数入力モード）、↓（強調が 2 つ目へ）、入力 w、Enter  → second、<パス>、w（要件 6.23）
     AR-METHOD-NTESC  上の状態（方法の一覧 + 引数入力）で Esc（一番最初の通常の一覧に戻る）、Tab、入力 v、Enter  → v、<パス>（先頭の方法。 要件 6.24）
-    AR-MIX-ORDER     内蔵の open と外部アプリケーションを混ぜた拡張子（.log。 external_name = ["open", "EchoArgs"]）で、Ctrl+Tab、↓、Enter  → <パス>（2 番目の EchoArgs が、引数なしで実行される。 先頭は open で、実行しない。 要件 6.25）
+    AR-MIX-ORDER     内蔵の open と外部アプリケーションを混ぜた拡張子（.log。 methods = ["open", "EchoArgs"]）で、Ctrl+Tab、↓、Enter  → <パス>（2 番目の EchoArgs が、引数なしで実行される。 先頭は open で、実行しない。 要件 6.25）
     AR-RESERVED-WARN [[launch.apps]] の name が open（予約名）の定義は、再読み込みで、警告 launch.name_reserved が 1 件出る（要件 3.15）
     AR-RESERVED-KEEP 上の再読み込みの後も、混在した一覧（.log の open、EchoArgs）が変わらない（要件 6.25）
     AR-METHOD-NTOG   通常の一覧から Ctrl+Tab、↓、Ctrl+Tab（一番最初の通常の一覧に戻る）、Tab、入力 u、Enter  → u、<パス>（先頭の方法。 要件 6.19）
@@ -468,15 +468,15 @@ try {
   Add-EnterCheck 'AR-A-lnk' "$req/6.4" '既定: .lnk は、Tab で引数入力のモードに入る（open）' 'A_lnk'
   Add-StayCheck 'AR-A-txt' "$req/6.4" '既定: .txt は、Tab で引数入力のモードに入らない（入力欄が同じ）' 'A_txt'
   Add-StayCheck 'AR-A-md' "$req/6.4" '既定: .md は、Tab で引数入力のモードに入らない' 'A_md'
-  Add-StayCheck 'AR-B-exe' "$req/6.14" 'args_input = false: .exe は、Tab で引数入力のモードに入らない' 'B_exe'
-  Add-StayCheck 'AR-B-lnk' "$req/6.14" 'args_input = false: .lnk は、Tab で引数入力のモードに入らない' 'B_lnk'
+  Add-StayCheck 'AR-B-exe' "$req/6.14" 'methods = []: .exe は、Tab で引数入力のモードに入らない' 'B_exe'
+  Add-StayCheck 'AR-B-lnk' "$req/6.14" 'methods = []: .lnk は、Tab で引数入力のモードに入らない' 'B_lnk'
   # 入力欄は、ウィンドウの内側にあり、入力できる幅（100 画素以上）が残る（全体レビュー UIR-03）。
   $inside = ($longSpan[0] -ge $longSpan[2]) -and ($longSpan[1] -le $longSpan[3]) -and (($longSpan[1] - $longSpan[0]) -ge 100)
   Test-Check 'AR-LONG-LABEL' "$req/6.1" '名前が 100 文字を超える対象で Tab を押しても、入力欄は、ウィンドウの内側に、100 画素以上の幅で残る' '入力欄の左右がウィンドウの内側で、幅 100 以上' ($longSpan -join ',') $inside
   Add-ReasonCheck 'AR-REASON-A-txt' "$req/6.4" '既定: .txt に Tab を押すと、引数を渡せない理由の行が出る（ウィンドウが高くなる）' 'A_txt'
   Add-ReasonCheck 'AR-REASON-A-md' "$req/6.4" '既定: .md に Tab を押すと、理由の行が出る' 'A_md'
-  Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'args_input = false: .exe に Tab を押すと、理由の行が出る' 'B_exe'
-  Add-ReasonCheck 'AR-REASON-B-lnk' "$req/6.14" 'args_input = false: .lnk に Tab を押すと、理由の行が出る' 'B_lnk'
+  Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'methods = []: .exe に Tab を押すと、理由の行が出る' 'B_exe'
+  Add-ReasonCheck 'AR-REASON-B-lnk' "$req/6.14" 'methods = []: .lnk に Tab を押すと、理由の行が出る' 'B_lnk'
   Add-EnterCheck 'AR-B-txt' "$req/6.9" '設定: .txt は、外部アプリケーションで、引数入力のモードに入る' 'B_txt'
   Add-EnterCheck 'AR-B-md' "$req/6.9" '設定: .md は、open で、引数入力のモードに入る' 'B_md'
   Add-EnterCheck 'AR-B-bat' "$req/6.9" '既定のまま: .bat は、設定の上書きの後も、引数入力のモードに入る' 'B_bat'
@@ -485,8 +485,8 @@ try {
   $want2 = @('x', 'y', $argPath)
   $got1 = @(if ($runs.Count -ge 1) { @($runs[0]) } else { @() })
   $got2 = @(if ($runs.Count -ge 2) { @($runs[1]) } else { @() })
-  Test-Check 'AR-RUN-1' "$req/6.11" '入力 -R "a b" で、{1} は引用符なし、{2:quote} は 1 つの引数として、echoargs に渡る' ($want1 -join ' | ') ($got1 -join ' | ') (($got1 -join "`n") -ceq ($want1 -join "`n"))
-  Test-Check 'AR-RUN-2' "$req/6.16" '入力 "x y" で、{1} は引用符なしで差し込まれ、プログラムが x と y に分け、{2:quote} は省かれる' ($want2 -join ' | ') ($got2 -join ' | ') (($got2 -join "`n") -ceq ($want2 -join "`n"))
+  Test-Check 'AR-RUN-1' "$req/6.11" '入力 -R "a b" で、{1:raw} は引用符なし、{2} は 1 つの引数として、echoargs に渡る' ($want1 -join ' | ') ($got1 -join ' | ') (($got1 -join "`n") -ceq ($want1 -join "`n"))
+  Test-Check 'AR-RUN-2' "$req/6.16" '入力 "x y" で、{1:raw} は引用符なしで差し込まれ、プログラムが x と y に分け、{2} は省かれる' ($want2 -join ' | ') ($got2 -join ' | ') (($got2 -join "`n") -ceq ($want2 -join "`n"))
   if ($modOk) {
     $wantPick = @('second', $argPath, 'q')
     $wantEsc = @('r', $argPath)

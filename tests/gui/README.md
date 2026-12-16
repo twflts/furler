@@ -142,6 +142,14 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - F: RM4-WIN12-stale-tmp、RM4-WIN12-icons
 - 手作業: RM4-MANUAL-WATCH08、WATCH12、KEY11、WIN13、WIN17-tray、WIN18、ACT06
 
+設定の再設計（`verify_config_redesign.ps1`。 config-redesign 2、6、10）:
+
+- CR-OLD-START、CR-OLD-WARN、CR-OLD-NOINDEX: 旧い構文の設定（`configs\legacy\config_redesign_old.toml`）でも起動して表示でき、旧キーの診断（`config.migrated_key`）と、インデックス 0 件の診断（`index.none_valid`）が出る。 判定: `checks.csv`
+- CR-OLD-STATUS: 状態の行に、旧い設定が見つかったことが、1 件だけ表示される。 判定: MANUAL（`N1.png`）
+- CR-NEW-CLEAN、CR-NEW-FOUND: 変換した設定（`config_redesign_new.toml`）に F5 で読み直すと、旧キーの診断が出ず、`furler_runapp` が見つかる（N1 の空の一覧と違う）。 判定: `checks.csv`、`diff_list`
+- CR-BLOCK、CR-PASS-BASE、CR-PASSTHROUGH: `block` のキーは、入力欄に渡らない。 既定の C-a は先頭へ動き、`passthrough` の C-a は動かない。 Ctrl の送信が効かない環境では、MANUAL。 判定: `checks.csv`
+- CR-CLASSIC-LOOK、CR-MODERN-LOOK: 背景の素材なしの `classic`、`modern` の見た目が、0.1.1 のビルドの撮影と同じ。 判定: MANUAL（`N6_classic.png`、`N6_modern.png`）
+
 設定の再読み込み（`verify_ui_reload.ps1`。 BUG-07、OPT-01）:
 
 - RL-R2-icons、R3-icons、R4-icons: アイコンの有無の切り替え。 b にすると、R1 と違う。 a にすると、R1 と同じ。 b に戻すと、R2 と同じ。 判定: `diff_list`、`same_list`
@@ -190,10 +198,10 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 - AR-A-exe、bat、cmd、lnk: 内蔵の既定で、Tab を押すと、引数入力のモードに入る（ラベル `Args:` が出て、入力欄が変わる）。 判定: `diff_input`
 - AR-A-txt、md: 内蔵の既定で、Tab を押しても、入らない（入力欄が同じ）。 判定: `same_input`
-- AR-B-exe、lnk: `args_input = false` で、入らない。 判定: `same_input`
+- AR-B-exe、lnk: `methods = []` で、入らない。 判定: `same_input`
 - AR-B-txt、md、bat: 設定で、`.txt` は外部アプリケーション、`.md` は `open` で入る。 `.bat` は、設定の上書きの後も、既定のまま入る。 判定: `diff_input`
-- AR-RUN-1: 入力 `-R "a b"` で、`args = ["{1}", "{path}", "{2:quote}"]` の外部アプリケーションが、`-R`、パス、`a b`（1 つの引数）を受け取る。 判定: `checks.csv`
-- AR-RUN-2: 入力 `"x y"` で、`{1}` は引用符なしで差し込まれ、`x`、`y`、パスの順に受け取る（`{2:quote}` は省かれる）。 判定: `checks.csv`
+- AR-RUN-1: 入力 `-R "a b"` で、`args = ["{1:raw}", "{path}", "{2}"]` の外部アプリケーションが、`-R`、パス、`a b`（1 つの引数）を受け取る。 判定: `checks.csv`
+- AR-RUN-2: 入力 `"x y"` で、`{1:raw}` は引用符なしで差し込まれ、`x`、`y`、パスの順に受け取る（`{2}` は省かれる）。 判定: `checks.csv`
 
 
 ## 索引の対象のオプション（`verify_index_options.ps1`）

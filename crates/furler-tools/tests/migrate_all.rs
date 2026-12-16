@@ -273,10 +273,12 @@ fn the_gui_configs_read_with_only_the_expected_diagnostics() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/gui/configs");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("tests/gui/configs")
+        .filter(|e| e.as_ref().expect("entry").path().is_file())
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names.len(), 136);
+    // 136 件（旧い構文のコピーの元）と、`verify_config_redesign.ps1` の 4 件。 旧い構文の設定は `legacy/` に置く。
+    assert_eq!(names.len(), 140);
     for name in names {
         let key = format!("configs/{name}");
         let text = std::fs::read_to_string(dir.join(&name)).expect("read");
@@ -291,4 +293,25 @@ fn the_gui_configs_read_with_only_the_expected_diagnostics() {
             .map_or(&[], |(_, ids)| *ids);
         assert_eq!(ids, want, "{name}");
     }
+}
+
+/// 旧設定での起動の確認用の設定（`tests/gui/configs/legacy/`）を変換した結果は、変換後の設定の確認用
+/// （`config_redesign_new.toml`）と、同じ設定値である。
+#[test]
+fn the_legacy_gui_fixture_converts_to_the_new_gui_fixture() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/gui/configs");
+    let old = std::fs::read_to_string(dir.join("legacy/config_redesign_old.toml")).expect("old");
+    let new = std::fs::read_to_string(dir.join("config_redesign_new.toml")).expect("new");
+    assert_eq!(diagnostics(&new), Vec::<&str>::new());
+    let converted = convert(&old).expect("converts");
+    assert!(converted.todos.is_empty(), "{:?}", converted.todos);
+    let a: toml::Table = toml::from_str(&converted.text).expect("converted");
+    let b: toml::Table = toml::from_str(&new).expect("new");
+    assert_eq!(a, b);
+    // 旧い構文のまま、旧キーが診断される。
+    let ids = diagnostics(&old);
+    assert!(
+        ids.contains(&"config.migrated_key") && ids.contains(&"index.none_valid"),
+        "{ids:?}"
+    );
 }

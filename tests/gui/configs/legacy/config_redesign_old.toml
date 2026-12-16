@@ -1,0 +1,17 @@
+# Furler 0.1.x の構文の設定（旧設定での起動の確認用。 config-redesign/2.4、2.6。 verify_config_redesign.ps1 が使う）。
+# このファイルは、旧い構文のまま保つ。 新しい構文に直さない。 変換した結果は、config_redesign_new.toml と同じ内容になる。
+default_index = "Apps"
+
+[[index]]
+name = "Apps"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\ui\apps'
+include = ["*.exe"]
+
+[ui]
+rows = 8
+
+[keys]
+"C-z" = "none"

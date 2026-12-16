@@ -1,0 +1,17 @@
+# Furler の設定（modern の見た目（変わらないこと）の確認用。 config-redesign/10.4。 verify_config_redesign.ps1 が使う）。
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
+search_target = "name"
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\ui\apps'
+include = ["*.exe"]
+
+[ui]
+style = "modern"
+
+[ui.list]
+rows = 8

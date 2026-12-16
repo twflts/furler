@@ -1,0 +1,18 @@
+# Furler の設定（旧設定の変換の確認用。 config-redesign/2.4、6.5。 verify_config_redesign.ps1 が使う）。
+# legacy/config_redesign_old.toml を、furler-inspect --migrate-config で変換した結果と同じ内容にする。
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
+search_target = "name"
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\ui\apps'
+include = ["*.exe"]
+
+[keys.bindings]
+C-z = "block"
+
+[ui.list]
+rows = 8

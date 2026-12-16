@@ -1,0 +1,18 @@
+# Furler の設定（passthrough の確認用。 config-redesign/6.6。 verify_config_redesign.ps1 が使う）。
+# C-a の既定の割り当て（caret_home）を外し、C-a を入力ボックスの通常の処理に渡す。
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
+search_target = "name"
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\ui\apps'
+include = ["*.exe"]
+
+[keys.bindings]
+C-a = "passthrough"
+
+[ui.list]
+rows = 8
