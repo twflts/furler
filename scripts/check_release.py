@@ -20,7 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # zip に必須のファイル。 実行ファイルは単独で動く（nfr/10.1）。
-REQUIRED_IN_ZIP = ("furler.exe", "LICENSE", "THIRD_PARTY_LICENSES.txt", "README.md", "README_ja.md")
+# README の先頭の画像（`assets/app1.png`、`assets/app2.png`）も入れる。 入れないと、同梱の README の画像が表示されない。
+REQUIRED_IN_ZIP = ("furler.exe", "LICENSE", "THIRD_PARTY_LICENSES.txt", "README.md", "README_ja.md",
+                   "assets/app1.png", "assets/app2.png")
 
 # zip の tools フォルダーに必須のファイル（nfr/10.4）。 いずれも実行ファイルで、furler.exe と同じ静的インポートの検査を行う。
 REQUIRED_TOOLS = ("furler-inspect.exe", "furler-report.exe", "furler-hooktrace.exe")
@@ -131,13 +133,15 @@ def check_dlls(data: bytes) -> list[str]:
 
 
 def relative_in_zip(name: str) -> str:
-    """zip の中の名前から、単一の最上位のフォルダー（Furler/）を除いた相対の名前にする。 tools/ の下は、tools/名前。"""
+    """zip の中の名前から、単一の最上位のフォルダー（Furler/）を除いた相対の名前にする。 最上位が `tools` か `assets` なら、そのまま。
+
+    最上位のフォルダーは、1 階層だけ除く。 深い階層の同名のファイル（`a/b/furler.exe`）は、`b/furler.exe` になり、許可しない
+    （全体レビュー BLD-02）。
+    """
     parts = name.split("/")
-    if parts[0] == "tools":
+    if parts[0] in ("tools", "assets") or len(parts) == 1:
         return name
-    if len(parts) >= 2 and parts[1] == "tools":
-        return "/".join(parts[1:])
-    return parts[-1]
+    return "/".join(parts[1:])
 
 
 def check_zip_names(names: list[str]) -> list[str]:
@@ -242,6 +246,9 @@ def self_test() -> int:
     expect(check_zip_names(["Furler/" + n for n in ok]) == [], "tools も、単一のフォルダーの下に置ける")
     expect(len(check_zip_names([n for n in ok if n != "furler.exe"] + ["tools/furler.exe"])) == 2, "furler.exe を tools に置いても、最上位の欠落と混入になる")
     expect(len(check_zip_names(ok + ["notes/readme.txt"])) == 1, "許可していないファイルの混入")
+    expect(len(check_zip_names(ok + ["a/b/furler.exe"])) == 1, "深い階層の同名のファイルは、許可しない（BLD-02）")
+    expect(len(check_zip_names(ok + ["Furler/docs/README.md"])) == 1, "最上位のフォルダーの下の、深い階層の同名のファイルは、許可しない（BLD-02）")
+    expect(len(check_zip_names([n for n in ok if n != "assets/app1.png"])) == 1, "README の画像の欠落")
     expect(len(check_zip_names(ok + ["libgcc_s_seh-1.dll"])) == 1, "DLL の同梱")
     expect(len(check_zip_names(ok + ["Furler/notes.txt"])) == 1, "許可していないファイルの混入")
     with tempfile.TemporaryDirectory() as d:
@@ -253,6 +260,8 @@ def self_test() -> int:
                 z.writestr("THIRD_PARTY_LICENSES.txt", "x")
                 z.writestr("README.md", readme_en)
                 z.writestr("README_ja.md", readme)
+                z.writestr("assets/app1.png", "x")
+                z.writestr("assets/app2.png", "x")
                 for t in REQUIRED_TOOLS:
                     z.writestr(f"tools/{t}", _fake_pe(tool_dlls))
 

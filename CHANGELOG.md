@@ -99,6 +99,7 @@ Reuse one buffer for the lower-case path of each item when searching by path wit
 Return early from the ranking when the history alone fills the result, and find the items outside the history with one merge pass instead of a binary search per match; 10,000 history entries with 500,000 hits went from 6.6 to 0.6 ms (empty query) and 8.9 to 2.7 ms (1 character) (SRCH-12).
 Fix the documentation checkers: `check_ui_format_doc.py` no longer rejects the decoration key `underline`, `check_requirements.py` accepts several verification classes such as `V1、V2`, and `check_win_api.py` skips the cmd.exe strings used as test input (D-09).
 Fix the READMEs and the default config comments: the key/value wording of `[keys]` and `[keys.external]`, the `truncate` limit of `name`, `transparent` for the caret, `Equal`, `{N:quote}`, the history `--list` and the External Launcher label (DOC-01, DOC-02, DOC-18).
+Include the README images in the release zip, reject same-named files in deeper folders when checking the zip, and count several verification classes in the requirements overview (DOC-04, DOC-05, DOC-06, BLD-02).
 
 
 ## [0.1.0] - 2026-12-11

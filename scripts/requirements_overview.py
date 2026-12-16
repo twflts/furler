@@ -23,7 +23,8 @@ ORDER = ["nfr", "index", "watcher-scanner", "path-rules", "search", "actions",
          "history-ranking", "keybindings-modes", "ui"]
 HEADING = re.compile(r"^### Requirement (\d+): (.+)$")
 CRITERION = re.compile(r"^(\d+)\. (.+)$")
-VERIFY = re.compile(r"（検証: (V[123])）\s*$")
+# 検証区分は 1 つ、または「、」で区切った複数（`（検証: V1、V2）`）。 複数は、区分ごとの件数に、それぞれ数える。
+VERIFY = re.compile(r"（検証: (V[123](?:、V[123])*)）\s*$")
 
 
 def section(text: str, title: str) -> list[str]:
@@ -68,7 +69,9 @@ def summarize(spec: str) -> dict:
             c = CRITERION.match(line)
             if c:
                 v = VERIFY.search(c.group(2))
-                counts[v.group(1) if v else "?"] += 1
+                counts["all"] += 1
+                for klass in (v.group(1).split("、") if v else ["?"]):
+                    counts[klass] += 1
     if number:
         requirements.append((number, title, counts))
     open_items = []
@@ -91,8 +94,8 @@ def render(summaries: list[dict]) -> str:
         for _, _, c in s["requirements"]:
             total.update(c)
     out += ["## 全体", "",
-            f"- 仕様: {len(summaries)} 件、受け入れ基準: {sum(total.values())} 件"
-            f"（V1 {total['V1']} 件: コアの自動テスト、V2 {total['V2']} 件: Windows 実機、V3 {total['V3']} 件: 文書とコードの照合）",
+            f"- 仕様: {len(summaries)} 件、受け入れ基準: {total['all']} 件"
+            f"（V1 {total['V1']} 件: コアの自動テスト、V2 {total['V2']} 件: Windows 実機、V3 {total['V3']} 件: 文書とコードの照合。 複数の区分を持つ基準は、それぞれに数える）",
             f"- 未決事項: {sum(1 for s in summaries for k, _ in s['open'] if k == '未決事項')} 件（利用者の確認が要る項目。回答がない項目は推奨案で進める）",
             f"- 設計で定める事項: {sum(1 for s in summaries for k, _ in s['open'] if k == '設計で定める事項')} 件（利用者の確認は要らない）",
             "", ""]
@@ -101,12 +104,12 @@ def render(summaries: list[dict]) -> str:
         c = Counter()
         for _, _, k in s["requirements"]:
             c.update(k)
-        out.append(f"| {s['spec']} | {len(s['requirements'])} | {sum(c.values())} | {c['V1']} | {c['V2']} | {c['V3']} | {sum(1 for k, _ in s['open'] if k == '未決事項')} | {sum(1 for k, _ in s['open'] if k == '設計で定める事項')} |")
+        out.append(f"| {s['spec']} | {len(s['requirements'])} | {c['all']} | {c['V1']} | {c['V2']} | {c['V3']} | {sum(1 for k, _ in s['open'] if k == '未決事項')} | {sum(1 for k, _ in s['open'] if k == '設計で定める事項')} |")
     out += ["", ""]
     for s in summaries:
         out += [f"## {s['spec']}", "", s["intro"], "", "要件:", ""]
         for number, title, c in s["requirements"]:
-            out.append(f"- 要件 {number} {title}: 受け入れ基準 {sum(c.values())} 件")
+            out.append(f"- 要件 {number} {title}: 受け入れ基準 {c['all']} 件")
         out += [""]
     out += ["", "## 未決事項と設計で定める事項", "",
             "未決事項は、利用者の確認が要る項目。 設計で定める事項は、設計の段階で決める項目と、実機で未確認の項目。 番号は仕様名と仕様内の通し番号（例: `ui-3`）。",

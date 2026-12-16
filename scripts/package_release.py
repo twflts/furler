@@ -39,6 +39,9 @@ def main() -> int:
         (ROOT / "dist/THIRD_PARTY_LICENSES.txt", "THIRD_PARTY_LICENSES.txt"),
         (ROOT / "README.md", "README.md"),
         (ROOT / "README_ja.md", "README_ja.md"),
+        # README の先頭の画像（相対パスで参照している）。
+        (ROOT / "assets/app1.png", "assets/app1.png"),
+        (ROOT / "assets/app2.png", "assets/app2.png"),
     ]
     files += [(Path(a.tools_dir) / t, f"tools/{t}") for t in REQUIRED_TOOLS]
     missing = [str(src) for src, _ in files if not src.is_file()]
