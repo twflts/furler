@@ -206,10 +206,13 @@ fn draw_box(hdc: HDC, outer: Rect, width: i32, border: Rgb, inner: Rgb, percent:
     surface(hdc, inside, inner, percent);
 }
 
-/// 装飾の色を決める環境（`effective_color`）。
-fn decor_env(app: &App) -> DecorEnv {
+/// 装飾の色を決める環境（`effective_color`）。 領域ごとに、その領域の既定の装飾の指定を使う（`config-redesign/9.5`）。
+fn decor_env(app: &App, area: Area) -> DecorEnv {
     DecorEnv {
-        opts: app.settings.ui.row,
+        opts: match area {
+            Area::List => app.settings.ui.row,
+            Area::Status => app.settings.ui.status_row_options(),
+        },
         palette: app.palette,
         high_contrast: high_contrast(),
     }
@@ -280,7 +283,7 @@ fn draw_pieces(
                 }
             }
             Content::Text(r) => {
-                let env = decor_env(app);
+                let env = decor_env(app, style.area);
                 let role = role_of(p.kind);
                 let mut x = x0 + p.x;
                 // 文字の高さの中央に、行の中の文字を置き、2 つの書体の基線を揃える。
@@ -331,7 +334,7 @@ fn paint_lines(
             return;
         };
         let measure = RunMeasure { hdc, typeface };
-        let env = decor_env(app);
+        let env = decor_env(app, style.area);
         let pieces = layout_line(line, src, avail, icon_cell, &measure, &env);
         // 拡張子の補いが働いた選択していない行があれば、描画の後に、設定の読み込みごとに 1 回だけ警告する（要件 14.10）。
         for piece in &pieces {
