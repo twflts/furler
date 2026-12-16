@@ -1,0 +1,16 @@
+# Furler の設定（診断ツールの実機の確認用。 tests\gui\verify_tools.ps1 が %APPDATA%\Furler\config.toml に複製し、終わりに元へ戻す）。 UTF-8。
+# 対象は %TEMP%\furler-tools-test\data（スクリプトが作る合成のファイル）。 hook_keys は、診断ビルドのフックの設置の確認に使う。
+
+default_index = "ToolsTest"
+
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-C-j"]
+win_tap_guard = "swallow"
+
+[[index]]
+name = "ToolsTest"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-tools-test\data'

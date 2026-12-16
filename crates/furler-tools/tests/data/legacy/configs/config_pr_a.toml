@@ -1,0 +1,14 @@
+# 索引の対象のオプション（verify_index_options.ps1）。 %FURLER_PR_SHORT% は、スクリプトが設定する。
+default_index = "P"
+
+[[index]]
+name = "P"
+search_target = "name"
+
+# 設定 a: 既定のオプション。 隠しは対象、システムは対象外、リンクは辿らない（path-rules 4.2〜4.4）。
+[[index.definition]]
+dir = '%TEMP%\furler-v2\p\root'
+
+[ui]
+rows = 10
+close_on_blur = false

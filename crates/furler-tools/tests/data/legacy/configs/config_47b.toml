@@ -1,0 +1,83 @@
+# 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+# ---- 4.7 の実機の確認用 B: 領域ごとの書体、英数字と CJK の別の書体（確認後は、この区間を削除する） ----
+# 全体: 英数字は Consolas（等幅）、CJK は游明朝（明朝体）。 一覧と状態は、これを引き継ぐ。
+# 入力欄は 1 書体だけ（cjk_face は読まれない）。 Segoe UI 20pt にして、一覧との違いを見る。
+[ui.font]
+face = ["Consolas"]
+cjk_face = ["Yu Mincho", "MS Mincho"]
+size = 16
+
+[ui.input.font]
+face = ["Segoe UI"]
+size = 20
+
+[ui.status.font]
+size = 12
+
+# 書体がない場合の警告を見るときは、次の 2 行のコメントを外す（状態の欄に警告が出る）。
+# [ui.list.font]
+# cjk_face = ["No Such Font XYZ"]
+# ---- ここまで ----
+
+
+[[external]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[external]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[external]]
+name = "BareNotepad"
+exe = 'notepad'
+args = ["{path}"]
+
+[[external]]
+name = "MyTool"
+exe = 'mytool'
+args = ["{path}"]
+
+[keys.external]
+"C-A-1" = "EchoOne"
+"C-A-2" = "EchoMany"
+"C-A-3" = "CmdTest"
+"C-A-4" = "BareNotepad"
+"C-A-5" = "MyTool"
+
+[[index]]
+name = "Big"
+search_target = "name"
+
+[[index.definition]]
+dir = 'C:\Windows'
+
+[[index.definition]]
+dir = 'C:\Program Files'

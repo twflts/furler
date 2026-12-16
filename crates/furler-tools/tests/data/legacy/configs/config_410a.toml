@@ -1,0 +1,92 @@
+# 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+# ---- 4.10 の確認用 A: 領域ごとの色、入力欄の書体にない文字（確認後は、この区間を削除する） ----
+# 色は、領域ごとに別の色にする。 入力欄は Consolas（日本語の字形がない）。 日本語を入力して、OS が表示することを見る。
+[ui.input.font]
+face = ["Consolas"]
+size = 14
+
+[ui.input.colors]
+background = "#313244"
+foreground = "#F5E0DC"
+border = "#CBA6F7"
+label = "#89B4FA"
+
+[ui.list.colors]
+background = "#1E1E2E"
+foreground = "#CDD6F4"
+selected_background = "#7A3E9D"
+selected_foreground = "#FFFFFF"
+dim = "#7F849C"
+accent = "#89DCEB"
+mark = "#F9E2AF"
+
+[ui.status.colors]
+background = "#2A2A3C"
+foreground = "#A6E3A1"
+dim = "#94E2D5"
+accent = "#F38BA8"
+mark = "#FAB387"
+# ---- ここまで ----
+
+
+[[external]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[external]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[external]]
+name = "BareNotepad"
+exe = 'notepad'
+args = ["{path}"]
+
+[[external]]
+name = "MyTool"
+exe = 'mytool'
+args = ["{path}"]
+
+[keys.external]
+"C-A-1" = "EchoOne"
+"C-A-2" = "EchoMany"
+"C-A-3" = "CmdTest"
+"C-A-4" = "BareNotepad"
+"C-A-5" = "MyTool"
+
+[[index]]
+name = "Big"
+search_target = "name"
+
+[[index.definition]]
+dir = 'C:\Windows'
+
+[[index.definition]]
+dir = 'C:\Program Files'

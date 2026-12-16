@@ -1,0 +1,72 @@
+# 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+# ---- 4.8 の確認用 A: 再読み込みの前（見た目は既定。 確認後は、この区間を削除する） ----
+# ---- ここまで ----
+
+
+# ---- 位置の確認 C: 位置を保存し、タイトルバーも表示する（確認後は、この区間を削除する） ----
+[ui.window]
+remember_position = true
+title_bar = true
+# ---- ここまで ----
+
+[[external]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[external]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[external]]
+name = "BareNotepad"
+exe = 'notepad'
+args = ["{path}"]
+
+[[external]]
+name = "MyTool"
+exe = 'mytool'
+args = ["{path}"]
+
+[keys.external]
+"C-A-1" = "EchoOne"
+"C-A-2" = "EchoMany"
+"C-A-3" = "CmdTest"
+"C-A-4" = "BareNotepad"
+"C-A-5" = "MyTool"
+
+[[index]]
+name = "Big"
+search_target = "name"
+
+[[index.definition]]
+dir = 'C:\Windows'
+
+[[index.definition]]
+dir = 'C:\Program Files'

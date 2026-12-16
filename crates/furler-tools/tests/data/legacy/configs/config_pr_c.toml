@@ -1,0 +1,17 @@
+# 索引の対象のオプション（verify_index_options.ps1）。 %FURLER_PR_SHORT% は、スクリプトが設定する。
+default_index = "P"
+
+[[index]]
+name = "P"
+search_target = "name"
+
+# 設定 c: 存在しないディレクトリ（警告つきで無効）と、有効な定義。 他の定義は使われる（5.3）。
+[[index.definition]]
+dir = '%TEMP%\furler-v2\p\no-such-dir'
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\p\root'
+
+[ui]
+rows = 10
+close_on_blur = false

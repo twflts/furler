@@ -1,0 +1,26 @@
+# keybindings-modes 7.5 の実機の確認用（docs/verification/keybindings_notation_runbook.md）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+
+# 設定 c: defaults = "none"（Enter も外れる。 execute にキーがない警告が出る）
+[keys]
+defaults = "none"
+

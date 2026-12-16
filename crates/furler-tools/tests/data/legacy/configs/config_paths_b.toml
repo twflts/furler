@@ -1,0 +1,66 @@
+# 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
+default_index = "Zeta"
+
+# ---- paths の確認 B: 名前つきの形式の並び（確認後は、この区間を削除する） ----
+# 期待: F3 で、Zeta → Alpha → 日本語 の インデックス → Mid → Big の順に替わる（辞書順の Alpha 始まりではない）。 起動時の既定は Zeta
+[index.Zeta]
+paths = ['%TEMP%\furler-v2\t\tools']
+
+[index.Alpha]
+search_target = "path"
+paths = ['%TEMP%\furler-v2\t\docs']
+
+[index."日本語 の インデックス"]
+paths = ['%TEMP%\furler-v2\t\log']
+
+[index.Mid]
+paths = ['%TEMP%\furler-v2\t\amp']
+
+# ---- ここまで ----
+
+[ui]
+rows = 10
+close_on_blur = false
+
+# ---- 4.8 の確認用 A: 再読み込みの前（見た目は既定。 確認後は、この区間を削除する） ----
+# ---- ここまで ----
+
+
+[[external]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[external]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[external]]
+name = "BareNotepad"
+exe = 'notepad'
+args = ["{path}"]
+
+[[external]]
+name = "MyTool"
+exe = 'mytool'
+args = ["{path}"]
+
+[keys.external]
+"C-A-1" = "EchoOne"
+"C-A-2" = "EchoMany"
+"C-A-3" = "CmdTest"
+"C-A-4" = "BareNotepad"
+"C-A-5" = "MyTool"
+
+[index.Big]
+search_target = "name"
+[[index.Big.definition]]
+dir = 'C:\Windows'
+[[index.Big.definition]]
+dir = 'C:\Program Files'

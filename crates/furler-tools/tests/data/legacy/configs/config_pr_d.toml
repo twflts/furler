@@ -1,0 +1,14 @@
+# 索引の対象のオプション（verify_index_options.ps1）。 %FURLER_PR_SHORT% は、スクリプトが設定する。
+default_index = "P"
+
+[[index]]
+name = "P"
+search_target = "name"
+
+# 設定 d: 8.3 形式の短い名前で指定する（長い名前に展開される。 6.3）。
+[[index.definition]]
+dir = '%FURLER_PR_SHORT%'
+
+[ui]
+rows = 10
+close_on_blur = false

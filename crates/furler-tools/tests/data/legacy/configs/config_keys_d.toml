@@ -1,0 +1,33 @@
+# keybindings-modes 7.5 の実機の確認用（docs/verification/keybindings_notation_runbook.md）。
+default_index = "V2"
+
+[[index]]
+name = "V2"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[[index]]
+name = "V2Path"
+search_target = "path"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\t'
+
+[ui]
+rows = 10
+close_on_blur = false
+
+
+# 設定 d: 上書き、重複、不正な指定の警告
+[keys]
+"C-n" = "toggle_select"          # 既定の move_down を上書きする（警告なし）
+"C-k" = "move_up"                # C-K と値が異なる重複（どちらも無視。 keys.duplicate）
+"C-K" = "move_down"
+"C-z" = "none"                   # C-Z と値が同じ重複（1 つにまとめる。 警告なし）
+"C-Z" = "none"
+"Ctrl+A" = "move_up"             # + でつなぐ書き方（keys.chord_invalid）
+"C-m" = "executee"               # 未知の機能名（keys.action_unknown）
+"a" = "none"                     # 文字だけのキー（keys.printable_only）
+

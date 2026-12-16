@@ -1,0 +1,63 @@
+# 全体レビューの修正の実機の確認用（tests\gui\verify_review_fixes.ps1 が作る。 Restore で、元の設定に戻る）。
+default_index = "Paths"
+
+# ---- paths の確認 C: 誤りのある要素（確認後は、この区間を削除する） ----
+# 期待: 警告が 5 件（正規表現、相対パス、`*.exe`、存在しないパス、未定義の環境変数）。 tools の配下と plain.txt は出る。 警告は、パスの内容を含まない
+[index.Paths]
+paths = [
+  '%TEMP%\furler-v2\t\tools',
+  { type = "regex", pattern = 'tools' },
+  'relative\dir',
+  '*.exe',
+  '%TEMP%\furler-v2\t\no_such_directory',
+  '%NO_SUCH_VARIABLE%\x',
+  '%TEMP%\furler-v2\t\docs\furler_v2_plain.txt',
+]
+# ---- ここまで ----
+
+[ui]
+rows = 10
+close_on_blur = false
+
+# ---- 4.8 の確認用 A: 再読み込みの前（見た目は既定。 確認後は、この区間を削除する） ----
+# ---- ここまで ----
+
+
+[[external]]
+name = "EchoOne"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{path}"]
+
+[[external]]
+name = "EchoMany"
+exe = '%FURLER_TEST_BIN%\echoargs.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "CmdTest"
+exe = 'C:\Windows\System32\cmd.exe'
+args = ["/c", "{path}"]
+
+[[external]]
+name = "BareNotepad"
+exe = 'notepad'
+args = ["{path}"]
+
+[[external]]
+name = "MyTool"
+exe = 'mytool'
+args = ["{path}"]
+
+[keys.external]
+"C-A-1" = "EchoOne"
+"C-A-2" = "EchoMany"
+"C-A-3" = "CmdTest"
+"C-A-4" = "BareNotepad"
+"C-A-5" = "MyTool"
+
+[index.Big]
+search_target = "name"
+[[index.Big.definition]]
+dir = 'C:\Windows'
+[[index.Big.definition]]
+dir = 'C:\Program Files'

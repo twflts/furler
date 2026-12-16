@@ -1,0 +1,53 @@
+# Furler の設定（実行の確認。 actions）。 UTF-8。
+# 試験データ: %TEMP%\furler-v2\x（tests\gui\verify_actions.ps1 が作り、終わりに消す）。 実行ファイルは、echoargs.exe の複製だけである。
+default_index = "Run"
+
+[index.Run]
+search_target = "name"
+
+[[index.Run.definition]]
+dir = '%TEMP%\furler-v2\x\items'
+
+[[external]]
+name = "Tool"
+exe = '%TEMP%\furler-v2\x\tool\furler_x_tool.exe'
+args = ["{paths}"]
+
+[[external]]
+name = "Missing"
+exe = '%TEMP%\furler-v2\x\tool\furler_x_missing.exe'
+args = ["{path}"]
+
+[keys.external]
+"C-1" = "Tool"
+"C-2" = "Missing"
+
+# ---- ホットキー ----------------------------------------------------------
+# Win+A は、RegisterHotKey で登録できないため、キーボード フック（hook_keys）で受ける。
+# keys の Win+Ctrl+I は、フックが働かない場合（管理者権限のウィンドウが前面にあるとき）の予備。
+[hotkey]
+keys = ["W-C-i"]
+hook_keys = ["W-a"]
+
+# ---- 見た目 --------------------------------------------------------------
+# 配色は OS に合わせる（theme = "system"）。 余白は、各項目の最小値（0）にする。
+# 枠（border_width）は、既定の 1 のまま。 余白を 0 にしても、1 画素の枠が残る。
+[ui]
+theme = "system"
+
+[ui.window]
+title_bar = true
+padding = 0
+gap = 0
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+row_padding = 0
+line_spacing = 0
+
+[ui.status]
+row_padding = 0
+line_spacing = 0

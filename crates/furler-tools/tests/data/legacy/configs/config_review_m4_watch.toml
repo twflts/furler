@@ -1,0 +1,16 @@
+# Furler の設定（全体レビューの修正の確認 verify_review_m4.ps1。 監視、再読み込み、終了時の保存）。 UTF-8。
+# 試験データ: %TEMP%\furler-v2\m4\root（スクリプトが作り、終わりに消す）。 キーは既定のまま。
+default_index = "M4Watch"
+
+[[index]]
+name = "M4Watch"
+search_target = "name"
+
+[[index.definition]]
+dir = '%TEMP%\furler-v2\m4\root'
+
+[hotkey]
+keys = ["W-C-i"]
+
+[ui]
+close_on_blur = false
