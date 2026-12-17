@@ -11,8 +11,8 @@ use super::gdi::RunMeasure;
 use super::icons::{Icons, WM_APP_ICON};
 use super::paint::{paint_window, safe_label};
 use super::placement::{
-    current_bounds, current_position, ensure_positions_loaded, is_moving, monitor_of, outer_size,
-    remember_current_position, set_moving, sync_title_bar,
+    current_bounds, current_position, ensure_positions_loaded, is_moving, monitor_for_show,
+    monitor_of, outer_size, remember_current_position, set_moving, sync_title_bar,
 };
 use super::services::{Services, WM_APP_DIAG, WM_APP_LAUNCHED, WM_APP_RELOAD, WM_APP_RESULT};
 use super::shell_notify::{ShellNotify, WM_APP_SHELLNOTIFY, icons_changed};
@@ -34,8 +34,11 @@ use furler_core::keys::reload::AppliedState;
 use furler_core::search::mode::ModeState;
 use furler_core::ui::decor::HitSource;
 use furler_core::ui::fontcfg::Script;
+use furler_core::ui::geometry::{
+    PlacementSettings, resolve_position, resolve_width, rows_for_height,
+};
 use furler_core::ui::ime::{ImeState, UpdateDecision};
-use furler_core::ui::layout::{Layout, Placement, Rect, place_window, window_width};
+use furler_core::ui::layout::{Layout, Placement, Rect, compute_layout};
 use furler_core::ui::listmodel::ListModel;
 use furler_core::ui::notice::NoticeCenter;
 use furler_core::ui::rowfmt::Measure;
@@ -55,7 +58,7 @@ use windows_sys::Win32::System::Com::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CallWindowProcW, CreateWindowExW, DefWindowProcW, DispatchMessageW, ES_AUTOHSCROLL,
@@ -63,13 +66,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     HTCAPTION, HTCLIENT, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MSG, MoveWindow,
     PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, WM_ACTIVATE, WM_CHAR, WM_CLOSE,
-    WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
-    WM_ENDSESSION, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_HOTKEY, WM_KEYDOWN,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST,
-    WM_NCLBUTTONDBLCLK, WM_PAINT, WM_SETFONT, WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE,
-    WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW,
-    WS_POPUP, WS_VISIBLE,
+    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, WM_ACTIVATE, WM_CAPTURECHANGED,
+    WM_CHAR, WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED,
+    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
+    WM_EXITSIZEMOVE, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_PAINT, WM_SETFONT,
+    WM_SETTINGCHANGE, WM_SYSCHAR, WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WM_TIMER, WM_VSCROLL,
+    WNDCLASSW, WNDPROC, WS_CHILD, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 /// ポインタが、通知を求めたウィンドウのクライアント領域から出た（`TrackMouseEvent` の `TME_LEAVE`。 `winuser.h` の
@@ -207,6 +210,8 @@ pub fn relayout() {
         MoveWindow(edit, x, y, w, h, 1);
         InvalidateRect(hwnd, std::ptr::null(), 0);
     }
+    // バーの矩形が変わるため、`classic` の子ウィンドウを合わせる（`list-scrollbar/2.6`）。
+    super::scrollbar::sync();
 }
 
 /// 設定の再読み込みの後に、見た目を画面へ反映する。 ウィンドウを表示している場合は、大きさと位置も求め直す
@@ -216,6 +221,13 @@ pub fn apply_reloaded_look() {
     // 1 回だけの警告と、失敗による背景の素材の無効を、再読み込みで解除する（`ui/13.9`）。
     with_app(|a| {
         a.look.reset_warnings();
+        // 番号に該当するモニターがない警告を、再読み込みの後は、もう一度出せるようにする（`window-placement/3.4`）。
+        a.monitor_warned = false;
+        // スクロールバーの子ウィンドウを、設定に合わせて作り直せるようにする（`list-scrollbar/1.4`、`4.8`）。
+        a.scroll_failed = false;
+        a.scroll_synced = None;
+        super::scrollbar::end_drag(a);
+        a.scroll_hot = false;
         // 検索語と結果の対応は、再読み込みの後の検索で作り直す（インデックスの検索の対象が変わり得る）。
         a.hits.reset();
     });
@@ -291,8 +303,19 @@ enum Place {
 fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag>)> {
     // 外側の大きさは、現在のスタイルから求めるため、タイトルバーの設定を先に反映する。
     sync_title_bar();
-    let remember = with_app(|a| a.settings.ui.window.remember_position).unwrap_or(false);
-    let monitor = monitor_of(hwnd, how != Place::Fresh, remember && how == Place::Fresh);
+    let (remember, spec) = with_app(|a| {
+        (
+            a.settings.ui.window.remember_position,
+            a.settings.ui.window.placement,
+        )
+    })
+    .unwrap_or((false, PlacementSettings::default()));
+    // 表示の開始だけ、設定のモニターを選ぶ。 再読み込みと DPI の変更は、ウィンドウ自身のモニターのまま（要件 6.1、6.3）。
+    let (monitor, number_missing) = if how == Place::Fresh {
+        monitor_for_show(hwnd, spec.monitor, remember)
+    } else {
+        (monitor_of(hwnd, true, false), false)
+    };
     let (work, dpi) = (monitor.work, monitor.dpi);
     let current = (how != Place::Fresh)
         .then(|| current_position(hwnd))
@@ -300,13 +323,30 @@ fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag
     let planned = with_app(|a| {
         let dpi_changed = a.dpi != dpi;
         a.dpi = dpi;
-        let diags = if dpi_changed || a.fonts.is_none() {
+        let mut diags = if dpi_changed || a.fonts.is_none() {
             a.rebuild_resources()
         } else {
             Vec::new()
         };
-        a.layout.width = window_width(work.width(), dpi);
+        // 番号に該当するモニターがない警告は、設定の再読み込みまで、繰り返さない（要件 3.4）。
+        if number_missing && !a.monitor_warned {
+            a.monitor_warned = true;
+            diags.push(Diag::new(UiDiag::MonitorUnavailable, Detail::None));
+        }
+        a.layout.width = resolve_width(spec.width, work.width(), dpi);
         let lw = label_width(a);
+        // 一覧の行数は、`height` が画素か割合のとき、指定の高さから換算する。 一覧以外の高さは、行数 0 の配置の高さで、
+        // 入力ボックスの下のメッセージの行を含めない（要件 4.4、4.8）。
+        let fixed_height = compute_layout(&a.metrics, a.layout.width, lw, 0, false).height;
+        a.rows_shown = rows_for_height(
+            spec.height,
+            work.height(),
+            dpi,
+            fixed_height,
+            a.metrics.row_h,
+            a.settings.ui.rows,
+        );
+        a.list.set_rows(usize::from(a.rows_shown));
         a.layout = a.compute_layout(a.layout.width, lw);
         let size = outer_size(hwnd, (a.layout.width, a.layout.height), dpi);
         let placement = match (how, current) {
@@ -324,7 +364,7 @@ fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag
                 .and_then(|id| a.positions.get(id))
                 .filter(|_| remember)
                 .map_or_else(
-                    || place_window(work, size.0, size.1),
+                    || resolve_position(spec.left, spec.top, work, size, dpi),
                     |saved| to_placement(saved, work, dpi, size),
                 ),
         };
@@ -436,6 +476,9 @@ pub fn hide_window() {
             // 離脱の通知の要求が消える場合に備え、次の移動で、要求し直す。
             a.pointer = None;
             a.pointer_tracked = false;
+            // ドラッグの途中で隠したとき、ドラッグをやめる（一覧の位置は保つ）。
+            super::scrollbar::end_drag(a);
+            a.scroll_hot = false;
         });
         effects::save_history();
     }
@@ -501,13 +544,25 @@ fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
     let x = i32::from((lparam & 0xFFFF) as i16);
     let y = i32::from(((lparam >> 16) & 0xFFFF) as i16);
     let Some((changed, track)) = with_app(|a| {
-        if !a.settings.ui.hover_enabled() {
+        let bar_active = super::scrollbar::modern_active(a);
+        if !a.settings.ui.hover_enabled() && !bar_active {
             return (false, false);
         }
         let before = a.hovered_row();
+        let hot_before = a.scroll_hot;
         a.pointer = Some((x, y));
+        // `modern` のバーの上にある間と、ドラッグの間は、つまみを濃く、広く描く。 ドラッグは、つまみの位置に追従する。
+        let dragged = super::scrollbar::drag_to(a, y);
+        let on_bar = bar_active && {
+            let bar = super::scrollbar::list_areas(a).bar;
+            x >= bar.left && x < bar.right && y >= bar.top && y < bar.bottom
+        };
+        a.scroll_hot = a.scroll_drag.is_some() || on_bar;
         let track = !std::mem::replace(&mut a.pointer_tracked, true);
-        (a.hovered_row() != before, track)
+        (
+            a.hovered_row() != before || a.scroll_hot != hot_before || dragged,
+            track,
+        )
     }) else {
         return;
     };
@@ -535,7 +590,9 @@ fn on_mouse_leave() {
         a.pointer_tracked = false;
         let before = a.hovered_row();
         a.pointer = None;
-        before.is_some()
+        // ドラッグの間は、マウスを捕捉しているため、離脱の通知は届かない。 届いたときは、バーの上でなくなった。
+        let was_hot = std::mem::replace(&mut a.scroll_hot, a.scroll_drag.is_some());
+        before.is_some() || was_hot != a.scroll_hot
     })
     .unwrap_or(false);
     if changed {
@@ -546,13 +603,29 @@ fn on_mouse_leave() {
 fn on_mouse(hwnd: HWND, lparam: LPARAM, double: bool) {
     let x = i32::from((lparam & 0xFFFF) as i16);
     let y = i32::from(((lparam >> 16) & 0xFFFF) as i16);
+    // `modern` のバーの上のクリック（つまみのドラッグ、空き部分）。 行のクリックにしない（`list-scrollbar/3.6`）。
+    if let Some((on_bar, dragging)) = with_app(|a| super::scrollbar::on_button_down(a, x, y))
+        && on_bar
+    {
+        if dragging {
+            // SAFETY: このスレッドのウィンドウ。 ボタンを離すまで、ポインタがバーの外へ出ても、移動を受け取る（`3.1`）。
+            unsafe { SetCapture(hwnd) };
+        }
+        if let Some(edit) = with_app(|a| a.edit) {
+            // SAFETY: このスレッドのウィンドウ。 バーの操作の後も、入力欄にフォーカスを置く（`3.5`）。
+            unsafe { SetFocus(edit) };
+        }
+        effects::redraw();
+        return;
+    }
     let hit = with_app(|a| {
-        let l = a.layout;
         // 方法の一覧の間は、クリックとダブルクリックを無視する（`ui/3.16`）。
         if a.method_choice.is_some() {
             return None;
         }
-        let row = furler_core::ui::layout::row_at(l.list, a.metrics.row_h, x, y)?;
+        let areas = super::scrollbar::list_areas(a);
+        // バーの上のクリックは、行のクリック（現在の候補の変更、実行）にしない（`list-scrollbar/3.6`）。
+        let row = furler_core::ui::layout::row_at(areas.rows, a.metrics.row_h, x, y)?;
         a.list.click(row)
     })
     .flatten();
@@ -731,6 +804,25 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_MOUSEWHEEL => {
             on_wheel(wparam);
+            0
+        }
+        WM_LBUTTONUP => {
+            // ドラッグを終える。 捕捉の解除は、`WM_CAPTURECHANGED` でも、ドラッグをやめる。
+            if with_app(super::scrollbar::end_drag).unwrap_or(false) {
+                // SAFETY: このスレッドが捕捉したマウスを解放する。
+                unsafe { ReleaseCapture() };
+                effects::redraw();
+            }
+            0
+        }
+        WM_CAPTURECHANGED => {
+            if with_app(super::scrollbar::end_drag).unwrap_or(false) {
+                effects::redraw();
+            }
+            0
+        }
+        WM_VSCROLL => {
+            super::scrollbar::on_vscroll(wparam, lparam);
             0
         }
         WM_ACTIVATE => {
@@ -1200,6 +1292,14 @@ pub fn run(startup: Startup) -> i32 {
         hook: HookService::new(WinHookApi::new(hwnd)),
         positions: PositionTable::default(),
         positions_loaded: false,
+        rows_shown: settings.ui.rows,
+        monitor_warned: false,
+        scroll_bar: None,
+        scroll_synced: None,
+        scroll_tracking: false,
+        scroll_failed: false,
+        scroll_drag: None,
+        scroll_hot: false,
         flash_left: 0,
         modal: false,
         layout: Layout::default(),

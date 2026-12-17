@@ -5,6 +5,16 @@ Furler の主な変更は、このファイルに記録する。
 英語版は [CHANGELOG.md](CHANGELOG.md) である。
 
 
+## [0.2.1] - 未公開
+
+### 追加
+
+- `[ui.window.placement]` で、ウィンドウを表示するモニター、大きさ、位置を指定できる。 `monitor`（`"active"`、`"cursor"`、または番号）、`width`、`height`、`left`、`top`（画素、`"60%"` のような割合、`"auto"`、`"center"`）である。 `height` を画素または割合で指定すると、一覧の行数が決まる。 この設定を書かない場合の表示は、従来と同じである。
+- `furler-inspect.exe --monitors` で、接続しているモニターを、`monitor` に指定できる番号とともに一覧にできる。
+- `furler-report` が、新しい 5 つの設定を表示する。
+- `[ui.list] scrollbar = true` で、結果の件数が行数を超える間、一覧の右端に縦のスクロールバーを表示する。 `classic` は Windows 標準のバー、`modern` は細い自前のバーである。 既定は `false` である。
+
+
 ## [0.2.0] - 2026-12-16
 
 この版は、設定ファイルの構成を組み替える。 **破壊的な変更である。 Furler 0.2.0 は、古い設定の名前を読まない。** 全項目の一覧は、README の「0.1.x からの移行」を参照する。
@@ -37,7 +47,10 @@ Furler の主な変更は、このファイルに記録する。
 - 決まった語から選ぶ値は、すべての設定で、大文字と小文字、前後の空白を区別しない。 `face` と `cjk_face` は、フォント名を文字列でも配列でも書ける。
 
 
-## [0.1.1] - 2026-12-15
+## 0.1.1 - 2026-12-15
+
+この版は、公開していない。 変更は、0.2.0 に含まれる。
+
 
 ### 変更
 
@@ -145,6 +158,6 @@ Furler の主な変更は、このファイルに記録する。
 最初の公開版である。 [README_ja.md](README_ja.md) を参照する。
 
 
-[0.2.0]: https://github.com/twflts/furler/compare/0.1.1...0.2.0
-[0.1.1]: https://github.com/twflts/furler/compare/0.1...0.1.1
+[0.2.1]: https://github.com/twflts/furler/compare/0.2.0...0.2.1
+[0.2.0]: https://github.com/twflts/furler/compare/0.1...0.2.0
 [0.1.0]: https://github.com/twflts/furler/releases/tag/0.1

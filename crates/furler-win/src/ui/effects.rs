@@ -123,6 +123,7 @@ pub fn redraw() {
         // SAFETY: ウィンドウが破棄済みなら、失敗するだけ。
         unsafe { InvalidateRect(h, std::ptr::null(), 0) };
     }
+    super::scrollbar::sync();
 }
 
 /// 背景のスレッドの診断を取り込む。
@@ -866,7 +867,8 @@ pub fn reload() {
                     new.indexes.indexes.len(),
                     new.indexes.default,
                 );
-                a.list.set_rows(usize::from(new.ui.rows));
+                a.rows_shown = new.ui.rows;
+                a.list.set_rows(usize::from(a.rows_shown));
                 a.ime.set_live(new.ui.ime_live);
                 a.settings = new.clone();
                 a.selection.clear();

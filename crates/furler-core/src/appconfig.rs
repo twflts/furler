@@ -355,7 +355,7 @@ mod tests {
                 }
                 count += 1;
             }
-            assert_eq!(count, 22, "the number of TOML examples");
+            assert_eq!(count, 25, "the number of TOML examples");
         }
     }
 

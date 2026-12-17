@@ -159,6 +159,23 @@ pub struct App {
     pub positions: PositionTable,
     /// 保存した位置を読み込んだか（無効の間は読まない）。
     pub positions_loaded: bool,
+    /// 実際に表示する候補の行数。 `height` が自動のときは `[ui.list] rows`、画素と割合のときは、その高さから換算した値
+    /// （`plan_placement` が更新する。 設定の再読み込みで、設定の行数に戻す。 `window-placement/4.3`）。
+    pub rows_shown: u8,
+    /// 番号に該当するモニターがない警告を、表示したか（設定の再読み込みまで、繰り返さない。 `window-placement/3.4`）。
+    pub monitor_warned: bool,
+    /// `classic` のスクロールバー（OS の標準の部品）の子ウィンドウ（`list-scrollbar`）。 作っていないとき `None`。
+    pub scroll_bar: Option<HWND>,
+    /// 子ウィンドウに反映済みの内容（同じ内容を、`SetScrollInfo` で繰り返し送らないため）。
+    pub scroll_synced: Option<super::scrollbar::Synced>,
+    /// つまみをドラッグしている間（`SB_THUMBTRACK` から `SB_ENDSCROLL` まで）。 ドラッグの途中で位置を送り直さない。
+    pub scroll_tracking: bool,
+    /// 子ウィンドウを作れなかった（設定の再読み込みまで、作り直さない）。
+    pub scroll_failed: bool,
+    /// `modern` のバーのつまみをドラッグしている間の、つまみの上端からの押した位置（画素）。
+    pub scroll_drag: Option<i32>,
+    /// ポインタが `modern` のバーの上にある、またはドラッグしている（つまみを濃く、広く描く）。
+    pub scroll_hot: bool,
     /// 点滅の残り回数。
     pub flash_left: u32,
     /// 確認のダイアログなどを表示している間は、`close_on_blur` を無視する。
@@ -231,7 +248,12 @@ impl App {
         if self.list.shows_no_matches() || self.method_choice.is_some() {
             return None;
         }
-        let rel = furler_core::ui::layout::row_at(self.layout.list, self.metrics.row_h, x, y)?;
+        let rel = furler_core::ui::layout::row_at(
+            super::scrollbar::list_areas(self).rows,
+            self.metrics.row_h,
+            x,
+            y,
+        )?;
         let abs = self.list.visible().start.checked_add(rel)?;
         (abs < self.list.visible().end).then_some(abs)
     }
@@ -416,7 +438,7 @@ impl App {
             &self.metrics,
             width,
             label_w,
-            u32::from(self.settings.ui.rows),
+            u32::from(self.rows_shown),
             self.message_line().is_some(),
         )
     }
@@ -625,7 +647,7 @@ impl App {
                 }
             })
             .collect();
-        let list = ListModel::with_count(usize::from(self.settings.ui.rows), rows.len(), current);
+        let list = ListModel::with_count(usize::from(self.rows_shown), rows.len(), current);
         self.method_choice = Some(MethodChoice {
             rows,
             list,

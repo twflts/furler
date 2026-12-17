@@ -13,6 +13,7 @@ use furler_core::ui::layout::{Layout, Rect};
 use furler_core::ui::layout::{focus_line_rect, sections, selection_indicator_rect};
 use furler_core::ui::rowfmt::{Content, Format, LineSource, Piece, RowData, layout_line, role_of};
 use furler_core::ui::safe_text::Style;
+use furler_core::ui::scrollbar::{THUMB_MIX_ACTIVE_PERCENT, THUMB_MIX_REST_PERCENT};
 use furler_core::ui::style::{Backdrop, Opacities, text_accent};
 use furler_core::ui::textstyle::Attrs;
 use furler_core::ui::theme::{Palette, Rgb};
@@ -375,7 +376,7 @@ fn paint_rows(app: &mut App, hdc: HDC, l: &Layout) {
         Some(choice) => (choice.list.visible(), choice.list.current_index()),
         None => (app.list.visible(), app.list.current_index()),
     };
-    let rows = usize::from(app.settings.ui.rows);
+    let rows = usize::from(app.rows_shown);
     if app.method_choice.is_none() && app.list.shows_no_matches() {
         let c = app.palette.dim;
         if let Some(tf) = typeface_of(app, Area::List) {
@@ -395,6 +396,8 @@ fn paint_rows(app: &mut App, hdc: HDC, l: &Layout) {
         return;
     }
     let row_format = app.settings.row_format.clone();
+    // バーを出している間は、行の領域を、バーの幅の分だけ狭める（`list-scrollbar/2.3`）。
+    let row_area = super::scrollbar::list_areas(app).rows;
     // 内側の要素の角の半径と、ポインタの下の行（ハイ コントラストでは、選択と区別できないため塗らない。 `ui/16.4`、`16.5`）。
     let corner = app.settings.ui.item_corner_px(app.dpi);
     let hover = if app.settings.ui.hover_enabled() && !high_contrast() {
@@ -409,9 +412,9 @@ fn paint_rows(app: &mut App, hdc: HDC, l: &Layout) {
         }
         let top = l.list.top + i32::try_from(r).unwrap_or(0) * m.row_h;
         let area = Rect {
-            left: l.list.left,
+            left: row_area.left,
             top,
-            right: l.list.right,
+            right: row_area.right,
             bottom: top + m.row_h,
         };
         let selected = current == Some(abs);
@@ -478,6 +481,25 @@ fn paint_rows(app: &mut App, hdc: HDC, l: &Layout) {
             paint_lines(app, hdc, &row_format, &data, area, &style);
         });
     }
+}
+
+/// `modern` のバーのつまみを、丸い角で描く（トラックは描かない。 `list-scrollbar/4.3`）。 色は、一覧の背景に文字の色を混ぜた色
+/// （静止時 35 %、ホバーとドラッグの間 60 %）。 ハイ コントラストの間は、システムの文字の色。 不透明に塗る（背景の素材の上でも識別できる。 `4.6`）。
+fn paint_scrollbar(app: &App, hdc: HDC, list_bg: Rgb, list_fg: Rgb) {
+    let Some(rect) = super::scrollbar::thumb_rect(app) else {
+        return;
+    };
+    let color = if high_contrast() {
+        super::gdi::sys_colors().window_text
+    } else {
+        let percent = if app.scroll_hot {
+            THUMB_MIX_ACTIVE_PERCENT
+        } else {
+            THUMB_MIX_REST_PERCENT
+        };
+        furler_core::ui::wincolor::mix(list_bg, list_fg, percent)
+    };
+    surface_rounded(hdc, win_rect(rect), color, 100, rect.width() / 2);
 }
 
 /// ウィンドウ全体を描く。 `hdc` は、`BeginPaint` の DC。 子ウィンドウ（入力欄）の領域は、`WS_CLIPCHILDREN` により、描かれない。
@@ -725,6 +747,7 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
         });
     }
     paint_rows(app, mem, &l);
+    paint_scrollbar(app, mem, style.list.bg, style.list.fg);
     let info = app.status_info();
     let status_format = app.settings.status_format.clone();
     app.palette = style.status;

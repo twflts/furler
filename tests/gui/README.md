@@ -14,6 +14,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - `verify_ui_transparency.ps1`: ウィンドウの透過（`[ui.backdrop] type = "transparent"`、`"layered"`）の実機の確認。 縞の補助のウィンドウを Furler の背後に置き、撮影した画像の画素で、透け方、文字の不透明、クリックの届き先を判定する。 設定は `configs/config_transparency_*.toml`、手順は `docs/verification/ui_transparency_runbook.md`
 - `verify_ui_wincolor.ps1`: Windows の色への追従（`windows_accent` など、割合、棒）の実機の確認。 選択した行と棒の色、選択した行の不透明度（mica）、ポインタの下の行の塗りを、撮影した画像の画素で判定する。 設定は `configs/config_wincolor_*.toml`、手順は `docs/verification/ui_windows_colors_runbook.md`
 - `probe_system_colors.ps1`: Windows の色（`GetSysColor`、`DwmGetColorizationColor`、レジストリ、`UISettings`）を、読み取るだけで記録する補助。 `-Label` を変えて 3 回実行し、実行の間に、設定アプリで色を手作業で変える。 結果は `dist/verify/colors/<日時>_<Label>/colors.csv`
+- `probe_monitors.ps1`: モニターの番号（`\\.\DISPLAYn`）を、読み取るだけで記録する補助（仕様 `window-placement`）。 `-Identify` で、各モニターに番号を表示し、設定アプリの「識別」の番号と見比べる。 結果は `dist/verify/monitors/<日時>/monitors.csv`
 - `verify_template.md`、`verify_gui_checklist.md`: 手作業の記録の書式と、確認の一覧
 - 判定: `scripts/check_gui_evidence.py`。 その試験: `tests/scripts/test_check_gui_evidence.py`
 
@@ -172,6 +173,28 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 - ST-B9: 背景の素材から、素材なしに戻すと、最初の撮影と同じ見た目になる。 判定: `same_list`。 既定のケースの並び（最初と最後が a）のときだけ。 絞ったときは `MANUAL`
 - 手作業: ST-LOOK（角、素材、配色、非アクティブ、検索語の選択）
+
+ウィンドウの配置（`verify_window_placement.ps1`。 仕様 window-placement）:
+
+- 設定の基準は `configs/config_wp_base.toml`。 スクリプトが、ケースごとに `[ui.window.placement]` などを足して、設定ファイルにする。 実行の前に、Furler を終了する。 モニターを 2 台以上つないだ状態で実行すると、cursor と番号の指定も確かめる
+- 判定は、ウィンドウの矩形の測定（`checks.csv`）。 画像は使わない。 期待値は、モニターの作業領域とウィンドウの DPI から、スクリプトが求める
+- WP-DEFAULT、WP-PIXELS、WP-PERCENT: 既定、画素、割合の幅と位置。 WP-HEIGHT-PX、WP-ROWS、WP-HEIGHT-ROWS: 高さと行数（`rows` は、高さの指定のとき使わない）
+- WP-RELOAD: 表示中の再読み込みで、幅が変わる。 WP-NUMBER、WP-CURSOR: 番号とカーソルのモニター（WP-CURSOR は 2 台以上のとき。 1 台のときは `MANUAL`）
+- WP-MISSING、WP-MISSING-RELOAD: 該当しない番号で、警告 `ui.monitor_unavailable` が、再読み込みまで 1 回。 WP-INSPECT: `dist\bin\test\furler-inspect.exe --monitors` の出力が、列挙したモニターと一致する（ビルドは `build\build_run.ps1 -Step TestTools`）
+- WP-TITLEBAR: `title_bar = true` と `false` で、内容（クライアント領域）の大きさが同じで、`width` と `height` どおり。 全体がタイトルバーの分だけ高い
+- WP-REMEMBER、WP-REMEMBER-SIZE、WP-REMEMBER-OFF: 位置の保存（`remember_position = true`）。 余白のドラッグで動かした位置が、次の表示で `left`、`top` より優先する。 大きさは、保存せず、設定から求める。 `false` に戻すと、`left`、`top` の位置に戻る。 `window_pos.toml` は、退避して、終わりに戻す。 ドラッグの移動量が期待と違うときは、前提を作れず、3 項目とも `MANUAL`
+- 手作業: WP-DPI（DPI の異なるモニター。 WP-NUMBER の幅が DPI 倍であることで確かめる）
+- モニターの番号と設定アプリの番号の対応は、`probe_monitors.ps1 -Identify` で確かめる
+
+一覧のスクロールバー（`verify_list_scrollbar.ps1`。 仕様 list-scrollbar）:
+
+- 設定は、`configs/config_wp_base.toml` の末尾に、ケースの本文（`rows` と `scrollbar`。 External Launcher の確認では、`exe` の方法を `open`、`Notepad`、`Calc` の 3 つにする設定）を足したもの。 実行の前に、Furler を終了する。 検索語は、`a`（結果が 2 件以上）、`furler_runapp`（1 件）、`furler_ui_app`（12 件）。 約 2 分。 実行中は、マウスとキーボードに触れない。 クリップボードは、上書きされる（選択中の候補の確認に使う）
+- 表示と設定: LS-OFF、LS-CLASSIC-SHOWN、LS-CLASSIC-HIDDEN、LS-CLASSIC-POS、LS-RELOAD、LS-MODERN-NOCHILD は `checks.csv`。 `classic` のバーは、`SCROLLBAR` 子ウィンドウの有無、表示、位置、`GetScrollPos` で測る。 LS-MODERN-SHOWN、LS-MODERN-HIDDEN は、`modern` のつまみの描画（バーあり、なしの撮影を比べる。 判定: `diff_list`、`same_list`）
+- `classic` の操作（`rows = 3`、結果 12 件）: LS-CLASSIC-ARROW（下の矢印で 1 行）、LS-CLASSIC-TRACK（つまみの下の空き部分で 3 行）、LS-CLASSIC-THUMB（つまみのドラッグ。 下へ動かすと進み、戻すと戻る）、LS-CLASSIC-WHEEL-LIST、LS-CLASSIC-WHEEL-BAR（一覧の上とバーの上のホイール）。 つまみの位置は、`GetScrollBarInfo` で得る（得られなければ、範囲、ページ、位置から求める）。 判定は、`GetScrollPos`
+- `modern` の操作（`rows = 3`、結果 12 件）: LS-MODERN-THUMB、LS-MODERN-TRACK、LS-MODERN-WHEEL-LIST、LS-MODERN-WHEEL-BAR。 OS にバーの位置を問い合わせられないため、バーなし（`scrollbar = false`）との画像の差からバーの位置を求め、一覧の行の領域の画像が、操作の前後で 300 画素以上変わることで、動いたと判定する。 バーの位置を求められないときは、5 項目とも `MANUAL`
+- LS-CLASSIC-STABLE、LS-MODERN-STABLE: 操作の後も、ウィンドウが動かず、フォーカスが入力欄にあり、検索語と選択中の候補が変わらない（候補は、`copy_path` でクリップボード経由で読む）
+- LS-EXTERNAL-CLASSIC、LS-EXTERNAL-MODERN: External Launcher の方法の一覧（`C-Tab`。 方法は 3 つ、`rows = 1`）に、バーが出る。 `classic` は子ウィンドウ、`modern` は撮影の差（`diff_list`）。 Ctrl の送信が効かないときは `MANUAL`
+- 手作業: LS-LOOK（見た目。 `classic` のダークでの見え方、ハイ コントラスト、背景の素材、DPI の異なるモニター）
 
 文字の装飾（`verify_ui_decor.ps1`。 要件 ui/4.4、8.3、14）:
 

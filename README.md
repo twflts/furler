@@ -445,6 +445,66 @@ The "some folders cannot be read" warning does not show folder paths. The log ke
 - When the Furler theme is dark, the title bar uses dark colors. With high contrast, it follows the colors of the OS
 
 
+#### Window size, position, and monitor
+
+`[ui.window.placement]` specifies the monitor on which the window appears, the size of the window, and its position. If you write nothing, the window appears as before: on the monitor of the active window, at half the width of the work area, centered horizontally, and with its top edge at 20 % of the work area height.
+
+| Key       | Description                                                                           | Default    |
+|-----------|---------------------------------------------------------------------------------------|------------|
+| `monitor` | Monitor on which to show the window (`"active"`, `"cursor"`, or a number such as `2`) | `"active"` |
+| `width`   | Width of the window (`"auto"`, a pixel value, or a percentage such as `"60%"`)        | `"auto"`   |
+| `height`  | Height of the window (`"auto"`, a pixel value, or a percentage such as `"50%"`)       | `"auto"`   |
+| `left`    | Left edge of the window (`"center"`, a pixel value, or a percentage such as `"10%"`)  | `"center"` |
+| `top`     | Top edge of the window (`"center"`, a pixel value, or a percentage such as `"20%"`)   | `"20%"`    |
+
+- `monitor`: `"active"` is the monitor of the foreground window when you call Furler. `"cursor"` is the monitor that has the mouse cursor (if Furler cannot get the cursor position, it uses `"active"`). A number `N` is the monitor whose display device name is `\\.\DISPLAYN`. The number is not always the same as the number that Windows shows in Settings > System > Display > Identify, and the primary monitor is not always number 1. Check the numbers with `furler-inspect.exe --monitors` (see below). If no monitor has the number, Furler uses the monitor of the active window and shows a warning once (until you reload the settings)
+- `width`: `"auto"` is 50 % of the work area width, within 640 to 1,100 pixels at 96 DPI. A pixel value (320 to 7,680) is in pixels at 96 DPI, and Furler scales it to the DPI of the monitor. A percentage (20 % to 100 %) is a percentage of the work area width
+- `height`: `"auto"` shows `[ui.list] rows` rows in the list (default 10). A pixel value (1 to 16,384, at 96 DPI) or a percentage (1 % to 100 % of the work area height) sets the number of rows in the list to the number that fits: Furler subtracts the height of the other parts (the input box, the status row, the padding, and the gaps) from the height, divides by the height of one row, and rounds down (1 to 30 rows). `rows` is not used then, and the window can be shorter than the specified height by less than one row. With the title bar (`title_bar = true`) and while the message line under the input box is shown, the specified height does not include them
+- `left` and `top`: `"center"` centers the window in the work area. A pixel value (0 to 16,384, at 96 DPI) is the distance from the left (top) edge of the work area. A percentage (0 % to 100 %) is a percentage of the work area width (height) from that edge
+- Write a percentage as a string of 1 to 3 digits and `%`, such as `"60%"`. Decimals (`"12.5%"`) and spaces (`"60 %"`) are invalid. Words are not case-sensitive, and spaces around them are ignored
+- A window that is larger than the work area, or that sticks out of it, is moved and shrunk to fit. An invalid value is reported as a warning, and only that item returns to its default
+- With `remember_position = true`, the position that you saved for that monitor takes priority over `left` and `top`. Furler does not save the size
+- When you reload the settings while the window is shown, Furler recalculates the size and keeps the position to which you moved the window
+
+Example: show a wide window near the top of the monitor that has the mouse cursor.
+
+```toml
+[ui.window.placement]
+monitor = "cursor"
+width = "60%"
+height = "50%"
+top = "10%"
+```
+
+Example: a fixed size at the center of monitor 2.
+
+```toml
+[ui.window.placement]
+monitor = 2
+width = 900
+height = 600
+top = "center"
+```
+
+
+#### List scrollbar
+
+`[ui.list] scrollbar = true` shows a vertical scrollbar at the right edge of the list of results. The default is `false` (no scrollbar), and the list looks and works as before.
+
+- The bar appears only while the number of results is larger than the number of rows that the list shows (`[ui.list] rows`, or the number that follows from `[ui.window.placement] height`). While all results fit, no bar appears and the rows keep their width. The same applies to the list of methods in External Launcher mode
+- The length of the thumb shows how much of the results the list shows, and the position of the thumb shows where you are. The thumb is never shorter than 16 pixels at 96 DPI
+- You can drag the thumb, click the empty part of the bar (the list moves by the number of rows that it shows), and turn the mouse wheel over the bar (the same amount as over the list). These operations do not change the current result, and the keyboard focus stays in the input box
+- `"classic"` shows the standard Windows scrollbar, with arrow buttons (an arrow moves the list by one row), and uses the OS theme for its colors. The bar does not follow the dark theme of Furler
+- `"modern"` shows a thin bar without arrows (8 pixels wide at 96 DPI). Furler draws it: a thumb with rounded ends, in a color between the list background and the text color. The thumb becomes darker and wider while the pointer is over the bar or while you drag it. With high contrast, the thumb uses the text color of the OS
+- Windows has no standard scrollbar in the Windows 11 style, so Furler draws the bar of `"modern"` itself
+- After you reload the settings, Furler changes the bar without a restart
+
+```toml
+[ui.list]
+scrollbar = true
+```
+
+
 #### Styles
 
 `[ui] style` selects a set of default appearance values. `"modern"` looks close to Windows 11, and `"classic"` is the conventional look. The default is `"modern"`. Write `style = "classic"` to return to the conventional look.
@@ -1198,12 +1258,14 @@ furler-report.exe --out report.txt
 furler-inspect.exe
 furler-inspect.exe %LOCALAPPDATA%\Furler\history.bin
 furler-inspect.exe %LOCALAPPDATA%\Furler\idx_0123456789abcdef.snap --top-dirs --ext --limit 20
+furler-inspect.exe --monitors
 ```
 
 - No arguments: finds the snapshots and the history in `%LOCALAPPDATA%\Furler` and lists the kind, size, version, item count, and verification result
 - With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value (`--list` shows the entries with the most recent run first). For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
 - Common: `--limit <N>` (number of rows in a list; default 50; 0 for unlimited) and `--out <file>` (writes to a UTF-8 file)
 - `--migrate-config <old file>`: converts a 0.1.x settings file to the new syntax (see "Migrating from version 0.1.x"). It cannot be combined with the options above
+- `--monitors`: lists the connected monitors in ascending order of number: the number `N` (the display device name `\\.\DISPLAYN`), whether it is the primary monitor, the position and size of the screen and of the work area (in pixels), and the DPI (with the scaling percentage). The number is the one to write in `[ui.window.placement] monitor`. It cannot be combined with a file or the options above, and it does not show the identifiers of the monitor hardware
 - While Furler runs, the saved files may be rewritten. To check the contents, copy the file elsewhere and specify the copy
 - Control characters and zero-width characters are shown made visible, such as `‹U+200B›`
 

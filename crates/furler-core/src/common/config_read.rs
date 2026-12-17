@@ -79,6 +79,15 @@ pub enum Item<'a> {
     Other,
 }
 
+/// `Section::get_parsed` に渡す値。 `toml` の型を、この module の外へ公開しないための薄い列挙である。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawValue<'a> {
+    Int(i64),
+    Str(&'a str),
+    /// 整数と文字列以外（真偽値、小数、日時、配列、表）。
+    Other,
+}
+
 /// 設定の 1 つの表（セクション）。
 #[derive(Debug)]
 pub struct Section<'a> {
@@ -415,6 +424,29 @@ impl<'a> Section<'a> {
         }
     }
 
+    /// 値を呼び出し側が解釈する項目。 省略は、警告なしの `None`。 `parse` が `None` を返した値
+    /// （型の誤り、範囲外、未知の形式）は、その項目だけを `None` にして、`config.invalid_value` を警告する。
+    /// 整数でも文字列でもない値（真偽値、小数、配列、表）は、`RawValue::Other` として渡す。
+    pub fn get_parsed<T>(
+        &self,
+        key: &str,
+        parse: impl FnOnce(RawValue<'_>) -> Option<T>,
+        bag: &mut DiagBag,
+    ) -> Option<T> {
+        let p = self.mark(key);
+        let raw = match self.get(key) {
+            None => return None,
+            Some(Value::Integer(n)) => RawValue::Int(*n),
+            Some(Value::String(s)) => RawValue::Str(s),
+            Some(_) => RawValue::Other,
+        };
+        let parsed = parse(raw);
+        if parsed.is_none() {
+            self.invalid(&p, bag);
+        }
+        parsed
+    }
+
     /// 固定の語彙の列挙値の項目。 前後の空白を除き、ASCII の大文字と小文字を区別せずに、`names` と照合する
     /// （`config-redesign/11.1`）。 省略は `None`（警告なし）。 文字列でない値と、未知の名前は、その項目だけを
     /// `None`（呼び出し側が既定値にする）にして、`config.invalid_value` を出す（`11.5`）。
@@ -662,6 +694,52 @@ mod tests {
         assert_eq!(s.get_opt_int("b", 0..=8, &mut bag), None);
         assert_eq!(s.get_opt_int("c", 0..=8, &mut bag), None);
         assert_eq!(bag.all().len(), 2);
+    }
+
+    /// window-placement/1.2: 呼び出し側の解釈で読む。 省略は警告なし。 解釈できない値は、その項目だけ `None` にして警告する。
+    #[test]
+    fn window_placement_1_2_get_parsed_passes_raw_values_and_warns_on_rejection() {
+        let (d, _) = doc("i = 5\ns = \"abc\"\nb = true\nf = 1.5\na = [1]\nbad = 9\n");
+        let mut bag = DiagBag::new();
+        let s = d.root();
+        let describe = |raw: RawValue<'_>| match raw {
+            RawValue::Int(n) => Some(format!("int {n}")),
+            RawValue::Str(t) => Some(format!("str {t}")),
+            RawValue::Other => Some("other".to_string()),
+        };
+        assert_eq!(
+            s.get_parsed("i", describe, &mut bag).as_deref(),
+            Some("int 5")
+        );
+        assert_eq!(
+            s.get_parsed("s", describe, &mut bag).as_deref(),
+            Some("str abc")
+        );
+        for key in ["b", "f", "a"] {
+            assert_eq!(
+                s.get_parsed(key, describe, &mut bag).as_deref(),
+                Some("other"),
+                "{key}"
+            );
+        }
+        assert_eq!(s.get_parsed("missing", |_| Some(0), &mut bag), None);
+        assert!(bag.all().is_empty(), "{:?}", bag.all());
+        assert_eq!(s.get_parsed("bad", |_| None::<u8>, &mut bag), None);
+        assert_eq!(bag.all().len(), 1);
+        assert_eq!(bag.all()[0].id, "config.invalid_value");
+    }
+
+    /// window-placement/1.3: 解釈の失敗の警告は、その項目の 1 件だけで、読んだキーは、未知のキーの警告に出ない。
+    #[test]
+    fn window_placement_1_3_get_parsed_marks_the_key_as_used() {
+        let (d, _) = doc("x = 1\ny = \"q\"\n");
+        let mut bag = DiagBag::new();
+        let s = d.root();
+        assert_eq!(s.get_parsed("x", |_| Some(1), &mut bag), Some(1));
+        assert_eq!(s.get_parsed("y", |_| None::<u8>, &mut bag), None);
+        let before = bag.all().len();
+        d.report_unknown(&mut bag);
+        assert_eq!(bag.all().len(), before, "x and y are known keys");
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -189,6 +189,25 @@ include = ["*.lnk", "*.url"]
 # remember_position = false              # true: remember where you move the window, for each monitor
 # title_bar = false                       # true: show the Windows title bar (drag it, or the window frame, to move the window)
 #
+# [ui.window.placement]                   # monitor, size and position of the window (default: as before)
+# monitor = "active"                      # "active" (the foreground window's monitor), "cursor" (the mouse cursor's monitor),
+#                                         # or a number N: the monitor named \\.\DISPLAYN. Check numbers with
+#                                         # furler-inspect --monitors (the primary monitor is not always 1).
+#                                         # An unconnected number falls back to "active" with a warning.
+# width = "auto"                          # "auto" (half the work area, 640-1100 px at 96 DPI), pixels at 96 DPI (320-7680),
+#                                         # or a percentage of the work area width, "20%" to "100%"
+# height = "auto"                         # "auto" (show [ui.list] rows rows), pixels at 96 DPI (1-16384), or a percentage
+#                                         # of the work area height ("1%" to "100%"). With pixels or a percentage, the list
+#                                         # rows that fit the height are shown (1-30) and rows is not used.
+#                                         # The title bar and the message line are not counted.
+# left = "center"                         # "center", pixels from the work area's left edge (0-16384), or a percentage
+#                                         # of the work area width ("0%" to "100%")
+# top = "20%"                             # "center", pixels from the work area's top edge (0-16384), or a percentage
+#                                         # of the work area height ("0%" to "100%")
+#                                         # A percentage is written as a string of 1-3 digits and %, such as "60%".
+#                                         # A window that sticks out of the work area is moved back inside.
+#                                         # With remember_position = true, the saved position wins over left and top.
+#
 # [ui.backdrop]
 # type = "none"                           # "none", "mica", "acrylic", "mica_alt" (Windows 11 2022 Update or later),
 #                                         # "transparent" or "layered" (see through to the windows and wallpaper behind)
@@ -231,6 +250,9 @@ include = ["*.lnk", "*.url"]
 #
 # [ui.list]
 # rows = 10                               # number of result rows (1-30)
+# scrollbar = false                       # true: show a vertical scrollbar at the right edge of the results, only while there are
+#                                         # more results than rows. Drag the thumb, click the track, or use the mouse wheel.
+#                                         # "classic": the standard Windows scrollbar (with arrows); "modern": a thin bar
 # default_decoration = true               # false: no built-in decoration in the results (extension underline, selection mark and warning colors)
 # allow_plain_extension = false           # true: allow an extension that looks like the rest of the name (not recommended).
 #                                         # Otherwise Furler flips the extension underline and warns once

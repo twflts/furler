@@ -22,6 +22,8 @@ pub mod hooktrace;
 #[cfg(windows)]
 pub mod known_folders;
 #[cfg(windows)]
+pub mod monitors;
+#[cfg(windows)]
 pub mod root_probe;
 #[cfg(windows)]
 pub mod sysdll;

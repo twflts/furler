@@ -4,9 +4,20 @@ All notable changes to Furler are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.2.1] - Unreleased
+
+### Added
+
+- `[ui.window.placement]` sets the monitor, the size, and the position of the window: `monitor` (`"active"`, `"cursor"`, or a number), `width`, `height`, `left`, and `top` (pixels, a percentage such as `"60%"`, `"auto"`, or `"center"`). A `height` in pixels or a percentage decides how many rows the list shows. Without these settings, the window appears as before.
+- `furler-inspect.exe --monitors` lists the connected monitors with the numbers that `monitor` accepts.
+- `furler-report` shows the five new settings.
+- `[ui.list] scrollbar = true` shows a vertical scrollbar at the right edge of the list while there are more results than rows. `classic` uses the standard Windows scrollbar, and `modern` draws a thin bar. The default is `false`.
+
+
 ## [0.2.0] - 2026-12-16
 
 This version reorganizes the settings file. **It is a breaking change: Furler 0.2.0 does not read the old setting names.** See "Migrating from version 0.1.x" in the README for the full list.
+
 
 ### Migrating
 
@@ -14,6 +25,7 @@ This version reorganizes the settings file. **It is a breaking change: Furler 0.
 2. Check every line that starts with `# TODO:` in the result, replace `config.toml` with it, and choose "Reload settings".
 
 If you do not convert, a setting with an old name keeps its default and Furler shows the warning `config.migrated_key` with the old name and the new name.
+
 
 ### Changed (breaking)
 
@@ -27,13 +39,17 @@ If you do not convert, a setting with an old name keeps its default and Furler s
 - With a background material, `classic` uses the same default layer as `modern` (50 % for light, 30 % for dark). Before, it showed only the material.
 - `[ui.window] border_width` no longer sets the border of the input box.
 
+
 ### Added
 
 - `furler-inspect.exe --migrate-config` converts a 0.1.x settings file to the new syntax.
 - A value that you choose from a fixed list of words ignores the case and the spaces around it everywhere. `face` and `cjk_face` accept a font name as a string or an array.
 
 
-## [0.1.1] - 2026-12-15
+## 0.1.1 - 2026-12-15
+
+This version was not released. Its changes are included in 0.2.0.
+
 
 ### Changed
 
@@ -141,6 +157,6 @@ Fix two GUI test scripts: the short-name case of verify_path_rules no longer wri
 First public release. See [README.md](README.md).
 
 
-[0.2.0]: https://github.com/twflts/furler/compare/0.1.1...0.2.0
-[0.1.1]: https://github.com/twflts/furler/compare/0.1...0.1.1
+[0.2.1]: https://github.com/twflts/furler/compare/0.2.0...0.2.1
+[0.2.0]: https://github.com/twflts/furler/compare/0.1...0.2.0
 [0.1.0]: https://github.com/twflts/furler/releases/tag/0.1

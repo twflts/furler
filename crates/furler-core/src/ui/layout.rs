@@ -57,24 +57,6 @@ pub struct Placement {
     pub height: i32,
 }
 
-/// 位置を求める。 水平方向は中央、上端は作業領域の上端から高さの 20%。 作業領域をはみ出す場合は、収まるように補正する
-/// （下にはみ出すときは上へ、それでも収まらなければ上端に揃える。 作業領域より大きいときは、作業領域に縮める）。
-#[must_use]
-pub fn place_window(work: Rect, width: i32, height: i32) -> Placement {
-    let width = width.clamp(1, work.width().max(1));
-    let height = height.clamp(1, work.height().max(1));
-    let x = (work.left + (work.width() - width) / 2)
-        .clamp(work.left, (work.right - width).max(work.left));
-    let wanted_y = work.top + work.height() / 5;
-    let y = wanted_y.min(work.bottom - height).max(work.top);
-    Placement {
-        x,
-        y,
-        width,
-        height,
-    }
-}
-
 /// 大きさの指定（`ui/11.1`、`11.6`、`11.7`）。 値は 96 DPI の画素。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SizeSpec {
@@ -680,15 +662,6 @@ mod tests {
         assert!(!l.is_drag_area(l.width / 2, l.list.top));
     }
 
-    fn r(l: i32, t: i32, rr: i32, b: i32) -> Rect {
-        Rect {
-            left: l,
-            top: t,
-            right: rr,
-            bottom: b,
-        }
-    }
-
     #[test]
     fn ui_1_3_width_is_half_the_work_area_within_the_dpi_scaled_limits() {
         assert_eq!(window_width(1_920, 96), 960);
@@ -708,58 +681,6 @@ mod tests {
         assert_eq!(window_width(500, 96), 500, "作業領域より広くしない");
         assert_eq!(window_width(0, 96), 1);
         assert_eq!(window_width(1_920, 0), 960, "DPI が 0 でも異常終了しない");
-    }
-
-    #[test]
-    fn ui_1_3_centered_horizontally_and_a_fifth_down_from_the_top() {
-        let p = place_window(r(0, 0, 1_920, 1_040), 960, 400);
-        assert_eq!(
-            p,
-            Placement {
-                x: 480,
-                y: 208,
-                width: 960,
-                height: 400
-            }
-        );
-    }
-
-    #[test]
-    fn ui_1_3_a_secondary_monitor_with_a_negative_origin_is_handled() {
-        let p = place_window(r(-1_920, 0, 0, 1_080), 960, 400);
-        assert_eq!((p.x, p.y), (-1_440, 216));
-        let p = place_window(r(1_920, 100, 3_840, 1_180), 960, 400);
-        assert_eq!((p.x, p.y), (2_400, 316));
-    }
-
-    #[test]
-    fn ui_1_3_a_window_that_would_overflow_the_bottom_is_moved_up() {
-        let p = place_window(r(0, 0, 1_920, 600), 960, 450);
-        assert_eq!(p.y, 120, "収まる場合は、20% の位置");
-        let p = place_window(r(0, 0, 1_920, 600), 960, 550);
-        assert_eq!(p.y, 50, "20% は 120 だが、下にはみ出すため、収まる位置へ");
-        let p = place_window(r(0, 0, 1_920, 400), 960, 400);
-        assert_eq!(p.y, 0);
-    }
-
-    #[test]
-    fn ui_1_3_a_window_larger_than_the_work_area_is_shrunk_to_it() {
-        let p = place_window(r(0, 0, 800, 500), 1_000, 700);
-        assert_eq!(
-            p,
-            Placement {
-                x: 0,
-                y: 0,
-                width: 800,
-                height: 500
-            }
-        );
-        let p = place_window(r(10, 20, 10, 20), 100, 100);
-        assert_eq!(
-            (p.width, p.height),
-            (1, 1),
-            "空の作業領域でも異常終了しない"
-        );
     }
 
     /// 従来の寸法と配置の計算（`furler-win` の `compute_metrics` と `compute_layout`）。 既定の設定で一致することの基準。

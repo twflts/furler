@@ -178,6 +178,7 @@ pub fn collect_config(raw: Option<&[u8]>, env: &ReadEnv<'_>) -> ConfigFacts {
         ("ui.style".to_string(), format!("{:?}", s.ui.style)),
         ("ui.theme".to_string(), format!("{:?}", s.ui.theme)),
         ("ui.list.rows".to_string(), s.ui.rows.to_string()),
+        ("ui.list.scrollbar".to_string(), s.ui.scrollbar.to_string()),
         ("ui.icons.enabled".to_string(), s.ui.icons.to_string()),
         (
             "ui.close_on_blur".to_string(),
@@ -200,6 +201,26 @@ pub fn collect_config(raw: Option<&[u8]>, env: &ReadEnv<'_>) -> ConfigFacts {
         (
             "ui.window.remember_position".to_string(),
             w.remember_position.to_string(),
+        ),
+        (
+            "ui.window.placement.monitor".to_string(),
+            w.placement.monitor.to_string(),
+        ),
+        (
+            "ui.window.placement.width".to_string(),
+            w.placement.width.to_string(),
+        ),
+        (
+            "ui.window.placement.height".to_string(),
+            w.placement.height.to_string(),
+        ),
+        (
+            "ui.window.placement.left".to_string(),
+            w.placement.left.to_string(),
+        ),
+        (
+            "ui.window.placement.top".to_string(),
+            w.placement.top.to_string(),
         ),
     ];
     let indexes = s
@@ -673,6 +694,49 @@ mod tests {
             .find(|(k, _)| k == key)
             .expect("項目がある")
             .1
+    }
+
+    /// window-placement/7.3: 設定の報告に、配置の 5 項目が、設定ファイルと同じ書き方で出る。
+    #[test]
+    fn window_placement_7_3_report_lists_the_placement_settings() {
+        let defaults = facts(None);
+        let expected = [
+            ("monitor", "\"active\""),
+            ("width", "\"auto\""),
+            ("height", "\"auto\""),
+            ("left", "\"center\""),
+            ("top", "\"20%\""),
+        ];
+        for (key, text) in expected {
+            assert_eq!(
+                value(&defaults, &format!("ui.window.placement.{key}")),
+                text
+            );
+        }
+        let set = facts(Some(
+            "[ui.window.placement]\nmonitor = 2\nwidth = \"60%\"\nheight = 700\nleft = 40\ntop = \"center\"\n",
+        ));
+        let got: Vec<&str> = ["monitor", "width", "height", "left", "top"]
+            .iter()
+            .map(|k| value(&set, &format!("ui.window.placement.{k}")))
+            .collect();
+        assert_eq!(got, ["2", "\"60%\"", "700", "40", "\"center\""]);
+        let cursor = facts(Some("[ui.window.placement]\nmonitor = \"Cursor\"\n"));
+        assert_eq!(value(&cursor, "ui.window.placement.monitor"), "\"cursor\"");
+    }
+
+    /// list-scrollbar/5.3: 設定の報告に、`ui.list.scrollbar` の有効な値が出る。
+    #[test]
+    fn list_scrollbar_5_3_report_lists_the_scrollbar_setting() {
+        assert_eq!(value(&facts(None), "ui.list.scrollbar"), "false");
+        let on = facts(Some("[ui.list]\nscrollbar = true\n"));
+        assert_eq!(value(&on, "ui.list.scrollbar"), "true");
+        let bad = facts(Some("[ui.list]\nscrollbar = \"yes\"\n"));
+        assert_eq!(
+            value(&bad, "ui.list.scrollbar"),
+            "false",
+            "不正な値は、既定"
+        );
     }
 
     /// `nfr/10.6`: 設定がない、構文の誤り、正常。

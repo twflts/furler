@@ -1,0 +1,18 @@
+# Furler の設定（ウィンドウの配置の実機の確認用。 verify_window_placement.ps1 が、末尾に [ui.window.placement] などを足して使う）。 UTF-8。
+# 試験用のインデックスとホットキーだけを持つ。 試験用のデータは、tests\gui\gui_testdata.ps1 が %TEMP%\furler-v2\ui に作る。
+
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
+search_target = "name"
+paths = ['%TEMP%\furler-v2\ui\apps\*.exe', '%TEMP%\furler-v2\ui\apps2\*.exe']
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\ui\menu'
+include = ["*.lnk", "*.url"]
+
+[hotkey]
+hook_keys = ["W-a"]
+keys = ["W-C-i"]

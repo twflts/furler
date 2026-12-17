@@ -166,6 +166,30 @@ impl ListModel {
         self.top = usize::try_from(moved.clamp(0, max)).unwrap_or(0);
     }
 
+    /// 先頭の行を直接指定する（スクロールバーの操作。 `list-scrollbar/3.4`）。 0 から最大の先頭の行に収め、
+    /// 現在の候補は変えない（`scroll_by` と同じ）。
+    pub fn scroll_to(&mut self, top: usize) {
+        self.top = top.min(self.max_top());
+    }
+
+    /// 一覧の項目の件数。
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// 一覧が空か。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// 先頭に表示している行の添字。
+    #[must_use]
+    pub fn top(&self) -> usize {
+        self.top
+    }
+
     /// 現在の候補の添字。
     #[must_use]
     pub fn current_index(&self) -> Option<usize> {
@@ -465,5 +489,32 @@ mod tests {
         assert_eq!(m.click(2), Some(2));
         assert_eq!(m.click(3), None);
         assert_eq!(m.click(9), None);
+    }
+
+    /// list-scrollbar/2.7、3.4: `scroll_to` は、先頭の行を直接指定し、0 から最大に収める。 現在の候補は変えない。
+    #[test]
+    fn list_scrollbar_3_4_scroll_to_clamps_and_keeps_the_current_item() {
+        let mut m = model(10, 25);
+        assert_eq!((m.len(), m.top(), m.current_index()), (25, 0, Some(0)));
+        m.scroll_to(7);
+        assert_eq!(m.top(), 7);
+        assert_eq!(m.current_index(), Some(0), "現在の候補は変わらない");
+        m.scroll_to(15);
+        assert_eq!(m.top(), 15, "最大（件数 - 行数）");
+        m.scroll_to(16);
+        assert_eq!(m.top(), 15, "最大を超えると、最大にする");
+        m.scroll_to(usize::MAX);
+        assert_eq!(m.top(), 15);
+        m.scroll_to(0);
+        assert_eq!(m.top(), 0);
+        assert_eq!(m.visible(), 0..10);
+        // 件数が行数以下: 動かない。 空: 動かない。
+        let mut few = model(10, 4);
+        few.scroll_to(3);
+        assert_eq!(few.top(), 0);
+        let mut empty = ListModel::new(10);
+        empty.scroll_to(5);
+        assert_eq!((empty.top(), empty.len(), empty.is_empty()), (0, 0, true));
+        assert!(!m.is_empty());
     }
 }

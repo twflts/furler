@@ -12,6 +12,7 @@ use furler_core::index::data::IndexData;
 use furler_core::index::snapshot::{
     FORMAT_VERSION as SNAPSHOT_VERSION, HEADER_LEN, SnapshotLimits, decode as decode_snapshot,
 };
+use furler_core::ui::monitors::{MonitorInfo, format_listing};
 use furler_core::ui::safe_text::render_dir;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -45,6 +46,12 @@ pub const USAGE: &str = "\
                        0.1.x の設定（config.toml）を、新しい構文に変換して、標準出力か --out に書く。
                        旧ファイルは書き換えない。 確認が要る箇所に、`# TODO:` のコメントを付ける。
                        他のファイル用のオプションとは、同時に使えない
+
+モニター:
+  --monitors           接続しているモニターの一覧を、番号の昇順に表示する（Windows だけ）。
+                       番号 n は、表示デバイスの名前 \\\\.\\DISPLAYn の n で、設定 [ui.window.placement] の
+                       monitor に整数で指定する番号と同じ。 主モニターが 1 とは限らない。
+                       ファイルの指定と、他の処理のオプションとは、同時に使えない
 ";
 
 #[derive(Debug, Default)]
@@ -67,6 +74,8 @@ pub struct Options {
     pub ext: bool,
     /// 旧設定（0.1.x）の変換元のファイル（`--migrate-config`）。
     pub migrate_config: Option<String>,
+    /// 接続しているモニターの一覧（`--monitors`。 `window-placement/8`）。
+    pub monitors: bool,
     /// 使い方の表示（`--help`、`-h`。 オプションの位置にあるときだけ。 `--find` の値などは含まない）。
     pub help: bool,
 }
@@ -95,6 +104,7 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             "--migrate-config" => {
                 o.migrate_config = Some(it.next().ok_or("--migrate-config に値がない")?.clone());
             }
+            "--monitors" => o.monitors = true,
             "--list" => o.list = true,
             "--dirs" => o.dirs = true,
             "--top-dirs" => o.top_dirs = true,
@@ -105,12 +115,30 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             s => return Err(format!("余分な引数: {s}")),
         }
     }
-    if o.migrate_config.is_some()
-        && (!o.path.is_empty() || o.list || o.find.is_some() || o.dirs || o.top_dirs || o.ext)
-    {
+    let file_options =
+        !o.path.is_empty() || o.list || o.find.is_some() || o.dirs || o.top_dirs || o.ext;
+    if o.monitors && (file_options || o.migrate_config.is_some()) {
+        return Err(
+            "--monitors は、ファイルの指定と、他の処理のオプションとは、同時に使えない".to_string(),
+        );
+    }
+    if o.migrate_config.is_some() && file_options {
         return Err("--migrate-config は、ファイルの指定と、--list などの表示のオプションとは、同時に使えない".to_string());
     }
     Ok(o)
+}
+
+/// `--monitors` の出力。 `monitors` は、列挙の結果（失敗したとき `None`）。 一覧が得られないときは、原因を返す。
+///
+/// # Errors
+/// 列挙に失敗した、または接続しているモニターが 1 つも得られないとき。
+pub fn render_monitors(monitors: Option<&[MonitorInfo]>) -> Result<String, String> {
+    match monitors {
+        Some(list) if !list.is_empty() => Ok(format_listing(list)),
+        _ => Err(
+            "モニターの情報を得られない（接続しているモニターが 1 つも得られなかった）".to_string(),
+        ),
+    }
 }
 
 pub fn safe(s: &str) -> String {
@@ -734,6 +762,7 @@ pub(crate) mod tests {
     use furler_core::index::cap::CapCounter;
     use furler_core::index::flags::ItemFlags;
     use furler_core::index::snapshot::encode as encode_snapshot;
+    use furler_core::ui::layout::Rect;
     use std::sync::Arc;
 
     /// 項目 2 件のスナップショット。
@@ -805,6 +834,64 @@ pub(crate) mod tests {
         );
         let s = summarize("empty", b"", None);
         assert_eq!(s.kind, None);
+    }
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    /// window-placement/8.4: `--monitors` は単独で解釈する。 ファイル、`--list` など、ほかの処理のオプションとは同時に使えない。
+    #[test]
+    fn window_placement_8_4_monitors_option_excludes_other_actions() {
+        assert!(parse_args(&args(&["--monitors"])).unwrap().monitors);
+        assert!(!parse_args(&args(&[])).unwrap().monitors);
+        let ok = parse_args(&args(&["--monitors", "--out", "x.txt", "--limit", "3"])).unwrap();
+        assert!(ok.monitors && ok.out.as_deref() == Some("x.txt"));
+        for other in [
+            vec!["--monitors", "file.snap"],
+            vec!["file.snap", "--monitors"],
+            vec!["--monitors", "--list"],
+            vec!["--monitors", "--find", "a"],
+            vec!["--monitors", "--dirs"],
+            vec!["--monitors", "--top-dirs"],
+            vec!["--monitors", "--ext"],
+            vec!["--monitors", "--migrate-config", "old.toml"],
+            vec!["--migrate-config", "old.toml", "--monitors"],
+        ] {
+            let e = parse_args(&args(&other)).expect_err(&format!("{other:?}"));
+            assert!(e.contains("--monitors"), "{other:?}: {e}");
+        }
+        // 既存の組み合わせの検査は、変わらない。
+        assert!(parse_args(&args(&["--migrate-config", "a", "--list"])).is_err());
+    }
+
+    /// window-placement/8.3: 列挙に失敗、または 0 件のとき、原因を返す。 得られたときは、一覧を返す。
+    #[test]
+    fn window_placement_8_3_render_monitors_reports_failure_and_lists_monitors() {
+        assert!(render_monitors(None).is_err());
+        assert!(render_monitors(Some(&[])).is_err());
+        let one = MonitorInfo {
+            device: r"\\.\DISPLAY1".to_string(),
+            number: Some(1),
+            primary: true,
+            bounds: Rect {
+                left: 0,
+                top: 0,
+                right: 100,
+                bottom: 50,
+            },
+            work: Rect {
+                left: 0,
+                top: 0,
+                right: 100,
+                bottom: 40,
+            },
+            dpi: 96,
+        };
+        let text = render_monitors(Some(&[one])).unwrap();
+        assert!(text.starts_with("Number  Device"), "{text}");
+        assert!(text.contains("primary"), "{text}");
+        assert!(text.lines().count() == 2, "{text}");
     }
 
     #[test]

@@ -54,11 +54,27 @@ fn run_migrate_config(input: &str, out: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// 接続しているモニターの一覧。 モニターごとの DPI に対応させてから列挙する（画素の値と DPI を、仮想化なしで得るため）。
+#[cfg(windows)]
+fn monitors_text() -> Result<String, String> {
+    furler_win::monitors::enable_per_monitor_dpi_awareness();
+    let infos: Option<Vec<_>> = furler_win::monitors::enumerate()
+        .map(|entries| entries.into_iter().map(|e| e.info).collect());
+    furler_tools::inspect::render_monitors(infos.as_deref())
+}
+
+#[cfg(not(windows))]
+fn monitors_text() -> Result<String, String> {
+    Err("--monitors は、Windows だけで使える".to_string())
+}
+
 fn run_options(o: &furler_tools::inspect::Options) -> Result<(), String> {
     if let Some(input) = &o.migrate_config {
         return run_migrate_config(input, o.out.as_deref());
     }
-    let text = if o.path.is_empty() {
+    let text = if o.monitors {
+        monitors_text()?
+    } else if o.path.is_empty() {
         let dir = local_dir()?;
         render_summaries("%LOCALAPPDATA%\\Furler", &summarize_storage(&dir))
     } else {

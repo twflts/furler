@@ -2,6 +2,7 @@
 
 use super::decor::RowOptions;
 use super::fontcfg::{AreaFontSet, FontConfig, FontProbe, FontSources, resolve_fonts};
+use super::geometry::{PlacementSettings, read_placement};
 use super::iconcache::DEFAULT_ENTRIES;
 use super::iconscale::IconScaling;
 use super::layout::{SizeSpec, Spacing};
@@ -57,6 +58,10 @@ pub enum UiDiag {
     ColorChangeReceived,
     /// `modern` のダークの背景と文字の取得元（`ui/16.12`。 ログだけに残す。 `os` か `fixed`）。
     DarkColorsSource,
+    /// `[ui.window.placement] monitor` の番号に該当するモニターがない。 前面のウィンドウのモニターを使う（`window-placement/3.4`）。
+    MonitorUnavailable,
+    /// モニターの一覧を得られず、前面のウィンドウのモニターを使った（`window-placement/3.2`。 ログだけに残す）。
+    MonitorEnumFailed,
 }
 
 impl DiagKind for UiDiag {
@@ -81,6 +86,8 @@ impl DiagKind for UiDiag {
             Self::WindowsColorUnavailable => "ui.windows_color_unavailable",
             Self::ColorChangeReceived => "ui.color_change_received",
             Self::DarkColorsSource => "ui.dark_colors_source",
+            Self::MonitorUnavailable => "ui.monitor_unavailable",
+            Self::MonitorEnumFailed => "ui.monitor_enum_failed",
         }
     }
 
@@ -134,11 +141,17 @@ impl DiagKind for UiDiag {
             }
             Self::ColorChangeReceived => "A Windows color change notification was received.",
             Self::DarkColorsSource => "The source of the dark theme background and text colors.",
+            Self::MonitorUnavailable => {
+                "The monitor set in the settings is not connected. The monitor of the active window is used."
+            }
+            Self::MonitorEnumFailed => {
+                "The monitors could not be listed. The monitor of the active window is used."
+            }
         }
     }
 
     fn log_only(self) -> bool {
-        matches!(self, Self::DarkColorsSource)
+        matches!(self, Self::DarkColorsSource | Self::MonitorEnumFailed)
     }
 }
 
@@ -202,6 +215,8 @@ pub struct WindowSettings {
     pub margin_opacity: Option<u8>,
     /// `backdrop = "layered"` の、ウィンドウの全体の不透明度（%。 10〜100。 `ui/17.3`）。 `None` は既定の 80。
     pub window_opacity: Option<u8>,
+    /// 表示するモニター、大きさ、位置（`[ui.window.placement]`。 `window-placement`）。
+    pub placement: PlacementSettings,
 }
 
 /// 入力ボックスのラベルの種類（`Args:` と `Run:`）。
@@ -356,6 +371,8 @@ pub struct StatusSettings {
 pub struct UiSettings {
     /// 候補の行数。
     pub rows: u8,
+    /// 候補の一覧に、縦のスクロールバーを表示する（`[ui.list] scrollbar`。 `list-scrollbar/1.1`。 既定は偽）。
+    pub scrollbar: bool,
     /// アイコンを表示する。
     pub icons: bool,
     /// アイコンの大きさ（`ui/11.1`）。
@@ -589,6 +606,7 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             rows: 10,
+            scrollbar: false,
             icons: true,
             icon_size: SizeSpec::Auto,
             icon_min_size: 16,
@@ -612,6 +630,7 @@ impl Default for UiSettings {
                 background_opacity: None,
                 margin_opacity: None,
                 window_opacity: None,
+                placement: PlacementSettings::default(),
             },
             input: InputSettings {
                 border_width: None,
@@ -669,6 +688,7 @@ pub fn read_ui(
     // `[ui.list]` が表でないときの警告は、書式の読み取り（`rowfmt`）が出す。 ここでは重ねない。
     let list_sec = sec.subsection_or_empty("list", &mut DiagBag::new());
     let rows = list_sec.get_int("rows", ROWS_MIN..=ROWS_MAX, i64::from(d.rows), bag);
+    let scrollbar = list_sec.get_bool("scrollbar", d.scrollbar, bag);
     // 旧い版の真偽値の `ui.icons` は、`config_legacy` が案内済み（型の誤りとして、二重に警告しない）。
     let icons_sec = sec.subsection_or_empty("icons", bag);
     let icons = icons_sec.get_bool("enabled", d.icons, bag);
@@ -735,6 +755,7 @@ pub fn read_ui(
     let row = read_row_options(&list_sec, d.row, bag);
     UiSettings {
         rows: u8::try_from(rows).unwrap_or(d.rows),
+        scrollbar,
         icons,
         icon_size,
         icon_min_size: u8::try_from(icon_min_size).unwrap_or(d.icon_min_size),
@@ -998,6 +1019,7 @@ fn read_window(sec: &Section<'_>, d: &WindowSettings, bag: &mut DiagBag) -> Wind
         window_opacity: b
             .get_opt_int("window_opacity", WINDOW_OPACITY_RANGE, bag)
             .and_then(|v| u8::try_from(v).ok()),
+        placement: read_placement(&w, bag),
     }
 }
 
@@ -1208,6 +1230,16 @@ mod tests {
                 "ui.opacity_ignored",
                 "The area opacity settings have no effect without a translucent backdrop.",
             ),
+            (
+                UiDiag::MonitorEnumFailed,
+                "ui.monitor_enum_failed",
+                "The monitors could not be listed. The monitor of the active window is used.",
+            ),
+            (
+                UiDiag::MonitorUnavailable,
+                "ui.monitor_unavailable",
+                "The monitor set in the settings is not connected. The monitor of the active window is used.",
+            ),
         ] {
             // 画面には、詳細のない固定の文を出す。 HRESULT（`Detail::OsError`）は、ログの記録にだけ付ける（`furler-win`）。
             let d = Diag::new(kind, Detail::None);
@@ -1230,6 +1262,7 @@ mod tests {
             UiDiag::IconCacheWriteFailed,
             UiDiag::IconCacheUnreadable,
             UiDiag::IconCacheLoaded,
+            UiDiag::MonitorUnavailable,
         ] {
             let m = k.message();
             assert!(
@@ -1239,6 +1272,23 @@ mod tests {
             // 読み込みの件数の記録だけが通知（画面の警告にならない）。
             let info = k == UiDiag::IconCacheLoaded;
             assert_eq!(k.severity() == Severity::Info, info, "{k:?}");
+        }
+    }
+
+    /// list-scrollbar/1.1、1.3: `[ui.list] scrollbar` は真偽値。 既定は偽。 型の誤りは、その項目だけ既定にして警告する。
+    #[test]
+    fn list_scrollbar_1_1_scrollbar_is_a_boolean_that_defaults_to_false() {
+        assert!(!read("").0.scrollbar);
+        assert!(!read("[ui.list]\nrows = 5\n").0.scrollbar);
+        let (s, ids) = read("[ui.list]\nscrollbar = true\n");
+        assert!(s.scrollbar && ids.is_empty(), "{ids:?}");
+        let (s, ids) = read("[ui.list]\nscrollbar = false\n");
+        assert!(!s.scrollbar && ids.is_empty(), "{ids:?}");
+        for bad in ["\"true\"", "1", "0", "1.5", "[true]"] {
+            let (s, ids) = read(&format!("[ui.list]\nscrollbar = {bad}\nrows = 4\n"));
+            assert!(!s.scrollbar, "{bad}");
+            assert_eq!(s.rows, 4, "{bad}: 他の項目に影響しない");
+            assert_eq!(ids, vec!["config.invalid_value"], "{bad}");
         }
     }
 
