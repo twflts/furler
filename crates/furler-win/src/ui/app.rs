@@ -14,7 +14,6 @@ use furler_core::actions::report::LaunchReport;
 use furler_core::actions::target::{AbsPath, Selection, Target};
 use furler_core::appconfig::AppSettings;
 use furler_core::common::diag::{Detail, Diag, DiagBag, SafeText};
-use furler_core::keys::config::NO_CALL_KEY_HINT;
 use furler_core::keys::controller::{Controller, Ctx, UiMode};
 use furler_core::keys::reload::AppliedState;
 use furler_core::search::engine::{ItemInfo, ResultSet, describe};
@@ -25,7 +24,7 @@ use furler_core::ui::layout::{Layout, Metrics, TextHeights, compute_layout, icon
 use furler_core::ui::listmodel::ListModel;
 use furler_core::ui::notice::NoticeCenter;
 use furler_core::ui::settings::{LabelKind, UiDiag};
-use furler_core::ui::status::{Activity, StatusInfo};
+use furler_core::ui::status::{Activity, StatusInfo, StatusMessage, select_message};
 use furler_core::ui::textstyle::Decor;
 use furler_core::ui::theme::{Palette, Style, resolve_style_full};
 use furler_core::ui::winpos::PositionTable;
@@ -115,14 +114,20 @@ pub struct App {
     pub seq: u64,
     /// 検索語に一致した部分の取り出し（要件 14.6。 要求と結果の番号で、検索語を対応づける）。
     pub hits: HitSource,
-    /// 入力欄の近くに示す、検索語のエラー。 検索の結果の採用で消える。
+    /// 状態の行に示す、検索語のエラー。 検索の結果の採用で消える。
     pub error: Option<String>,
-    /// 入力欄の近くに示す、実行の表示（開始の `Starting...`、実行の失敗）。 背景の検索の更新では消えない。
+    /// 状態の行に示す、実行の失敗の文。 背景の検索の更新では消えない。
     /// 利用者が入力を変えたとき、次の実行、ウィンドウの表示のときに消える。
     pub launch_msg: Option<String>,
-    /// 呼び出せるキーが 1 つもない（`keybindings-modes/1.5`）。 真の間、他に表示がなければ、案内を入力欄の近くに示す。
+    /// 完了を待っている実行がある。 `TIMER_STARTING` の発火が、完了の後になった場合を区別する。
+    pub launch_pending: bool,
+    /// 実行の開始から 500 ミリ秒たっても完了していない（`Starting...` を示す。 `ui/5.11`）。
+    pub starting: bool,
+    /// 呼び出せるキーが 1 つもない（`keybindings-modes/1.5`）。 真の間、他に表示がなければ、案内を状態の行に示す。
     /// 表示のたびには消さない。 起動と、設定の再読み込みの結果で決まる。
     pub call_key_hint: bool,
+    /// 利用者が入力を変えたため、この表示の間は、呼び出しキーの案内を示さない（`ui/5.13`）。
+    pub hint_dismissed: bool,
     /// ウィンドウを表示した回の番号。 表示のたびに増やす。 実行の完了の報告が、どの表示の回のものかを判定する。
     pub show_gen: u64,
     /// 設定の再読み込みの要求が、すでに投稿済みで、未処理か。 真の間の要求は、まとめて 1 回にする。
@@ -439,18 +444,20 @@ impl App {
             width,
             label_w,
             u32::from(self.rows_shown),
-            self.message_line().is_some(),
+            self.status_message().is_some(),
         )
     }
 
-    /// 入力欄の近くの 1 行に示す文。 実行の表示を、検索語のエラーより優先する（実行の表示は、利用者の操作の直後のため）。
-    /// 呼び出しキーの案内は、どちらもないときだけ示す。
+    /// 状態の行の 1 行目に、書式の代わりに示す文（`ui/5.10`）。
     #[must_use]
-    pub fn message_line(&self) -> Option<&str> {
-        self.launch_msg
-            .as_deref()
-            .or(self.error.as_deref())
-            .or(self.call_key_hint.then_some(NO_CALL_KEY_HINT))
+    pub fn status_message(&self) -> Option<StatusMessage<'_>> {
+        select_message(
+            self.launch_msg.as_deref(),
+            self.starting,
+            self.error.as_deref(),
+            self.call_key_hint && !self.hint_dismissed,
+            self.settings.ui.status.visible,
+        )
     }
 
     /// 現在の候補の対象。

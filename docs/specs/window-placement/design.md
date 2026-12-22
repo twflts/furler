@@ -182,7 +182,7 @@ flowchart TD
 - 4.1, 4.2: 概要: 幅。 部品: `geometry.rs`。 インタフェース: `resolve_width`
 - 4.3, 4.4, 4.5: 概要: 高さと行数。 部品: `geometry.rs`、`app.rs`、`paint.rs`、`effects.rs`。 インタフェース: `rows_for_height`、`rows_shown`
 - 4.6: 概要: 作業領域に収める。 部品: `geometry.rs`、`winpos.rs`（既存）。 インタフェース: `resolve_width`、`clamp_to_work`
-- 4.7, 4.8: 概要: タイトルバー、メッセージの行。 部品: `placement.rs`（既存の `outer_size`）、`compute_layout`（既存）。 インタフェース: 変更なし
+- 4.7, 4.8: 概要: タイトルバー、状態の行の一時の表示。 部品: `placement.rs`（既存の `outer_size`）、`compute_layout`（既存）。 インタフェース: 変更なし
 - 5.1, 5.2, 5.3: 概要: 位置。 部品: `geometry.rs`。 インタフェース: `resolve_position`
 - 5.4: 概要: はみ出しの補正。 部品: `geometry.rs`。 インタフェース: `resolve_position`（`clamp_to_work` と同じ規則）
 - 5.5, 5.6, 5.7: 概要: 保存した位置との優先順位。 部品: `window.rs`。 インタフェース: `plan_placement` の分岐（上の流れ）
@@ -423,7 +423,7 @@ pub fn enable_per_monitor_dpi_awareness();
 - 再読み込み: 表示中に `width` を変えて、位置が変わらず、幅が変わる（6.1）
 - モニター（2 台以上）: `cursor`、番号 1 と 2、接続していない番号 9（警告が出て、`active`）。 DPI の異なるモニターで、画素の値が DPI 倍になる（3.1〜3.5、6.3）
 - `furler-inspect --monitors`: 出力の番号、主モニター、位置が、`probe_monitors.ps1` の記録と一致する（8.1、8.2）。 モニターの構成の変更（接続、切断）の直後の表示（3.6）は、手作業とする
-- タイトルバーあり: 幅と高さが、内容の大きさになる（4.7）。 メッセージの行が出たとき、高さが、その行の分だけ増える（4.8）
+- タイトルバーあり: 幅と高さが、内容の大きさになる（4.7）。 状態の領域を表示しない設定で、一時の表示が出たとき、高さが、状態の行の分だけ増える（4.8）
 
 
 ### 配布の検査（V3）

@@ -699,3 +699,22 @@
   - _Depends: 6.8, 5.8_
   - _Boundary: ui, listmodel_
   - _Requirements: 3.16, 3.17, 5.9_
+
+- [ ] 16. 状態の行の一時の表示
+- [ ] 16.1 一時の文の選択と配置（core）
+  - `status::select_message`、`compute_layout` の `status_message`、入力欄の下の行の削除
+  - 完了条件: T-message の試験が通る
+  - _Boundary: status, layout_
+  - _Requirements: 5.10, 5.11, 5.12_
+- [ ] 16.2 一時の文の描画とタイマー（win）
+  - 状態の行の 1 行目への描画、`TIMER_STARTING`、案内の消去
+  - 完了条件: Windows ターゲットの型検査と clippy が通る
+  - _Depends: 16.1_
+  - _Boundary: paint, window, effects_
+  - _Requirements: 5.3, 5.9, 5.10, 5.11, 5.12, 5.13_
+- [ ] 16.3 実機の確認と文書
+  - `verify_actions.ps1`、`verify_actions_args.ps1` の判定を `mark_status` にする。 README を直す
+  - 完了条件: 利用者の実行で、すべて PASS
+  - _Depends: 16.2_
+  - _Boundary: tests/gui, scripts, README_
+  - _Requirements: 5.10, 5.11, 5.12, 5.13_

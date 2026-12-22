@@ -255,9 +255,6 @@ fn move_edit_caret(edit: HWND, kind: CaretKind) {
 }
 
 /// 実行の計画を、別のスレッドで実行する。 完了は `WM_APP_LAUNCHED` で受ける。
-/// 実行の開始から完了までの間、入力欄の近くに示す文。 完了の処理（`on_launched`）が、失敗の表示に置き換えるか、消す。
-const STARTING_TEXT: &str = "Starting...";
-
 fn launch(plan: LaunchPlan) {
     let parts = with_app(|a| {
         a.services.as_ref().map(|s| {
@@ -274,10 +271,17 @@ fn launch(plan: LaunchPlan) {
         return;
     };
     let sink: Arc<dyn HistorySink + Send + Sync> = history;
-    // OS が、リンク先のない `.lnk` の検索などで、数秒かかることがある。 開始を先に示し、完了で置き換える（全体レビュー A5）。
-    with_app(|a| a.launch_msg = Some(STARTING_TEXT.to_string()));
+    // OS が、リンク先のない `.lnk` の検索などで、数秒かかることがある。 500 ミリ秒で完了しないときは、状態の行に示す
+    // （全体レビュー A5、`ui/5.11`）。 前の実行の失敗の文は、ここで消す。
+    with_app(|a| {
+        a.launch_msg = None;
+        a.launch_pending = true;
+        a.starting = false;
+    });
+    if !window::start_starting_timer() {
+        with_app(|a| a.starting = true);
+    }
     window::relayout();
-    window::paint_now();
     ActionService::run(
         plan,
         sink,
@@ -291,15 +295,24 @@ fn launch(plan: LaunchPlan) {
     );
 }
 
-/// 開始の表示（`STARTING_TEXT`）が残っていれば消す。 他の表示は、消さない。
-fn clear_starting_text() {
+/// 実行の開始から 500 ミリ秒たった。 完了していなければ、`Starting...` を示す。
+pub fn on_starting_delay() {
+    let shown = with_app(|a| {
+        a.starting = a.launch_pending;
+        a.starting
+    })
+    .unwrap_or(false);
+    if shown {
+        window::relayout();
+    }
+}
+
+/// この表示の回の実行が完了した。 `Starting...` の待ちと表示を終える。
+fn finish_starting() {
+    window::stop_starting_timer();
     let cleared = with_app(|a| {
-        if a.launch_msg.as_deref() == Some(STARTING_TEXT) {
-            a.launch_msg = None;
-            true
-        } else {
-            false
-        }
+        a.launch_pending = false;
+        std::mem::take(&mut a.starting)
     })
     .unwrap_or(false);
     if cleared {
@@ -307,21 +320,18 @@ fn clear_starting_text() {
     }
 }
 
-/// 実行に関わる失敗（計画の失敗、実行の失敗）を、入力欄の近くに示す。
+/// 実行に関わる失敗（計画の失敗、実行の失敗）を、状態の行に示す。
 fn show_error(text: String) {
     with_app(|a| a.launch_msg = Some(text));
     window::relayout();
 }
 
-/// 利用者が入力欄を変えた。 実行の表示（失敗）は、次の操作に移ったため消す。 実行中の `Starting...` は、残す。
+/// 利用者が入力欄を変えた。 実行の失敗の文と、呼び出しキーの案内は、次の操作に移ったため消す。 実行中の `Starting...` は、
+/// 残す。
 pub fn on_user_edit() {
     let cleared = with_app(|a| {
-        if a.launch_msg.is_some() && a.launch_msg.as_deref() != Some(STARTING_TEXT) {
-            a.launch_msg = None;
-            true
-        } else {
-            false
-        }
+        let hint = a.call_key_hint && !std::mem::replace(&mut a.hint_dismissed, true);
+        a.launch_msg.take().is_some() || hint
     })
     .unwrap_or(false);
     if cleared {
@@ -331,7 +341,7 @@ pub fn on_user_edit() {
 
 /// 実行の完了を取り込む。 すべて成功したら、ウィンドウを閉じる。 失敗があれば、閉じずに示す（昇格の取り消しは、示さない）。
 /// 実行を始めた表示の回（`started_gen`）と、今の表示が異なる（閉じて開き直した、または閉じている）ときは、ウィンドウを閉じず、
-/// 失敗は、入力欄の近くでなく、警告（状態の行とログ）で示す（全体レビュー U27）。
+/// 失敗は、一時の文でなく、警告（状態の行とログ）で示す（全体レビュー U27）。
 pub fn on_launched() {
     let reports: Vec<(u64, LaunchReport)> =
         with_app(|a| a.launches.lock().ok().map(|mut l| std::mem::take(&mut *l)))
@@ -349,6 +359,7 @@ pub fn on_launched() {
             report_diags(diags);
             continue;
         }
+        finish_starting();
         if report.failed.is_empty() && report.cancelled == 0 {
             with_app(|a| a.selection.clear());
             window::hide_window();
@@ -360,9 +371,6 @@ pub fn on_launched() {
                 .join("  ");
             report_diags(diags);
             show_error(text);
-        } else {
-            // 取り消しだけ（エラーを示さない）。 開始の表示を消す。
-            clear_starting_text();
         }
     }
 }
@@ -877,6 +885,8 @@ pub fn reload() {
                 a.current_rs = None;
                 a.error = None;
                 a.launch_msg = None;
+                a.starting = false;
+                a.hint_dismissed = false;
                 a.notice.clear();
                 let results = a.hotkeys.apply(&new.hotkeys);
                 // システムが時間切れでフックを外した場合に備え、解除してから設置し直す（要件 6.10）。

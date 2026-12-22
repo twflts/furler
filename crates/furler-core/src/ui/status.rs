@@ -1,6 +1,7 @@
 //! 状態の表示の内容（`ui/3.8`〜`3.10`）。 状態の書式の要素に対応する文字列を作る。
 
 use super::listmodel::CountSummary;
+use crate::keys::config::NO_CALL_KEY_HINT;
 use crate::keys::controller::UiMode;
 use crate::search::mode::{KindFilter, Mode};
 
@@ -94,6 +95,41 @@ pub fn status_value(kind: StatusKind, info: &StatusInfo) -> Option<String> {
     }
 }
 
+/// 実行の開始から 500 ミリ秒たっても完了しないときの文（`ui/5.11`）。
+pub const STARTING_TEXT: &str = "Starting...";
+
+/// 状態の行の 1 行目に、書式の代わりに出す一時の文（`ui/5.10`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatusMessage<'a> {
+    /// 文。
+    pub text: &'a str,
+    /// 強調の色（`mark`）で描くか。 実行中の表示は、状態の文字色で描く。
+    pub alert: bool,
+}
+
+/// 一時の文を選ぶ。 実行の失敗（`launch`）、実行中（`starting`）、検索語のエラー（`error`）、呼び出しキーの案内（`hint`）の順に
+/// 優先する。 状態の領域を表示しない設定（`status_visible` が偽）では、実行中の表示のために、領域を開かない（`ui/5.12`）。
+#[must_use]
+pub fn select_message<'a>(
+    launch: Option<&'a str>,
+    starting: bool,
+    error: Option<&'a str>,
+    hint: bool,
+    status_visible: bool,
+) -> Option<StatusMessage<'a>> {
+    let alert = |text| StatusMessage { text, alert: true };
+    if let Some(text) = launch {
+        return Some(alert(text));
+    }
+    if starting && status_visible {
+        return Some(StatusMessage {
+            text: STARTING_TEXT,
+            alert: false,
+        });
+    }
+    error.or(hint.then_some(NO_CALL_KEY_HINT)).map(alert)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,5 +216,53 @@ mod tests {
             i.activity = a;
             assert_eq!(status_value(StatusKind::State, &i).as_deref(), Some(t));
         }
+    }
+
+    const HINT: &str = crate::keys::config::NO_CALL_KEY_HINT;
+
+    fn picked(
+        launch: Option<&str>,
+        starting: bool,
+        error: Option<&str>,
+        hint: bool,
+        visible: bool,
+    ) -> Option<(String, bool)> {
+        select_message(launch, starting, error, hint, visible)
+            .map(|m| (m.text.to_string(), m.alert))
+    }
+
+    #[test]
+    fn ui_5_10_the_launch_message_comes_before_the_query_error_and_the_hint() {
+        let shows = |t: &str, alert| Some((t.to_string(), alert));
+        for visible in [true, false] {
+            assert_eq!(
+                picked(Some("failed"), true, Some("bad query"), true, visible),
+                shows("failed", true)
+            );
+            assert_eq!(
+                picked(None, false, Some("bad query"), true, visible),
+                shows("bad query", true)
+            );
+            assert_eq!(picked(None, false, None, true, visible), shows(HINT, true));
+            assert_eq!(picked(None, false, None, false, visible), None);
+        }
+    }
+
+    #[test]
+    fn ui_5_11_starting_comes_before_the_query_error_and_is_not_an_alert() {
+        assert_eq!(
+            picked(None, true, Some("bad query"), true, true),
+            Some((STARTING_TEXT.to_string(), false))
+        );
+        assert_eq!(STARTING_TEXT, "Starting...");
+    }
+
+    #[test]
+    fn ui_5_12_a_hidden_status_area_is_not_opened_for_starting() {
+        assert_eq!(picked(None, true, None, false, false), None);
+        assert_eq!(
+            picked(None, true, Some("bad query"), false, false),
+            Some(("bad query".to_string(), true))
+        );
     }
 }

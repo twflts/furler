@@ -23,7 +23,7 @@
     B_exe、B_lnk                変わらない（methods = []）  AR-B-exe、AR-B-lnk
     B_txt、B_md、B_bat          変わる（入る）                  AR-B-txt、AR-B-md、AR-B-bat
   名前が長い対象（A_long）の Tab の後も、入力欄は、ウィンドウの内側に残る（AR-LONG-LABEL）
-  入れない対象（A_txt、A_md、B_exe、B_lnk）では、Tab の後に、引数を渡せない理由の行が出て、ウィンドウが高くなる（AR-REASON-A-txt、AR-REASON-A-md、AR-REASON-B-exe、AR-REASON-B-lnk。 actions 6.4、6.14）
+  入れない対象（A_txt、A_md、B_exe、B_lnk）では、Tab の後に、引数を渡せない理由の文が状態の行に出る（AR-REASON-A-txt、AR-REASON-A-md、AR-REASON-B-exe、AR-REASON-B-lnk。 actions 6.4、6.14）
   引数つきの実行（echoargs が書いた引数）:
     AR-RUN-1  入力 -R "a b"  → -R、<パス>、a b（{1:raw} は引用符なし、{2} は 1 つの引数）
     AR-RUN-2  入力 "x y"     → x、y、<パス>（{1:raw} は引用符なしで差し込まれ、プログラムが分ける。 {2} は省かれる）
@@ -84,20 +84,15 @@ function Reset-Window {
   Show-Furler
 }
 
-# 検索語を入れて撮り（Tab の前）、Tab を押して撮る（Tab の後）。 ウィンドウの高さの前後を、`$script:TabHeights` に残す
-# （引数を渡せない対象では、理由の行が出て、高くなる。 `actions/6.4`）。
-$script:TabHeights = @{}
+# 検索語を入れて撮り（Tab の前）、Tab を押して撮る（Tab の後）。
 function Save-TabShots([string]$Prefix, [string]$Query) {
   Reset-Window
   Clear-Query
   Send-Text $Query
   Start-Sleep -Milliseconds $SettleMs
   Save-Shot "${Prefix}0" 'furler'
-  $r0 = Get-FurlerRect
   Send-Key $VK.Tab
   Start-Sleep -Milliseconds $SettleMs
-  $r1 = Get-FurlerRect
-  $script:TabHeights[$Prefix] = @(($r0.Bottom - $r0.Top), ($r1.Bottom - $r1.Top))
   Save-Shot "${Prefix}1" 'furler'
 }
 
@@ -112,11 +107,9 @@ function Get-EditSpan {
   return @($re.Left, $re.Right, $rw.Left, $rw.Right)
 }
 
-# Tab で入れない対象で、理由の行が出て、ウィンドウが高くなったことの判定を残す。
+# Tab で入れない対象で、理由の文が状態の行に出たことの判定を残す。 撮影の名前は、<Shot>0（前）と <Shot>1（後）。
 function Add-ReasonCheck([string]$Id, [string]$Req, [string]$What, [string]$Shot) {
-  $h = $script:TabHeights[$Shot]
-  $actual = if ($h) { "$($h[0]) -> $($h[1])" } else { '測っていない' }
-  Test-Check $Id $Req $What '高さが増える' $actual ($h -and ($h[1] -gt $h[0]))
+  Add-ImageCheck $Id $Req $What 'mark_status' "${Shot}0" "${Shot}1" 'appear'
 }
 
 # Tab の後に、入力欄が変わる（引数入力のモードに入る）ことの判定を残す。 撮影の名前は、<Shot>0（前）と <Shot>1（後）。
@@ -473,10 +466,10 @@ try {
   # 入力欄は、ウィンドウの内側にあり、入力できる幅（100 画素以上）が残る（全体レビュー UIR-03）。
   $inside = ($longSpan[0] -ge $longSpan[2]) -and ($longSpan[1] -le $longSpan[3]) -and (($longSpan[1] - $longSpan[0]) -ge 100)
   Test-Check 'AR-LONG-LABEL' "$req/6.1" '名前が 100 文字を超える対象で Tab を押しても、入力欄は、ウィンドウの内側に、100 画素以上の幅で残る' '入力欄の左右がウィンドウの内側で、幅 100 以上' ($longSpan -join ',') $inside
-  Add-ReasonCheck 'AR-REASON-A-txt' "$req/6.4" '既定: .txt に Tab を押すと、引数を渡せない理由の行が出る（ウィンドウが高くなる）' 'A_txt'
-  Add-ReasonCheck 'AR-REASON-A-md' "$req/6.4" '既定: .md に Tab を押すと、理由の行が出る' 'A_md'
-  Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'methods = []: .exe に Tab を押すと、理由の行が出る' 'B_exe'
-  Add-ReasonCheck 'AR-REASON-B-lnk' "$req/6.14" 'methods = []: .lnk に Tab を押すと、理由の行が出る' 'B_lnk'
+  Add-ReasonCheck 'AR-REASON-A-txt' "$req/6.4" '既定: .txt に Tab を押すと、引数を渡せない理由の文が状態の行に出る' 'A_txt'
+  Add-ReasonCheck 'AR-REASON-A-md' "$req/6.4" '既定: .md に Tab を押すと、理由の文が出る' 'A_md'
+  Add-ReasonCheck 'AR-REASON-B-exe' "$req/6.14" 'methods = []: .exe に Tab を押すと、理由の文が出る' 'B_exe'
+  Add-ReasonCheck 'AR-REASON-B-lnk' "$req/6.14" 'methods = []: .lnk に Tab を押すと、理由の文が出る' 'B_lnk'
   Add-EnterCheck 'AR-B-txt' "$req/6.9" '設定: .txt は、外部アプリケーションで、引数入力のモードに入る' 'B_txt'
   Add-EnterCheck 'AR-B-md' "$req/6.9" '設定: .md は、open で、引数入力のモードに入る' 'B_md'
   Add-EnterCheck 'AR-B-bat' "$req/6.9" '既定のまま: .bat は、設定の上書きの後も、引数入力のモードに入る' 'B_bat'

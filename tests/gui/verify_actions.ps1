@@ -170,17 +170,6 @@ function Test-Cwd([string]$Id, [string]$Req, [string]$What, $Runs, [string]$Tail
   Test-Check $Id $Req $What "作業ディレクトリが $Tail" "作業ディレクトリ: $($cwds -join ' / ')" (($cwds.Count -gt 0) -and ($bad.Count -eq 0))
 }
 
-function Get-WindowHeight {
-  $r = Get-FurlerRect
-  return $r.Bottom - $r.Top
-}
-
-# 入力欄の下に表示の行が増えると、ウィンドウが高くなる（画像の大きさが変わるため、画像の比較では判定できない）。
-function Test-Taller([string]$Id, [string]$Req, [string]$What, [int]$Before) {
-  $after = Get-WindowHeight
-  Test-Check $Id $Req $What "ウィンドウが $Before 画素より高い" "$after 画素" ($after -gt $Before)
-}
-
 function Test-Visible([string]$Id, [string]$Req, [string]$What, [bool]$Want) {
   $got = Test-FurlerVisible
   Test-Check $Id $Req $What $(if ($Want) { '表示' } else { '非表示' }) $(if ($got) { '表示' } else { '非表示' }) ($got -eq $Want)
@@ -286,8 +275,8 @@ try {
 
   Save-Step 'gone'
   Start-Query 'furler_x_gone'
+  Save-Shot 'gone0' 'furler'
   Assert-SafeTargets 1
-  $height = Get-WindowHeight
   $n = @(Get-Runs).Count
   $before = Get-LogLength
   Remove-Item -LiteralPath (Join-Path $Items 'furler_x_gone.exe') -Force
@@ -296,7 +285,7 @@ try {
   Save-Shot 'gone1' 'furler'
   $count = Get-IdCount $before 'launch.not_found'
   Test-Check 'AX-GONE' 'actions/5.2' '存在しない対象は、実行せず、記録する' '起動 0 件、launch.not_found 1 件' "起動 $($runs.Count) 件、launch.not_found $count 件" (($runs.Count -eq 0) -and ($count -eq 1))
-  Test-Taller 'AX-GONE-MSG' 'actions/5.2' '存在しないことの表示の行が出る（文言は gone1.png）' $height
+  Add-ImageCheck 'AX-GONE-MSG' 'actions/5.2' '存在しないことの文が状態の行に出る（文言は gone1.png）' 'mark_status' 'gone0' 'gone1' 'appear'
   Test-Visible 'AX-GONE-OPEN' 'ui/1.8' '実行に失敗したら、ウィンドウを閉じない' $true
 
   Save-Step 'partial'
@@ -345,13 +334,13 @@ try {
 
   Save-Step 'external-missing'
   Start-Query 'furler_x_data1'
-  $height = Get-WindowHeight
+  Save-Shot 'miss0' 'furler'
   $n = @(Get-Runs).Count
   Send-Chord 0x32 @($VK.Ctrl)
   $runs = @(Wait-NewRuns $n 0)
   Save-Shot 'miss1' 'furler'
   Test-Check 'AX-EXT-MISSING' 'actions/3.10' '実行ファイルがない外部アプリケーションは、実行しない' '起動 0 件' "起動 $($runs.Count) 件" ($runs.Count -eq 0)
-  Test-Taller 'AX-EXT-MISSING-MSG' 'actions/3.10' '理由の表示の行が出る（文言は miss1.png）' $height
+  Add-ImageCheck 'AX-EXT-MISSING-MSG' 'actions/3.10' '理由の文が状態の行に出る（文言は miss1.png）' 'mark_status' 'miss0' 'miss1' 'appear'
 
   Save-Step 'runmode'
   Start-Query ''

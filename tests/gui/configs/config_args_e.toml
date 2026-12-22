@@ -79,3 +79,7 @@ methods = ["EchoArgs", "open"]
 name = "Open"
 exe = '%FURLER_TEST_BIN%\echoargs.exe'
 args = ["{path}"]
+
+# 状態の行の一時の文を、撮影から判定するための色（check_gui_evidence.py の mark_status）。
+[ui.status.colors]
+mark = "#FF00FF"

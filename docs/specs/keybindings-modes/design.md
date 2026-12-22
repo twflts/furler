@@ -473,7 +473,7 @@ pub fn no_call_key(results: &[HotkeyResult], hook: HookResult) -> bool;
 - 画面のウィンドウは、通知（`WM_APP + 8`。 `wparam` は、受け取るキーの番号）を受け取ると、`WM_HOTKEY` と同じ処理（要件 1.3）を行う
 - `apply` は、`desired` が空なら、フックを解除し（`NotNeeded`）、空でないなら、設置済みのキーと差があるときだけ、キーの表をスレッドに渡す（差がなければ、何もしない）。 設置に失敗したとき（`SetWindowsHookExW` が 0）、`Failed(OS のエラー番号)` を返し、バイナリが警告（`hotkey.hook_failed`）にする
 - `no_call_key(results, hook)` が、要件 1.5 の表示の要否を求める。 `keys` の結果が空でなく、またはフックが必要（`NotNeeded` でない）で、`keys` の登録が 1 つもなく、フックも `Installed` でないとき、真。 `HookResult::Installed` は、登録できた呼び出しキーとして数える（要件 6.11）。 `Win+A` だけを指定してフックの設置に失敗したとき（`keys` が空）も、真になり、ウィンドウを表示して設定の変更を促す
-- 真の間、バイナリは、入力欄の近くの 1 行に `No call key is available. Change [hotkey] keys in the settings file.`（`NO_CALL_KEY_HINT`）を示す。 状態の行の警告は 1 文目だけを示すため、設定の変更の案内を、別の行にする。 実行の表示と検索語のエラーがあるときは、そちらを優先する。 値は、起動と、設定の再読み込みの結果で更新する
+- 真の間、バイナリは、状態の行に `No call key is available. Change [hotkey] keys in the settings file.`（`NO_CALL_KEY_HINT`）を、利用者が入力欄を変えるまで示す（`ui` の設計の「状態の行の一時の表示」）。 状態の行の警告は 1 文目だけを示すため、設定の変更の案内を、別の文にする。 値は、起動と、設定の再読み込みの結果で更新する
 - 再読み込みの反映の順序は、呼び出しキーの直後に、フック（要件 6.10）。 `reset` で解除してから `apply` する（システムが時間切れでフックを外した場合に備える）
 - 管理者として実行しているウィンドウが前面のとき、フックは呼ばれない場合がある（UIPI）。 その間、フックで受け取る呼び出しキーは、働かない。 利用者向けの文書に書く（Furler を管理者として実行すれば、働く）
 

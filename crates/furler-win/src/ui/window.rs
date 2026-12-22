@@ -50,7 +50,7 @@ use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BLACK_BRUSH, BeginPaint, EndPaint, GetDC, GetStockObject, HBRUSH, HDC, InvalidateRect,
-    PAINTSTRUCT, ReleaseDC, ScreenToClient, SetBkColor, SetTextColor, UpdateWindow, WHITE_BRUSH,
+    PAINTSTRUCT, ReleaseDC, ScreenToClient, SetBkColor, SetTextColor, WHITE_BRUSH,
 };
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
@@ -90,6 +90,9 @@ const TIMER_FLASH: usize = 2;
 const TIMER_MAINT: usize = 3;
 /// 表示している間の、警告の表示時間を数えるタイマー（1 秒ごと）。
 const TIMER_NOTICE: usize = 4;
+/// 実行が完了しないときに、`Starting...` を示すまでの待ち（`ui/5.11`）。
+const TIMER_STARTING: usize = 5;
+const STARTING_DELAY_MS: u32 = 500;
 const NOTICE_TICK_MS: u32 = 1_000;
 const MAINT_INTERVAL_MS: u32 = 60_000;
 const FLASH_INTERVAL_MS: u32 = 500;
@@ -257,11 +260,20 @@ pub fn apply_reloaded_look() {
     effects::report_diags(diags);
 }
 
-/// 無効にした領域を、メッセージ ループに戻る前に、すぐ描画する。 実行の開始の表示を、OS の処理を待つ前に見せるため。
-pub fn paint_now() {
+/// `Starting...` のタイマーを設定する。 前の実行のタイマーがあれば、数え直す。 設定できないときは偽。
+pub fn start_starting_timer() -> bool {
+    let Some(hwnd) = with_app(|a| a.hwnd) else {
+        return false;
+    };
+    // SAFETY: このスレッドのウィンドウ。
+    unsafe { SetTimer(hwnd, TIMER_STARTING, STARTING_DELAY_MS, None) != 0 }
+}
+
+/// `Starting...` のタイマーを止める。
+pub fn stop_starting_timer() {
     if let Some(hwnd) = with_app(|a| a.hwnd) {
-        // SAFETY: このスレッドのウィンドウ。 描画の要求が溜まっていなければ、何もしない。
-        unsafe { UpdateWindow(hwnd) };
+        // SAFETY: このスレッドのウィンドウ。 タイマーがなければ、何も起きない。
+        unsafe { KillTimer(hwnd, TIMER_STARTING) };
     }
 }
 
@@ -336,7 +348,7 @@ fn plan_placement(hwnd: HWND, how: Place) -> Option<(Placement, Layout, Vec<Diag
         a.layout.width = resolve_width(spec.width, work.width(), dpi);
         let lw = label_width(a);
         // 一覧の行数は、`height` が画素か割合のとき、指定の高さから換算する。 一覧以外の高さは、行数 0 の配置の高さで、
-        // 入力ボックスの下のメッセージの行を含めない（要件 4.4、4.8）。
+        // 状態の領域を表示しない設定の、一時の表示の行を含めない（要件 4.4、4.8）。
         let fixed_height = compute_layout(&a.metrics, a.layout.width, lw, 0, false).height;
         a.rows_shown = rows_for_height(
             spec.height,
@@ -399,6 +411,9 @@ pub fn show_window() {
         a.current_rs = None;
         a.error = None;
         a.launch_msg = None;
+        a.launch_pending = false;
+        a.starting = false;
+        a.hint_dismissed = false;
         a.args_target = None;
         a.clear_args_method();
         a.query_before_args = None;
@@ -467,6 +482,7 @@ pub fn hide_window() {
             KillTimer(hwnd, TIMER_FOCUS_CHECK);
             KillTimer(hwnd, TIMER_FLASH);
             KillTimer(hwnd, TIMER_NOTICE);
+            KillTimer(hwnd, TIMER_STARTING);
             ShowWindow(hwnd, SW_HIDE);
         }
         with_app(|a| {
@@ -535,6 +551,11 @@ fn on_timer(hwnd: HWND, id: usize) {
         }
         TIMER_MAINT => effects::maintenance_tick(),
         TIMER_NOTICE => effects::notice_tick(),
+        TIMER_STARTING => {
+            // SAFETY: このスレッドのウィンドウ。 1 回だけのタイマー。
+            unsafe { KillTimer(hwnd, TIMER_STARTING) };
+            effects::on_starting_delay();
+        }
         _ => {}
     }
 }
@@ -1268,7 +1289,10 @@ pub fn run(startup: Startup) -> i32 {
         hits: HitSource::new(),
         error: None,
         launch_msg: None,
+        launch_pending: false,
+        starting: false,
         call_key_hint: false,
+        hint_dismissed: false,
         show_gen: 0,
         reload_pending: false,
         query_before_args: None,

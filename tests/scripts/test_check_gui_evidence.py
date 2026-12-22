@@ -427,6 +427,82 @@ class RegionTests(unittest.TestCase):
         self.assertIn("DPI が違う", got.actual)
 
 
+class MarkStatusTests(unittest.TestCase):
+    """状態の行の一時の文（`mark` の色を、試験用の設定で固有の色にする）の有無の判定。"""
+
+    MAGENTA = (255, 40, 255)
+
+    def marked(self, lay: Layout, y: int, count: int, color=MAGENTA):
+        inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, lay.dpi)
+        return lay.image(1, {(inset + i, y): color for i in range(count)})
+
+    def judge(self, a, b, dpi: int, expect: str = "appear") -> str:
+        item = {"id": "T", "what": "w", "kind": "mark_status",
+                "shot_a": "a", "shot_b": "b", "expect": expect}
+        return c.judge_mark(item, {"a": a, "b": b}, {"a": dpi, "b": dpi}).result
+
+    def test_the_marker_must_be_absent_before_and_present_after(self):
+        for dpi in DPIS:
+            lay = Layout(dpi)
+            inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, dpi)
+            y = lay.height - inset - 2
+            need = c.scaled_area(c.MARK_MIN_AREA_96, dpi)
+            plain, marked = lay.image(1), self.marked(lay, y, need)
+            self.assertEqual(self.judge(plain, marked, dpi), "PASS", dpi)
+            self.assertEqual(self.judge(plain, plain, dpi), "FAIL", dpi)
+            self.assertEqual(self.judge(marked, marked, dpi), "FAIL", dpi)
+            short = self.marked(lay, y, need - 1)
+            self.assertEqual(self.judge(plain, short, dpi), "FAIL", dpi)
+
+    def test_disappear_needs_the_marker_before_and_not_after(self):
+        lay = Layout(96)
+        inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, 96)
+        need = c.scaled_area(c.MARK_MIN_AREA_96, 96)
+        plain = lay.image(1)
+        marked = self.marked(lay, lay.height - inset - 2, need)
+        self.assertEqual(self.judge(marked, plain, 96, "disappear"), "PASS")
+        self.assertEqual(self.judge(marked, marked, 96, "disappear"), "FAIL")
+        self.assertEqual(self.judge(plain, plain, 96, "disappear"), "FAIL")
+        self.assertEqual(self.judge(plain, marked, 96, "unknown"), "FAIL")
+
+    def test_a_warning_at_the_right_of_the_status_line_is_not_counted(self):
+        # 実機の撮影では、右端の警告（notice）も mark の色で描かれる。 一時の文は、左端から始まる。
+        for dpi in DPIS:
+            lay = Layout(dpi)
+            inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, dpi)
+            left = c.scaled(c.MARK_BAND_WIDTH_96, dpi)
+            y = lay.height - inset - 2
+            need = c.scaled_area(c.MARK_MIN_AREA_96, dpi)
+            width = inset + left + need + 5
+            rows = [bytes((255, 255, 255)) * width for _ in range(lay.height)]
+
+            def image(x0: int):
+                row = bytearray(rows[y])
+                for x in range(x0, x0 + need):
+                    row[x * 3 : x * 3 + 3] = bytes(self.MAGENTA)
+                return (width, lay.height, 3, rows[:y] + [bytes(row)] + rows[y + 1 :])
+
+            self.assertEqual(c.mark_pixels(image(inset + left), dpi), 0, dpi)
+            self.assertEqual(c.mark_pixels(image(inset + left - need), dpi), need, dpi)
+
+    def test_only_the_marker_color_in_the_status_band_counts(self):
+        lay = Layout(96)
+        inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, 96)
+        status = c.scaled(c.STATUS_HEIGHT_96, 96)
+        inside = lay.height - inset - status
+        above = inside - 1
+        need = c.scaled_area(c.MARK_MIN_AREA_96, 96)
+        self.assertEqual(c.mark_pixels(self.marked(lay, inside, need), 96), need)
+        self.assertEqual(c.mark_pixels(self.marked(lay, above, need), 96), 0)
+        for other in [(255, 0, 0), (0, 0, 255), (255, 255, 255), (199, 0, 255),
+                      (255, 91, 255), (255, 0, 199)]:
+            self.assertEqual(
+                c.mark_pixels(self.marked(lay, inside, need, other), 96), 0, other)
+        for edge in [(200, 0, 255), (255, 90, 255), (255, 0, 200)]:
+            self.assertEqual(
+                c.mark_pixels(self.marked(lay, inside, need, edge), 96), need, edge)
+
+
 class PitchTests(unittest.TestCase):
     def verdict(self, lay: Layout, expect: str, rows: tuple[int, int] = (0, 1)):
         shots = {"a": lay.image(rows[0]), "b": lay.image(rows[1])}

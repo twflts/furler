@@ -33,10 +33,16 @@
     same_input、diff_input
                入力欄（上から 63 画素。 120 DPI で 79）までの領域で、違う画素の数を
                同じしきい値で判定する。 ウィンドウの周りの余白と端は除く。 入力欄の下の
-               線と、その直下の行は除く（理由の行が、下に出るため）。 ラベルの
+               線と、その直下の行は除く（一覧の最初の行が、直下にあるため）。 ラベルの
                装飾（`Run:` など）のように、入力欄の中の違いを見る。 タイトル バーは、
                同じ設定の 2 枚で同じ。 入力のカーソルの点滅で、15 個ほど変わるため、
                same_input は、カーソルの有無が揃う撮影に使う。
+    mark_status
+               状態の行の一時の文の出現と消去。 試験用の設定で、`[ui.status.colors]
+               mark` を #FF00FF にする。 下端の状態の行（26 画素）の左側（240 画素。
+               右側の警告も同じ色のため、含めない）の、この色に近い画素を数える。
+               expect が appear なら、shot_a は 20 個未満、shot_b は 20 個以上
+               （120 DPI で 32）。 disappear は、その逆。
     pitch      一覧の 1 行の高さ。 shot_a で最初の行を選び、shot_b で 1 行下を選んだ
                2 枚の、選択行の上端の位置の差。 expect は `eq:V`（V の 96 DPI の
                画素。 許容は row_delta と同じ）か `ge:V`（V 以上。 許容は最小の
@@ -65,8 +71,8 @@ from image_sheet import Image, read_image  # noqa: E402
 # 120 DPI だけで測定した。 ほかの DPI は、寸法が DPI に比例する前提（行の高さは、文字の高さに依存し、
 # 完全には比例しない）。 画像の高さの割合にしない理由: 一覧の行数（ui.rows）で、窓の高さが変わるため。
 INPUT_BOTTOM_96 = 63.0
-# 入力欄の帯（`_input`）の下端を、INPUT_BOTTOM_96 より上げる長さ（96 DPI の画素）。 入力欄の下の線と、その直下の行
-# （引数を渡せない理由の行など、入力欄の下に出る行）を、入力欄の中の違いとして数えないため（120 DPI で 2 画素）。
+# 入力欄の帯（`_input`）の下端を、INPUT_BOTTOM_96 より上げる長さ（96 DPI の画素）。 入力欄の下の線と、その直下の一覧を、
+# 入力欄の中の違いとして数えないため（120 DPI で 2 画素）。
 INPUT_BAND_GUARD_96 = 1.6
 # 状態の行と余白を除くため、選択行を探す範囲の下端（画像の高さの割合。 ui.rows = 10 の前提）。
 BAND_BOTTOM_RATIO = 0.88
@@ -78,6 +84,11 @@ CAPTURE_MARGIN_96 = 16.0
 WINDOW_EDGE_96 = 3.0
 # 下端の状態の行の高さ（96 DPI の画素）。 実機の撮影で、一覧の最後の行の下から、ウィンドウの下端まで、約 27。
 STATUS_HEIGHT_96 = 26.0
+# 状態の行に一時の文が出たとみなす、目印の色の画素の最小の数（96 DPI の画素の面積）。
+MARK_MIN_AREA_96 = 20.0
+# 目印の色を数える、状態の行の左側の幅（96 DPI の画素）。 一時の文は左端から描き、警告（36 桁まで）は右端に寄る。
+# ウィンドウの幅の下限（640）で、警告はこの幅に届かない。
+MARK_BAND_WIDTH_96 = 240.0
 # 選択行とみなす連続の最小の長さ（96 DPI の画素）。
 MIN_BAND_RUN_96 = 9.6
 # 1 行の高さとして認める最小の値（96 DPI の画素）。
@@ -218,6 +229,64 @@ def region_diff_pixels(
             if ra[x * bpp : x * bpp + 3] != rb[x * bpp : x * bpp + 3]:
                 count += 1
     return count
+
+
+def mark_pixels(img: Image, dpi: int = DEFAULT_DPI) -> int:
+    """下端の状態の行の左側の、目印の色（#FF00FF に近い色）の画素の数を数える。
+
+    Args:
+        img: 撮影の画像。
+        dpi: 撮影のウィンドウの DPI。
+
+    Returns:
+        画素の数。 文字の縁の中間色は、赤と青が 200 以上、緑が 90 以下の画素だけを数える。
+    """
+    width, height, bpp, rows = img
+    inset = scaled(CAPTURE_MARGIN_96 + WINDOW_EDGE_96, dpi)
+    bottom = height - inset
+    top = max(inset, bottom - scaled(STATUS_HEIGHT_96, dpi))
+    count = 0
+    for y in range(top, bottom):
+        row = rows[y]
+        for x in range(inset, min(width - inset, inset + scaled(MARK_BAND_WIDTH_96, dpi))):
+            red, green, blue = row[x * bpp : x * bpp + 3]
+            if red >= 200 and green <= 90 and blue >= 200:
+                count += 1
+    return count
+
+
+def judge_mark(
+    item: dict[str, str],
+    shots: dict[str, Image],
+    dpis: dict[str, int] | None = None,
+) -> Verdict:
+    """mark_status の項目を判定する（expect が appear なら出現、disappear なら消去）。
+
+    Args:
+        item: image_checks.csv の 1 行。
+        shots: 撮影の名前から、画像への対応。
+        dpis: 撮影の名前から、DPI への対応。 ない撮影は 96 とする。
+
+    Returns:
+        判定。
+    """
+    dpis = dpis or {}
+    a, b = item["shot_a"], item["shot_b"]
+    dpi = pair_dpi(a, b, dpis)
+    if dpi is None:
+        actual = f"DPI が違う（{a}: {dpis.get(a)}、{b}: {dpis.get(b)}）"
+        return _verdict(item, False, "同じ DPI の撮影", actual)
+    need = scaled_area(MARK_MIN_AREA_96, dpi)
+    before, after = mark_pixels(shots[a], dpi), mark_pixels(shots[b], dpi)
+    if item["expect"] == "appear":
+        ok = before < need <= after
+        expect = f"目印の色の画素が、前は {need} 個未満、後は {need} 個以上"
+    elif item["expect"] == "disappear":
+        ok = after < need <= before
+        expect = f"目印の色の画素が、前は {need} 個以上、後は {need} 個未満"
+    else:
+        return _verdict(item, False, "appear か disappear", f"未知の expect: {item['expect']}")
+    return _verdict(item, ok, expect, f"前 {before} 個、後 {after} 個（{dpi} DPI）")
 
 
 def read_table(path: Path) -> list[dict[str, str]]:
@@ -450,6 +519,8 @@ def judge_images(folder: Path) -> list[Verdict]:
             "diff_input",
         ):
             verdicts[item["id"]] = judge_region(item, shots, dpis)
+        elif item["kind"] == "mark_status":
+            verdicts[item["id"]] = judge_mark(item, shots, dpis)
         elif item["kind"] == "pitch":
             verdicts[item["id"]] = judge_pitch(item, shots, dpis)
         elif item["kind"] != "row_delta":

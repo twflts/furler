@@ -83,7 +83,7 @@ Windows 実機で、項目の種類の要素（行の書式の `kind`）、種�
     - 期待: メモ帳で、そのファイルが開く
     - 撮るもの: なし
 - X2: フォルダーを選んで `Ctrl+Alt+E` を押す
-    - 期待: メモ帳が起動しない。 入力欄の下に `This application does not accept folders.` が出る
+    - 期待: メモ帳が起動しない。 状態の行に `This application does not accept folders.` が出る
     - 撮るもの: `kd_X2.png`
 - X3: フォルダーを選んで `Ctrl+Alt+O` を押す
     - 期待: エクスプローラーで、そのフォルダーが開く

@@ -249,6 +249,8 @@ struct LineStyle<'a> {
     line_h: i32,
     /// 領域の上下の余白。
     vpad: i32,
+    /// この行より前の行は描かない（状態の行の 1 行目を、一時の文に置き換えるとき）。
+    first_line: usize,
 }
 
 /// 配置した部品を描く。 部品の幅で切り取る。
@@ -330,7 +332,7 @@ fn paint_lines(
         _ => None,
     };
     let avail = (area.width() - 2 * app.metrics.pad / 2).max(1);
-    for (i, line) in format.lines.iter().enumerate() {
+    for (i, line) in format.lines.iter().enumerate().skip(style.first_line) {
         let Some(typeface) = typeface_of(app, style.area) else {
             return;
         };
@@ -469,6 +471,7 @@ fn paint_rows(app: &mut App, hdc: HDC, l: &Layout) {
             icon_item: (!info.path.is_empty()).then_some(&info),
             line_h: m.list_line_h,
             vpad: m.list_vpad,
+            first_line: 0,
         };
         // 不透明にする矩形は、丸い角にかからないよう、左右を、角の半径（文字の左右の余白まで）だけ狭める。 文字は、この中に収まる。
         let inset = corner.min(m.pad / 2);
@@ -697,15 +700,12 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
             surface(mem, win_rect(line), style.input.focus, 100);
         }
     }
-    // 一覧と状態は、領域ごとの背景で塗る。 入力欄の下の 1 行は、一覧の書体と `mark` の色で描くため、一覧の背景にする。
+    // 一覧と状態は、領域ごとの背景で塗る。
     let list_percent = opacity(|o| o.list.inner);
     let status_percent = opacity(|o| o.status.inner);
     surface(mem, win_rect(l.list), style.list.bg, list_percent);
-    if m.status_h > 0 {
+    if l.status.height() > 0 {
         surface(mem, win_rect(l.status), style.status.bg, status_percent);
-    }
-    if l.err.bottom > l.err.top {
-        surface(mem, win_rect(l.err), style.list.bg, list_percent);
     }
     if let (Some(label), Some(decor), Some(fonts)) =
         (app.label_text(), app.label_decor(), app.fonts.as_ref())
@@ -727,25 +727,6 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
             })
         });
     }
-    if let (Some(err), Some(tf)) = (
-        app.message_line().map(str::to_string),
-        typeface_of(app, Area::List),
-    ) {
-        text_on(win_rect(l.err), list_percent, || {
-            // 長い文は、領域で切り取る（ウィンドウの外へ、はみ出さない）。
-            clipped(mem, l.err, || {
-                draw_runs(
-                    mem,
-                    l.err.left + app.metrics.pad / 2,
-                    l.err.top + tf.ascent(),
-                    &err,
-                    tf,
-                    Attrs::default(),
-                    app.palette.mark,
-                )
-            })
-        });
-    }
     paint_rows(app, mem, &l);
     paint_scrollbar(app, mem, style.list.bg, style.list.fg);
     let info = app.status_info();
@@ -757,14 +738,45 @@ fn draw_content(app: &mut App, mem: HDC, w: i32, h: i32) {
         icon_item: None,
         line_h: app.metrics.status_line_h,
         vpad: app.metrics.status_vpad,
+        first_line: usize::from(app.status_message().is_some()),
     };
-    // 状態の領域が非表示（高さ 0）のとき、描かない（`ui/9.17`）。
-    if app.metrics.status_h > 0 {
+    // 状態の領域が非表示（高さ 0）のとき、描かない（`ui/9.17`）。 一時の文があるときは、非表示の設定でも、領域がある。
+    if l.status.height() > 0 {
         text_on(win_rect(l.status), status_percent, || {
-            paint_lines(app, mem, &status_format, &info, l.status, &status_style);
+            // 非表示の設定で開いた領域は、一時の文の 1 行だけのため、書式の行は描かない。
+            if app.metrics.status_h > 0 {
+                paint_lines(app, mem, &status_format, &info, l.status, &status_style);
+            }
+            paint_status_message(app, mem, l.status);
         });
     }
     app.palette = list_palette_original;
+}
+
+/// 状態の行の 1 行目に、一時の文を全幅で描く（`ui/5.10`）。 文がなければ、何も描かない。
+fn paint_status_message(app: &App, hdc: HDC, area: Rect) {
+    let (Some(message), Some(tf)) = (app.status_message(), typeface_of(app, Area::Status)) else {
+        return;
+    };
+    let color = if message.alert {
+        app.palette.mark
+    } else {
+        app.palette.fg
+    };
+    let top = area.top + app.metrics.status_vpad;
+    let baseline = top + (app.metrics.status_line_h - tf.height()) / 2 + tf.ascent();
+    // 長い文は、領域で切り取る（ウィンドウの外へ、はみ出さない）。
+    clipped(hdc, area, || {
+        draw_runs(
+            hdc,
+            area.left + app.metrics.pad / 2,
+            baseline,
+            message.text,
+            tf,
+            Attrs::default(),
+            color,
+        )
+    });
 }
 
 /// 枠だけ（外側の矩形から、内側へ `width` 画素の 4 辺）を不透明に描き、内側は塗らない。

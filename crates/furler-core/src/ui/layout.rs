@@ -195,8 +195,10 @@ pub struct Metrics {
     pub icon_cell: i32,
     /// アイコンを描く大きさ。 表示しないときは 0。
     pub icon_px: i32,
-    /// 入力欄の下の 1 行（エラー、実行の表示）の高さ。 アイコンを置かないため、行の高さの指定の影響を受けない。
-    pub message_line_h: i32,
+    /// 状態の領域を表示しない設定で、一時の文を出すときの、1 行分の領域の高さ（`ui/5.12`）。
+    pub status_message_h: i32,
+    /// 上の領域と一覧の間隔。
+    pub status_message_gap: i32,
     /// 行の高さの指定が、要る高さより小さく、切り上げた（`ui/11.8`）。
     pub row_height_raised: bool,
     /// 入力欄の高さの指定が、要る高さより小さく、切り上げた（`ui/11.8`）。
@@ -392,7 +394,8 @@ pub fn metrics(
             0
         },
         icon_px,
-        message_line_h: heights.list.saturating_add(s(sp.list_line_spacing)),
+        status_message_h: lines_height(1, status_line_h, status_vpad),
+        status_message_gap: s(sp.gap),
         row_height_raised: list.raised,
         input_height_raised,
     }
@@ -411,8 +414,6 @@ pub struct Layout {
     pub label: Rect,
     /// 入力欄。 入力ボックスの内側で、上下の中央。
     pub edit: Rect,
-    /// 入力欄の下の 1 行（エラー、実行の表示。 ないときは高さ 0）。
-    pub err: Rect,
     /// 候補の一覧。
     pub list: Rect,
     /// 状態の領域。
@@ -429,27 +430,24 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect {
 }
 
 impl Layout {
-    /// クライアント座標の点が、ウィンドウの移動のためにつかめる領域か（`ui/10.2`、`10.3`）。 入力ボックス、入力欄の下の 1 行
-    /// （あるとき）、候補の一覧、状態の領域は、つかめない。 それ以外（枠、余白、部品の間）は、つかめる。
+    /// クライアント座標の点が、ウィンドウの移動のためにつかめる領域か（`ui/10.2`、`10.3`）。 入力ボックス、候補の一覧、
+    /// 状態の領域は、つかめない。 それ以外（枠、余白、部品の間）は、つかめる。
     #[must_use]
     pub fn is_drag_area(&self, x: i32, y: i32) -> bool {
         let inside = |r: &Rect| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-        !(inside(&self.input_box)
-            || inside(&self.err)
-            || inside(&self.list)
-            || inside(&self.status))
+        !(inside(&self.input_box) || inside(&self.list) || inside(&self.status))
     }
 }
 
 /// 配置を求める（`ui/9.8`）。 `label_w` は、ラベルの幅（ないときは 0。 内幅の半分を超える分は、切り詰める）、`rows` は一覧の行数、
-/// `message_line` は、入力欄の下の 1 行を出すか。
+/// `status_message` は、状態の行の一時の文があるか（状態の領域を表示しない設定のときだけ、高さに影響する）。
 #[must_use]
 pub fn compute_layout(
     m: &Metrics,
     width: i32,
     label_w: i32,
     rows: u32,
-    message_line: bool,
+    status_message: bool,
 ) -> Layout {
     let inner = width.saturating_sub(m.pad.saturating_mul(2)).max(1);
     // ラベルの幅は、内幅の半分までにする。 超えると、入力欄がウィンドウの外へ押し出され、幅 1 画素になる（全体レビュー
@@ -470,23 +468,24 @@ pub fn compute_layout(
     let edit_top = y.saturating_add(m.input_box_h.saturating_sub(m.input_text_h) / 2);
     let edit = rect(edit_left, edit_top, edit_w, m.input_text_h);
     y = input_box.bottom.saturating_add(m.gap);
-    let err_h = if message_line { m.message_line_h } else { 0 };
-    let err = rect(m.pad, y, inner, err_h);
-    y = y.saturating_add(err_h);
     let list_h = i32::try_from(rows)
         .unwrap_or(i32::MAX)
         .saturating_mul(m.row_h);
     let list = rect(m.pad, y, inner, list_h);
-    y = y.saturating_add(list_h).saturating_add(m.status_gap);
-    let status = rect(m.pad, y, inner, m.status_h);
-    y = y.saturating_add(m.status_h).saturating_add(m.pad);
+    let (status_gap, status_h) = if m.status_h == 0 && status_message {
+        (m.status_message_gap, m.status_message_h)
+    } else {
+        (m.status_gap, m.status_h)
+    };
+    y = y.saturating_add(list_h).saturating_add(status_gap);
+    let status = rect(m.pad, y, inner, status_h);
+    y = y.saturating_add(status_h).saturating_add(m.pad);
     Layout {
         width,
         height: y,
         input_box,
         label,
         edit,
-        err,
         list,
         status,
     }
@@ -498,7 +497,7 @@ pub fn compute_layout(
 pub struct Sections {
     /// 入力欄の区画（上端から、入力ボックスの下の間隔の上半分まで）。
     pub input: Rect,
-    /// 一覧の区画（入力欄の下の 1 行を含む）。 状態の行がないときは、下端まで。
+    /// 一覧の区画。 状態の行がないときは、下端まで。
     pub list: Rect,
     /// 状態の行の区画。 状態の行がないときは、下端の高さ 0 の矩形。
     pub status: Rect,
@@ -514,8 +513,7 @@ pub fn sections(l: &Layout) -> Sections {
         right: l.width,
         bottom,
     };
-    // 一覧の区画の上端は、入力欄の下の 1 行（ないときは高さ 0 で、一覧の上端と同じ位置）の上端。
-    let list_top = l.err.top;
+    let list_top = l.list.top;
     let input_end = l
         .input_box
         .bottom
@@ -589,9 +587,9 @@ mod tests {
             1,
             16,
         );
-        let l = compute_layout(&m, 640, 0, 10, true);
+        let l = compute_layout(&m, 640, 0, 10, false);
         // 部品の領域は、つかめない（四隅と中央、端の 1 画素内側）
-        for r in [l.input_box, l.err, l.list, l.status] {
+        for r in [l.input_box, l.list, l.status] {
             for (x, y) in [
                 (r.left, r.top),
                 (r.right - 1, r.bottom - 1),
@@ -626,7 +624,7 @@ mod tests {
             16,
         );
         for label_w in [0, 100, 300, 700, 5_000] {
-            let l = compute_layout(&m, 640, label_w, 10, true);
+            let l = compute_layout(&m, 640, label_w, 10, false);
             assert!(
                 l.edit.left < l.input_box.right && l.edit.right <= l.input_box.right,
                 "label_w={label_w}: edit={:?} box={:?}",
@@ -637,29 +635,68 @@ mod tests {
             assert!(l.label.right <= l.input_box.right, "label_w={label_w}");
         }
         // 収まるラベルは、そのまま（従来と同じ）。
-        let l = compute_layout(&m, 640, 100, 10, true);
+        let l = compute_layout(&m, 640, 100, 10, false);
         assert_eq!(l.label.width(), 100);
     }
 
     #[test]
-    fn ui_10_2_an_empty_message_line_takes_no_area_and_the_gap_stays_grabbable() {
-        let m = metrics(
-            &Spacing::default(),
-            &TextHeights {
-                input: 30,
-                list: 30,
-                status: 30,
-            },
-            96,
-            1,
-            1,
-            16,
-        );
+    fn ui_10_2_the_gap_between_the_input_box_and_the_list_can_be_grabbed() {
+        let m = metrics(&Spacing::default(), &heights(), 96, 1, 1, 16);
         let l = compute_layout(&m, 640, 0, 10, false);
-        assert_eq!(l.err.height(), 0);
-        // 入力ボックスと一覧の間（gap）は、つかめる。 高さ 0 の `err` が、一覧の上端の行を、つかめる領域にしない
         assert!(l.is_drag_area(l.width / 2, l.input_box.bottom));
         assert!(!l.is_drag_area(l.width / 2, l.list.top));
+    }
+
+    /// 状態の領域を表示している間は、一時の文があっても、配置が変わらない（1 行目に重ねて出すため）。
+    #[test]
+    fn ui_5_10_a_message_does_not_move_anything_when_the_status_is_shown() {
+        for dpi in [96, 144] {
+            let m = metrics(&Spacing::default(), &heights(), dpi, 1, 2, 0);
+            assert_eq!(
+                compute_layout(&m, 800, 0, 5, true),
+                compute_layout(&m, 800, 0, 5, false),
+                "{dpi}"
+            );
+        }
+    }
+
+    /// 状態の領域を表示しない設定では、一時の文がある間だけ、1 行分の領域を置く。 状態の行数の指定によらない。
+    #[test]
+    fn ui_5_12_a_hidden_status_opens_one_line_only_while_there_is_a_message() {
+        let off = Spacing {
+            status_visible: false,
+            ..Spacing::default()
+        };
+        for dpi in [96, 144, 192] {
+            let shown = metrics(&Spacing::default(), &heights(), dpi, 1, 1, 0);
+            let hid = metrics(&off, &heights(), dpi, 1, 3, 0);
+            assert_eq!(
+                (hid.status_message_h, hid.status_message_gap),
+                (shown.status_h, shown.status_gap),
+                "{dpi}"
+            );
+            let without = compute_layout(&hid, 800, 0, 5, false);
+            let with = compute_layout(&hid, 800, 0, 5, true);
+            assert_eq!(without.status.height(), 0, "{dpi}");
+            assert_eq!(with.status.height(), shown.status_h, "{dpi}");
+            assert_eq!(
+                with.status.top,
+                with.list.bottom + shown.status_gap,
+                "{dpi}"
+            );
+            assert_eq!(
+                with.height - without.height,
+                shown.status_h + shown.status_gap
+            );
+            assert_eq!(with.height, with.status.bottom + hid.pad, "{dpi}");
+            assert_eq!(
+                (with.list, with.input_box),
+                (without.list, without.input_box)
+            );
+            assert!(!with.is_drag_area(400, with.status.top + 1), "{dpi}");
+            assert_eq!(sections(&with).status.bottom, with.height, "{dpi}");
+            assert!(sections(&with).status.top <= with.status.top, "{dpi}");
+        }
     }
 
     #[test]
@@ -721,11 +758,9 @@ mod tests {
         for dpi in DPIS {
             for text_96 in [13, 16, 20, 31] {
                 let text_h = scale(text_96, dpi);
-                for (row_lines, status_lines, icons_shown, rows, msg) in [
-                    (1, 1, true, 10, false),
-                    (2, 1, false, 30, true),
-                    (3, 2, true, 1, true),
-                ] {
+                for (row_lines, status_lines, icons_shown, rows) in
+                    [(1, 1, true, 10), (2, 1, false, 30), (3, 2, true, 1)]
+                {
                     let icon_px = icon_px(icons_shown, SizeSpec::Auto, 16, text_h, dpi);
                     let o = old_metrics(text_h, dpi, row_lines, status_lines, icon_px);
                     let h = TextHeights {
@@ -757,15 +792,12 @@ mod tests {
                         "{label}"
                     );
                     assert_eq!(m.gap, o.pad / 2, "{label}");
-                    // 従来の配置（入力欄、エラーの行、一覧、状態、全体の高さ）。
+                    // 従来の配置（入力欄、一覧、状態、全体の高さ）。
                     let width = 900;
-                    let l = compute_layout(&m, width, 0, rows, msg);
+                    let l = compute_layout(&m, width, 0, rows, false);
                     let inner = width - 2 * o.pad;
                     let mut y = o.pad + o.edit_h + o.pad / 2;
-                    let err_h = if msg { o.line_h } else { 0 };
                     assert_eq!(l.input_box, rect(o.pad, o.pad, inner, o.edit_h), "{label}");
-                    assert_eq!(l.err, rect(o.pad, y, inner, err_h), "{label}");
-                    y += err_h;
                     assert_eq!(
                         l.list,
                         rect(o.pad, y, inner, rows as i32 * o.row_h),
@@ -834,13 +866,11 @@ mod tests {
             gap: 6,
             ..Spacing::default()
         };
-        for message_line in [false, true] {
-            let l = compute_layout(&metrics(&sp, &h, 96, 1, 1, 0), 400, 0, 3, message_line);
-            assert_eq!(l.input_box.top, 10, "{message_line}");
-            assert_eq!(l.err.top, l.input_box.bottom + 6, "{message_line}");
-            assert_eq!(l.status.top, l.list.bottom + 6, "{message_line}");
-            assert_eq!(l.height, l.status.bottom + 10, "{message_line}");
-        }
+        let l = compute_layout(&metrics(&sp, &h, 96, 1, 1, 0), 400, 0, 3, false);
+        assert_eq!(l.input_box.top, 10);
+        assert_eq!(l.list.top, l.input_box.bottom + 6);
+        assert_eq!(l.status.top, l.list.bottom + 6);
+        assert_eq!(l.height, l.status.bottom + 10);
     }
 
     #[test]
@@ -1058,31 +1088,25 @@ mod tests {
     #[test]
     fn ui_9_17_a_hidden_status_removes_the_area_and_the_gap_before_it() {
         for dpi in [96, 144, 192] {
-            for message_line in [false, true] {
-                let shown = metrics(&Spacing::default(), &heights(), dpi, 1, 1, 0);
-                let off = Spacing {
-                    status_visible: false,
-                    ..Spacing::default()
-                };
-                let hid = metrics(&off, &heights(), dpi, 1, 1, 0);
-                assert_eq!((hid.status_h, hid.status_gap), (0, 0), "{dpi}");
-                assert!(shown.status_h > 0 && shown.status_gap > 0, "{dpi}");
-                let a = compute_layout(&shown, 800, 0, 5, message_line);
-                let b = compute_layout(&hid, 800, 0, 5, message_line);
-                assert_eq!(b.status.height(), 0, "{dpi}");
-                assert_eq!(
-                    a.height - b.height,
-                    shown.status_h + shown.status_gap,
-                    "{dpi}"
-                );
-                // 一覧の位置と大きさは変わらない。 一覧の下に、余白だけが残る。
-                assert_eq!(
-                    (a.list, a.input_box, a.err),
-                    (b.list, b.input_box, b.err),
-                    "{dpi}"
-                );
-                assert_eq!(b.height, b.list.bottom + hid.pad, "{dpi}");
-            }
+            let shown = metrics(&Spacing::default(), &heights(), dpi, 1, 1, 0);
+            let off = Spacing {
+                status_visible: false,
+                ..Spacing::default()
+            };
+            let hid = metrics(&off, &heights(), dpi, 1, 1, 0);
+            assert_eq!((hid.status_h, hid.status_gap), (0, 0), "{dpi}");
+            assert!(shown.status_h > 0 && shown.status_gap > 0, "{dpi}");
+            let a = compute_layout(&shown, 800, 0, 5, false);
+            let b = compute_layout(&hid, 800, 0, 5, false);
+            assert_eq!(b.status.height(), 0, "{dpi}");
+            assert_eq!(
+                a.height - b.height,
+                shown.status_h + shown.status_gap,
+                "{dpi}"
+            );
+            // 一覧の位置と大きさは変わらない。 一覧の下に、余白だけが残る。
+            assert_eq!((a.list, a.input_box), (b.list, b.input_box), "{dpi}");
+            assert_eq!(b.height, b.list.bottom + hid.pad, "{dpi}");
         }
     }
 
@@ -1144,8 +1168,8 @@ mod tests {
         }
         let m = metrics(&sp, &h(20, 16), 96, 2, 1, 32);
         assert_eq!(m.row_h, 2 * 32 + 6);
-        // 入力欄の下の 1 行は、アイコンの影響を受けない。
-        assert_eq!(m.message_line_h, 16 + 6);
+        // 状態の行の一時の表示の高さは、アイコンの影響を受けない。
+        assert_eq!(m.status_message_h, 16 + 6 + 2 * 3);
     }
 
     #[test]
@@ -1178,12 +1202,12 @@ mod tests {
         // DPI で拡大する。
         let m = metrics(&with(40), &h(20, 16), 144, 1, 1, 24);
         assert_eq!(m.row_h, 60);
-        // 入力欄の下の 1 行と、入力欄は、行の高さの指定の影響を受けない。
+        // 状態の行と、入力欄は、行の高さの指定の影響を受けない。
         let base = metrics(&Spacing::default(), &h(20, 16), 96, 1, 1, 24);
         let m = metrics(&with(128), &h(20, 16), 96, 1, 1, 24);
         assert_eq!(
-            (m.message_line_h, m.input_box_h, m.input_height_raised),
-            (base.message_line_h, base.input_box_h, false)
+            (m.status_message_h, m.input_box_h, m.input_height_raised),
+            (base.status_message_h, base.input_box_h, false)
         );
     }
 
@@ -1356,8 +1380,7 @@ mod tests {
             input_box: r(10, 50),
             label: r(12, 48),
             edit: r(12, 48),
-            err: r(55, 55),
-            list: r(60, 300),
+            list: r(55, 300),
             status,
         }
     }
@@ -1378,7 +1401,7 @@ mod tests {
             bottom: 340,
         });
         let s = sections(&l);
-        // 入力ボックスの下端 50 と、入力欄の下の 1 行の上端 55 の間隔 5 は、上に 2、下に 3。
+        // 入力ボックスの下端 50 と、一覧の上端 55 の間隔 5 は、上に 2、下に 3。
         assert_eq!(s.input, rect(0, 52));
         // 一覧の下端 300 と、状態の上端 305 の間隔 5 も、同じ。 状態は、ウィンドウの下端まで。
         assert_eq!(s.list, rect(52, 302));
