@@ -4,6 +4,21 @@ All notable changes to Furler are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Changed
+
+- Messages such as a launch failure, an error in the search text, and the call key hint now appear in the first line of the status row instead of a line under the input box. If the status row is hidden by the setting, it appears only while there is a message.
+- `Starting...` now appears only when a launch does not finish within 500 milliseconds.
+- When `dir` of `[[indexes.index.definition]]` has a value that is not a string (an array, for example), Furler now also says that the definition is ignored. Before, the only warning said that the default is used.
+- README: the settings tables show the type of each value, the values of `[ui.backdrop] type` are compared, and the sections under "Window and appearance" are reorganized.
+
+
+### Fixed
+
+- README: the key of a definition is `match_target` (not `match`), `face` and `cjk_face` also accept a single string, and two old icon key names are corrected.
+
+
 ## [0.2.1] - 2026-12-17
 
 ### Added
