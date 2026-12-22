@@ -29,7 +29,29 @@ It has a simple, modern GUI that matches Windows 11. A setting switches it to th
 The settings file is `%APPDATA%\Furler\config.toml`. The first launch creates it with an explanatory default. An existing file is never overwritten.
 The index, history, and log are stored in `%LOCALAPPDATA%\Furler`. If Furler quits while the settings file is being written and the next launch reports a syntax warning, delete the file and restart. Furler then recreates the default file.
 
-Furler does not write to the registry or to the folder of the executable. It writes only to the two folders above.
+Furler does not write to the registry or to the folder of the executable. It writes only to the two folders above, or to the places that you give with command-line options.
+
+
+## Command-line options
+
+`furler.exe` accepts the following options. Put the value after a space (`--data-dir D:\furler-data`; the `--data-dir=...` form and short names are not supported). Enclose a path that contains spaces in `"..."`.
+
+| Option                | Description                                                                                                                               |
+|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `--config <file>`     | Uses this settings file instead of `config.toml`. The file must exist. Reloading and "Open settings file" use it too                      |
+| `--profile-dir <dir>` | Keeps the settings in `<dir>\config.toml` and the data in `<dir>\data`. If there is no settings file, Furler creates the default one      |
+| `--data-dir <dir>`    | Keeps the history, the index snapshots, the log, and the icon cache in this folder. `[ui.icons] cache_dir` is ignored                     |
+| `--log-level <level>` | `info`, `warn`, or `error`. Overrides `[log] level`, also after reloading                                                                 |
+| `--quit`              | Quits the running Furler that uses the same data folder, and waits until it ends. The exit code is 1 if it does not end within 10 seconds |
+| `--version`           | Shows the version                                                                                                                         |
+| `--help`              | Shows the list of options                                                                                                                 |
+
+- Priority: for the settings file, `--config`, then `--profile-dir`, then the default. For the data folder, `--data-dir`, then `--profile-dir`, then the default
+- A relative path is based on the current folder at startup, and `%NAME%` expands. Only paths on local drives are accepted (network drives and `\\server\share` are not)
+- One Furler runs for each data folder. A second start with the same data folder shows the window of the running Furler, and its other options have no effect. Starts with different data folders run side by side; give each a different hotkey in its settings
+- For a data folder other than the default, the tooltip of the notification-area icon is `Furler - <folder name>`
+- If an option is wrong (an unknown option, a missing value, a path that cannot be used), Furler shows the reason and the list of options, and exits with code 2 without creating anything. This includes a file dropped onto `furler.exe`
+- Do not end a quoted folder path with a backslash (`"D:\dir\"`): Windows reads `\"` as a quotation mark in the value
 
 
 ## Basic operations
@@ -1308,6 +1330,7 @@ furler-report.exe --out report.txt
 - Names of 3 or more characters are replaced wherever they appear. Names of 2 characters are replaced only where they appear as a word. A 1-character user name or computer name is not replaced. In every case, check the output before you send it
 - `--no-log`: does not include the log (`furler.log`). The log can contain the names of setting keys and parts of file paths. Replacement applies to the log too
 - `--out <file>`: writes to a UTF-8 file. If not specified, it writes to standard output
+- `--config <file>`, `--profile-dir <dir>`, `--data-dir <dir>`: give the same values as for `furler.exe` to report on that Furler. The output replaces these places with `<config>`, `<profile-dir>`, and `<data-dir>`
 
 
 ### furler-inspect.exe
@@ -1320,6 +1343,7 @@ furler-inspect.exe --monitors
 ```
 
 - No arguments: finds the snapshots and the history in `%LOCALAPPDATA%\Furler` and lists the kind, size, version, item count, and verification result
+- `--profile-dir <dir>` and `--data-dir <dir>` (only without a file): list the files of the data folder that you give to `furler.exe` with these options
 - With a file: shows its contents. For the history, the run count, the last run time (JST), and the ranking value (`--list` shows the entries with the most recent run first). For a snapshot, the header, the verification result, `--list` (items), `--find <string>` (partial match), `--dirs`, `--top-dirs` (directories with many items), and `--ext` (counts per extension)
 - Common: `--limit <N>` (number of rows in a list; default 50; 0 for unlimited) and `--out <file>` (writes to a UTF-8 file)
 - `--migrate-config <old file>`: converts a 0.1.x settings file to the new syntax (see "Migrating from version 0.1.x"). It cannot be combined with the options above
@@ -1336,6 +1360,12 @@ Furler has no feature to register itself for automatic startup. To start it when
 2. In the Startup folder that opens, create a shortcut to `furler.exe` (drag `furler.exe` with the right mouse button and choose "Create shortcuts here")
 
 To remove the registration, delete this shortcut.
+
+To start with other settings or data, add options at the end of "Target" in the properties of the shortcut. For example:
+
+```text
+"C:\Tools\Furler\furler.exe" --profile-dir "D:\furler\work"
+```
 
 
 ## Warnings about the unsigned executable

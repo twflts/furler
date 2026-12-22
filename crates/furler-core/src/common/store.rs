@@ -3,6 +3,7 @@
 //! ファイルの作成と書き込みは、すべてこの型を経由する（`nfr/4.5`）。 パスの解決は、Win32 層が
 //! [`StorageLayout`] にして渡す（コアは、環境変数を読まない）。
 
+use super::config_read::CONFIG_FILE;
 use super::diag::{CommonDiag, Detail, Diag, DiagBag};
 use std::fs;
 use std::io::{self, Read, Write};
@@ -13,6 +14,8 @@ use std::path::{Path, PathBuf};
 pub struct StorageLayout {
     /// 設定用（`%APPDATA%\Furler`）。 PC 間で共有してよい小さな内容だけを置く。
     pub config_dir: PathBuf,
+    /// `--config` で指定した設定ファイル。 `Some` の間、`config_dir` には、作成も削除もしない。
+    pub config_file: Option<PathBuf>,
     /// ローカル用（`%LOCALAPPDATA%\Furler`）。 履歴、スナップショット、ログを置く。
     pub local_dir: PathBuf,
 }
@@ -117,6 +120,36 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+fn read_path(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, StoreError> {
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(StoreError::Io {
+                os_error: os_code(&e),
+            });
+        }
+    };
+    let meta = file.metadata().map_err(|e| StoreError::Io {
+        os_error: os_code(&e),
+    })?;
+    if meta.len() > max_bytes {
+        return Err(StoreError::TooLarge { bytes: meta.len() });
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| StoreError::Io {
+            os_error: os_code(&e),
+        })?;
+    if buf.len() as u64 > max_bytes {
+        return Err(StoreError::TooLarge {
+            bytes: buf.len() as u64,
+        });
+    }
+    Ok(Some(buf))
+}
+
 /// 保存先の操作。 複数のスレッドで共有するときは、呼び出し側が `Mutex` で包む。
 #[derive(Debug)]
 pub struct Storage {
@@ -140,6 +173,7 @@ impl Storage {
         Self {
             layout: StorageLayout {
                 config_dir: PathBuf::new(),
+                config_file: None,
                 local_dir: PathBuf::new(),
             },
             state: StorageState::ReadOnly,
@@ -156,6 +190,32 @@ impl Storage {
     #[must_use]
     pub fn dir_path(&self, d: Dir) -> &Path {
         self.dir(d)
+    }
+
+    /// 設定ファイルのパス。
+    #[must_use]
+    pub fn config_path(&self) -> PathBuf {
+        self.layout
+            .config_file
+            .clone()
+            .unwrap_or_else(|| self.layout.config_dir.join(CONFIG_FILE))
+    }
+
+    /// `--config` で設定ファイルが指定されているか。
+    #[must_use]
+    pub fn has_config_file(&self) -> bool {
+        self.layout.config_file.is_some()
+    }
+
+    /// 設定ファイルを、上限つきで読む。 存在しなければ `Ok(None)`。
+    ///
+    /// # Errors
+    /// `read_limited` と同じ。
+    pub fn read_config(&self, max_bytes: u64) -> Result<Option<Vec<u8>>, StoreError> {
+        match &self.layout.config_file {
+            Some(path) => read_path(path, max_bytes),
+            None => self.read_limited(Dir::Config, CONFIG_FILE, max_bytes),
+        }
     }
 
     fn dir(&self, d: Dir) -> &Path {
@@ -208,7 +268,8 @@ impl Storage {
 
     /// 2 つのフォルダーを、存在しなければ作成する（`nfr/4.3`）。 失敗した場合は、`ReadOnly` にして警告する（`nfr/4.4`）。
     pub fn ensure_dirs(&mut self, bag: &mut DiagBag) -> StorageState {
-        for d in [Dir::Config, Dir::Local] {
+        let config = (!self.has_config_file()).then_some(Dir::Config);
+        for d in config.into_iter().chain([Dir::Local]) {
             if let Err(e) = fs::create_dir_all(self.dir(d)) {
                 self.state = StorageState::ReadOnly;
                 bag.push(Diag::new(
@@ -225,14 +286,13 @@ impl Storage {
     /// `config.toml.tmp`（既定の設定の作成の途中で終了したときの残り）だけを削除し、ほかのファイルは、対象にしない
     /// （全体レビュー CFG-10）。
     pub fn cleanup_stale_tmp(&mut self) {
-        if self.state != StorageState::ReadOnly {
-            let stale = self
-                .layout
-                .config_dir
-                .join(format!("{}.tmp", super::config_read::CONFIG_FILE));
-            if !self.layout.config_dir.as_os_str().is_empty() && stale.is_file() {
-                let _ = fs::remove_file(&stale);
-            }
+        if self.state != StorageState::ReadOnly
+            && !self.has_config_file()
+            // 設定用フォルダーが空（保存先がない）の場合は、`path` が失敗する。
+            && let Ok(stale) = self.path(Dir::Config, &format!("{CONFIG_FILE}.tmp"))
+            && stale.is_file()
+        {
+            let _ = fs::remove_file(&stale);
         }
         let Ok(rd) = fs::read_dir(&self.layout.local_dir) else {
             return;
@@ -290,34 +350,7 @@ impl Storage {
         name: &str,
         max_bytes: u64,
     ) -> Result<Option<Vec<u8>>, StoreError> {
-        let path = self.path(dir, name)?;
-        let file = match fs::File::open(&path) {
-            Ok(f) => f,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => {
-                return Err(StoreError::Io {
-                    os_error: os_code(&e),
-                });
-            }
-        };
-        let meta = file.metadata().map_err(|e| StoreError::Io {
-            os_error: os_code(&e),
-        })?;
-        if meta.len() > max_bytes {
-            return Err(StoreError::TooLarge { bytes: meta.len() });
-        }
-        let mut buf = Vec::new();
-        file.take(max_bytes.saturating_add(1))
-            .read_to_end(&mut buf)
-            .map_err(|e| StoreError::Io {
-                os_error: os_code(&e),
-            })?;
-        if buf.len() as u64 > max_bytes {
-            return Err(StoreError::TooLarge {
-                bytes: buf.len() as u64,
-            });
-        }
-        Ok(Some(buf))
+        read_path(&self.path(dir, name)?, max_bytes)
     }
 
     /// ファイルを新規に作る。 すでに存在する場合は、書き換えずに `Exists` を返す（`nfr/5.10`）。
@@ -513,6 +546,7 @@ mod tests {
         fn layout(&self) -> StorageLayout {
             StorageLayout {
                 config_dir: self.0.join("cfg"),
+                config_file: None,
                 local_dir: self.0.join("loc"),
             }
         }
@@ -528,6 +562,24 @@ mod tests {
         let mut bag = DiagBag::new();
         assert_eq!(s.ensure_dirs(&mut bag), StorageState::Writable);
         (s, bag)
+    }
+
+    #[test]
+    fn nfr_5_10_create_new_reports_an_existing_file() {
+        let root = std::env::temp_dir().join(format!("furler-exists-{}", std::process::id()));
+        let mut s = Storage::new(StorageLayout {
+            config_dir: root.join("c"),
+            config_file: None,
+            local_dir: root.join("l"),
+        });
+        let mut bag = DiagBag::new();
+        s.ensure_dirs(&mut bag);
+        assert_eq!(s.create_new(Dir::Local, "a", b"1", &mut bag), Ok(()));
+        assert_eq!(
+            s.create_new(Dir::Local, "a", b"2", &mut bag),
+            Err(StoreError::Exists)
+        );
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -547,6 +599,7 @@ mod tests {
         fs::write(&blocker, b"x").unwrap();
         let mut s = Storage::new(StorageLayout {
             config_dir: blocker.join("cfg"),
+            config_file: None,
             local_dir: t.0.join("loc"),
         });
         let mut bag = DiagBag::new();
@@ -798,6 +851,31 @@ mod tests {
         assert_eq!(s.rotate(Dir::Local, "furler.log", 2), Ok(()));
     }
 
+    /// 回数の確認は、同期（`fsync`）の時間を含まないように、置き換えの関数だけを測る。
+    #[test]
+    fn nfr_4_6_rename_is_tried_the_decided_number_of_times() {
+        let t = Tmp::new();
+        let started = std::time::Instant::now();
+        assert!(rename_with_retry(&t.0.join("missing"), &t.0.join("to")).is_err());
+        assert!(started.elapsed() >= RENAME_RETRY_INTERVAL * (RENAME_ATTEMPTS - 1));
+    }
+
+    /// 存在の確認の後の、直接の作成でも、既存の名前は `Exists` になる。 実体のないリンクは、確認を通り抜け、
+    /// 一時ファイルと同じ名前のフォルダーがあると、直接の作成になる。
+    #[cfg(unix)]
+    #[test]
+    fn nfr_5_10_the_direct_create_reports_an_existing_name() {
+        let t = Tmp::new();
+        let (mut s, mut bag) = ready(&t);
+        let dir = t.layout().local_dir;
+        std::os::unix::fs::symlink(dir.join("nowhere"), dir.join("a")).unwrap();
+        fs::create_dir(dir.join("a.tmp")).unwrap();
+        assert_eq!(
+            s.create_new(Dir::Local, "a", b"1", &mut bag),
+            Err(StoreError::Exists)
+        );
+    }
+
     /// 置き換えに失敗し続けると、再試行の間隔を置いて、決めた回数だけ試してから、一時的な失敗にする（全体レビュー A6）。
     /// 置き換え先をフォルダーにして、`rename` を必ず失敗させる。 回数は、再試行の待ち時間の合計（下限）で確かめる。
     #[test]
@@ -830,6 +908,7 @@ mod tests {
         fs::write(&file, b"x").unwrap();
         let s = Storage::new(StorageLayout {
             config_dir: file.clone(),
+            config_file: None,
             local_dir: file,
         });
         assert!(matches!(
@@ -865,6 +944,7 @@ mod tests {
         fs::write(&file, b"x").unwrap();
         let mut s = Storage::new(StorageLayout {
             config_dir: file.clone(),
+            config_file: None,
             local_dir: file,
         });
         let mut bag = DiagBag::new();

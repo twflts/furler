@@ -7,6 +7,7 @@
 use crate::actions::Fs;
 use crate::actions::args_policy::{ArgsPolicy, read_args_policy};
 use crate::actions::external::{ExternalApp, read_externals};
+use crate::common::cli::Overrides;
 use crate::common::config_legacy::report_legacy;
 use crate::common::config_read::{ConfigDoc, ConfigLoad, parse};
 use crate::common::default_config::DEFAULT_CONFIG_TEXT;
@@ -110,6 +111,17 @@ pub fn read_all(doc: &ConfigDoc, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSet
     }
 }
 
+/// 読み取った設定に、起動のオプションの指定を適用する（`command-line/1.10`、`2.1`）。 起動と再読み込みの両方で呼ぶ。
+pub fn apply_overrides(settings: &mut AppSettings, overrides: Overrides) {
+    if let Some(level) = overrides.log_level {
+        settings.log_level = level;
+    }
+    if overrides.own_icon_cache {
+        // 指定がなければ、データ フォルダーの下に置く。
+        settings.ui.icon_cache_dir = None;
+    }
+}
+
 /// 設定ファイルの読み込みの結果から、すべての設定を読む。 読めなかった場合（`Defaulted`）は、内蔵の既定値を使う。
 /// 内蔵の既定値は、既定の設定ファイルの内容から作る（診断は出さない）。
 pub fn settings_from_load(load: &ConfigLoad, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSettings {
@@ -198,6 +210,26 @@ mod tests {
         };
         let s = settings_from_load(&load, &env, &mut bag);
         (s, bag.all().iter().map(|d| d.id).collect())
+    }
+
+    #[test]
+    fn command_line_1_10_the_options_replace_the_settings() {
+        let text = "[log]\nlevel = \"warn\"\n[ui.icons]\ncache_dir = 'D:\\ic'\n";
+        let (base, _) = read(text);
+        assert_eq!(base.ui.icon_cache_dir.as_deref(), Some("D:\\ic"));
+        let mut s = base.clone();
+        apply_overrides(&mut s, Overrides::default());
+        assert_eq!(s.log_level, Severity::Warn);
+        assert_eq!(s.ui.icon_cache_dir, base.ui.icon_cache_dir);
+        apply_overrides(
+            &mut s,
+            Overrides {
+                log_level: Some(Severity::Error),
+                own_icon_cache: true,
+            },
+        );
+        assert_eq!(s.log_level, Severity::Error);
+        assert_eq!(s.ui.icon_cache_dir, None);
     }
 
     #[test]

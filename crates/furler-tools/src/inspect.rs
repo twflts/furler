@@ -3,6 +3,7 @@
 //! ファイルの種類は、先頭のマジック（`FSNP`、`FHST`）で判定する。 読み取りだけを行い、ファイルを書き換えない。
 //! パスと名前は、制御文字と幅のない文字を `‹U+xxxx›` に可視化して表示する。
 
+use furler_core::common::cli;
 use furler_core::common::crc32::crc32;
 use furler_core::history::codec::{
     FORMAT_VERSION as HISTORY_VERSION, HistoryLimits, decode as decode_history,
@@ -15,6 +16,7 @@ use furler_core::index::snapshot::{
 use furler_core::ui::monitors::{MonitorInfo, format_listing};
 use furler_core::ui::safe_text::render_dir;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -29,6 +31,10 @@ pub const USAGE: &str = "\
                        --migrate-config では、存在しないファイルだけを指定できる（既存のファイルは上書きしない）
   --limit <N>          一覧の件数の上限（既定 50。 0 で無制限）
   --help               この説明
+
+保存先の一覧（ファイルを指定しない場合）:
+  --profile-dir <フォルダー>  本体に指定したプロファイルのフォルダー
+  --data-dir <フォルダー>     本体に指定したデータのフォルダー
 
 スナップショット:
   --list               項目のフルパスを、先頭から --limit 件
@@ -76,8 +82,22 @@ pub struct Options {
     pub migrate_config: Option<String>,
     /// 接続しているモニターの一覧（`--monitors`。 `window-placement/8`）。
     pub monitors: bool,
+    /// 保存先の指定（`--profile-dir`、`--data-dir`。 `command-line/6.2`）。 ファイルを指定しない一覧で使う。
+    pub locations: cli::Options,
     /// 使い方の表示（`--help`、`-h`。 オプションの位置にあるときだけ。 `--find` の値などは含まない）。
     pub help: bool,
+}
+
+/// 保存先の一覧の見出し（指定した場所の実際のパスは、出力しない）。
+#[must_use]
+pub fn data_label(locations: &cli::Options) -> &'static str {
+    if locations.data_dir.is_some() {
+        "<data-dir>"
+    } else if locations.profile_dir.is_some() {
+        "<profile-dir>\\data"
+    } else {
+        "%LOCALAPPDATA%\\Furler"
+    }
 }
 
 /// 引数を解析する。
@@ -89,9 +109,14 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
         limit: 50,
         ..Options::default()
     };
+    let mut locations = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--profile-dir" | "--data-dir" => {
+                locations.push(OsString::from(a));
+                locations.extend(it.next().map(OsString::from));
+            }
             "--out" => o.out = Some(it.next().ok_or("--out に値がない")?.clone()),
             "--limit" => {
                 o.limit = it
@@ -115,8 +140,12 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             s => return Err(format!("余分な引数: {s}")),
         }
     }
+    o.locations = cli::parse_args(&locations).map_err(|e| e.message())?;
     let file_options =
         !o.path.is_empty() || o.list || o.find.is_some() || o.dirs || o.top_dirs || o.ext;
+    if !locations.is_empty() && (!o.path.is_empty() || o.monitors || o.migrate_config.is_some()) {
+        return Err("--profile-dir と --data-dir は、保存先の一覧でだけ使える".to_string());
+    }
     if o.monitors && (file_options || o.migrate_config.is_some()) {
         return Err(
             "--monitors は、ファイルの指定と、他の処理のオプションとは、同時に使えない".to_string(),
@@ -792,6 +821,29 @@ pub(crate) mod tests {
     }
 
     /// `nfr/10.5`: スナップショットを検証し、項目数を数える。
+    #[test]
+    fn command_line_6_2_the_listing_accepts_the_location_options() {
+        let o = parse_args(&args(&["--profile-dir", "p", "--data-dir", "d"])).unwrap();
+        assert_eq!(o.locations.profile_dir.as_deref(), Some("p"));
+        assert_eq!(o.locations.data_dir.as_deref(), Some("d"));
+        assert_eq!(data_label(&o.locations), "<data-dir>");
+        let o = parse_args(&args(&["--profile-dir", "p"])).unwrap();
+        assert_eq!(data_label(&o.locations), "<profile-dir>\\data");
+        assert_eq!(
+            data_label(&parse_args(&args(&[])).unwrap().locations),
+            "%LOCALAPPDATA%\\Furler"
+        );
+        for bad in [
+            &["--config", "c"][..],
+            &["--data-dir"],
+            &["--data-dir", "d", "file.snap"],
+            &["--data-dir", "d", "--monitors"],
+            &["--profile-dir", "p", "--migrate-config", "c"],
+        ] {
+            assert!(parse_args(&args(bad)).is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn nfr_10_5_a_valid_snapshot_is_summarized_with_its_item_count() {
         let s = summarize("idx_x.snap", &snapshot_bytes(), Some(0));

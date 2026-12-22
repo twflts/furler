@@ -172,6 +172,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let layout = StorageLayout {
             config_dir: root.join("c"),
+            config_file: None,
             local_dir: root.join("l"),
         };
         let local = layout.local_dir.clone();
@@ -403,6 +404,7 @@ mod tests {
             let mut s = storage.lock().unwrap();
             let layout = StorageLayout {
                 config_dir: PathBuf::from("/dev/null/x"),
+                config_file: None,
                 local_dir: PathBuf::from("/dev/null/y"),
             };
             *s = Storage::new(layout);

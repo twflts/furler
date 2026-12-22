@@ -8,11 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Command-line options of `furler.exe`: `--config`, `--profile-dir`, `--data-dir`, `--log-level`, `--quit`, `--version`, and `--help`. One Furler runs for each data folder.
+- `furler-report` accepts `--config`, `--profile-dir`, and `--data-dir`, and `furler-inspect` accepts `--profile-dir` and `--data-dir`.
 - `[log] level` (`"info"`, `"warn"`, or `"error"`; default `"info"`) sets the lowest severity written to `furler.log`. With `"info"`, the output is the same as before.
 
 
 ### Changed
 
+- `furler.exe` now exits with an error when it gets an argument that it does not know (for example, a file dropped onto it). Before, it ignored all arguments.
 - Messages such as a launch failure, an error in the search text, and the call key hint now appear in the first line of the status row instead of a line under the input box. If the status row is hidden by the setting, it appears only while there is a message.
 - `Starting...` now appears only when a launch does not finish within 500 milliseconds.
 - When `dir` of `[[indexes.index.definition]]` has a value that is not a string (an array, for example), Furler now also says that the definition is ignored. Before, the only warning said that the default is used.

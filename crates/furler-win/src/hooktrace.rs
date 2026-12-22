@@ -14,6 +14,7 @@
 use crate::known_folders::resolve_storage;
 use std::fmt::Arguments;
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -28,6 +29,12 @@ pub const FILE_NAME: &str = "hook_trace.log";
 
 static SENDER: OnceLock<Sender<String>> = OnceLock::new();
 static ORIGIN: OnceLock<Instant> = OnceLock::new();
+static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// 記録を置くデータ フォルダー（起動のオプションで指定した場合。 `command-line/6.4`）。 最初の記録の前に呼ぶ。
+pub fn set_dir(dir: PathBuf) {
+    let _ = DIR.set(dir);
+}
 
 /// 書き込み専用のスレッドを、始める。 最初の記録の前に呼ぶ（フックの手続きの中で、スレッドを作らないため）。
 pub fn init() {
@@ -49,11 +56,15 @@ fn spawn_writer() -> Sender<String> {
     let _ = std::thread::Builder::new()
         .name("furler-hooktrace".to_string())
         .spawn(move || {
-            let mut file = resolve_storage().ok().and_then(|l| {
+            let dir = DIR
+                .get()
+                .cloned()
+                .or_else(|| resolve_storage().ok().map(|l| l.local_dir));
+            let mut file = dir.and_then(|d| {
                 std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
-                    .open(l.local_dir.join(FILE_NAME))
+                    .open(d.join(FILE_NAME))
                     .ok()
             });
             if let Some(f) = file.as_mut() {

@@ -474,6 +474,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let mut s = Storage::new(StorageLayout {
             config_dir: root.join("c"),
+            config_file: None,
             local_dir: root.join("l"),
         });
         let mut bag = DiagBag::new();

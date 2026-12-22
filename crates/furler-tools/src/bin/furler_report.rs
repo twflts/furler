@@ -11,14 +11,18 @@ use std::process::ExitCode;
 #[cfg(windows)]
 mod gather {
     use furler_core::appconfig::ReadEnv;
+    use furler_core::common::cli::Options;
+    use furler_core::common::config_read::CONFIG_FILE;
     use furler_core::common::limits::CONFIG_MAX_BYTES;
     use furler_core::common::log::LOG_FILE;
+    use furler_core::common::store::StorageLayout;
     use furler_tools::inspect::summarize_storage_with_samples;
     use furler_tools::redact::Redactor;
     use furler_tools::report::{
         ConfigState, OsFacts, ReportInput, SAMPLE_PATHS, collect_config, collect_log,
-        drop_partial_first_line,
+        drop_partial_first_line, location_rules,
     };
+    use furler_win::cli::Prepared;
     use furler_win::env_lookup::get_env;
     use std::io::{Read, Seek, SeekFrom};
     use std::path::Path;
@@ -51,16 +55,30 @@ mod gather {
         Some((drop_partial_first_line(&text, len > max).to_string(), len))
     }
 
-    pub fn run(full: bool, with_log: bool) -> Result<(ReportInput, Redactor), String> {
-        let layout = furler_win::known_folders::resolve_storage()
+    /// 指定と既定から、保存先を決める。
+    pub fn prepare(locations: &Options) -> Result<(StorageLayout, Prepared), String> {
+        let mut prepared = furler_win::cli::prepare(locations).map_err(|e| e.message())?;
+        let layout = std::mem::replace(&mut prepared.layout, Err(0))
             .map_err(|code| format!("保存先を解決できない（OS エラー {code}）"))?;
+        Ok((layout, prepared))
+    }
+
+    pub fn run(
+        full: bool,
+        with_log: bool,
+        locations: &Options,
+    ) -> Result<(ReportInput, Redactor), String> {
+        let (layout, prepared) = prepare(locations)?;
         let env = ReadEnv {
             lookup: &get_env,
             fs: &furler_win::actions::WinFs,
             root: &furler_win::root_probe::WinRootProbe,
         };
         // 設定。
-        let config_path = layout.config_dir.join("config.toml");
+        let config_path = layout
+            .config_file
+            .clone()
+            .unwrap_or_else(|| layout.config_dir.join(CONFIG_FILE));
         let meta = std::fs::metadata(&config_path);
         let config_len = meta.as_ref().ok().map(std::fs::Metadata::len);
         // ファイルがない（`NotFound`）と、権限などで調べられない（それ以外）を区別する。
@@ -109,10 +127,16 @@ mod gather {
             apps_dark: Some(furler_win::ui::gdi::os_apps_use_dark()),
             transparency: furler_win::sysinfo::transparency_enabled(),
             high_contrast: Some(furler_win::ui::gdi::high_contrast()),
-            furler_running: furler_win::sysinfo::furler_running(),
+            furler_running: furler_win::sysinfo::furler_running(prepared.suffix.as_deref()),
         };
-        let local_parent = layout.local_dir.parent().map(Path::to_path_buf);
-        let config_parent = layout.config_dir.parent().map(Path::to_path_buf);
+        // 既定のフォルダーの置き換えは、指定した保存先でなく、既定の保存先から作る。
+        let default = furler_win::known_folders::resolve_storage().ok();
+        let local_parent = default
+            .as_ref()
+            .and_then(|d| d.local_dir.parent().map(Path::to_path_buf));
+        let config_parent = default
+            .as_ref()
+            .and_then(|d| d.config_dir.parent().map(Path::to_path_buf));
         let path_rule = |p: Option<std::path::PathBuf>, to: &str| {
             p.map(|p| (p.to_string_lossy().into_owned(), to.to_string()))
         };
@@ -136,12 +160,24 @@ mod gather {
         ]
         .into_iter()
         .flatten()
+        .chain(location_rules(
+            layout.config_file.as_deref(),
+            prepared.profile_dir.as_deref(),
+            locations
+                .data_dir
+                .as_ref()
+                .map(|_| layout.local_dir.as_path()),
+        ))
         .collect();
         let input = ReportInput {
             tool_version: env!("CARGO_PKG_VERSION").to_string(),
             generated_at: unix_secs(std::time::SystemTime::now()).unwrap_or(0),
             os,
             config_dir: layout.config_dir.to_string_lossy().into_owned(),
+            config_file: layout
+                .config_file
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
             local_dir: layout.local_dir.to_string_lossy().into_owned(),
             config,
             files,
@@ -154,9 +190,8 @@ mod gather {
 
     /// 出力先が、保存先のフォルダーの中なら、拒否する（設定、履歴、スナップショット、ログを、上書きせず、保存先に、ファイルを作らない）。
     /// 出力先がまだないときは、置き先のフォルダーで判定する。
-    pub fn check_out_path(out: &str) -> Result<(), String> {
-        let layout = furler_win::known_folders::resolve_storage()
-            .map_err(|c| format!("保存先を解決できない（OS エラー {c}）"))?;
+    pub fn check_out_path(out: &str, locations: &Options) -> Result<(), String> {
+        let (layout, _) = prepare(locations)?;
         let path = Path::new(out);
         let resolved = std::fs::canonicalize(path).ok().or_else(|| {
             let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
@@ -168,7 +203,11 @@ mod gather {
         let Some(target) = resolved else {
             return Ok(());
         };
-        for dir in [&layout.config_dir, &layout.local_dir] {
+        // `--config` のファイルそのものも、上書きしない。
+        for dir in [&layout.config_dir, &layout.local_dir]
+            .into_iter()
+            .chain(layout.config_file.as_ref())
+        {
             if let Ok(d) = std::fs::canonicalize(dir)
                 && target.starts_with(&d)
             {
@@ -183,9 +222,9 @@ mod gather {
 fn run(a: &ReportArgs) -> Result<(), String> {
     use furler_tools::report::render;
     if let Some(out) = &a.out {
-        gather::check_out_path(out)?;
+        gather::check_out_path(out, &a.locations)?;
     }
-    let (input, redactor) = gather::run(a.full, !a.no_log)?;
+    let (input, redactor) = gather::run(a.full, !a.no_log, &a.locations)?;
     let text = render(&input, &redactor);
     match &a.out {
         Some(path) => std::fs::write(path, text.as_bytes()).map_err(|e| format!("書けない: {e}")),

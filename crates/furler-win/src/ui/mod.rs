@@ -24,4 +24,4 @@ pub mod shell_notify;
 pub mod tray;
 pub mod window;
 
-pub use window::run;
+pub use window::{Launch, run};

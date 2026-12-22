@@ -4,21 +4,25 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+use furler_core::common::cli::Options;
 use furler_tools::inspect::{
-    MAX_INPUT_BYTES, USAGE, inspect_bytes, parse_args, render_summaries, summarize_storage,
+    MAX_INPUT_BYTES, USAGE, data_label, inspect_bytes, parse_args, render_summaries,
+    summarize_storage,
 };
 use std::process::ExitCode;
 
 /// 保存先のフォルダー（ローカル用）。
 #[cfg(windows)]
-fn local_dir() -> Result<std::path::PathBuf, String> {
-    furler_win::known_folders::resolve_storage()
+fn local_dir(locations: &Options) -> Result<std::path::PathBuf, String> {
+    furler_win::cli::prepare(locations)
+        .map_err(|e| e.message())?
+        .layout
         .map(|l| l.local_dir)
         .map_err(|code| format!("保存先を解決できない（OS エラー {code}）"))
 }
 
 #[cfg(not(windows))]
-fn local_dir() -> Result<std::path::PathBuf, String> {
+fn local_dir(_: &Options) -> Result<std::path::PathBuf, String> {
     Err("保存先の自動検出は、Windows だけで使える。 ファイルを指定する".to_string())
 }
 
@@ -75,8 +79,8 @@ fn run_options(o: &furler_tools::inspect::Options) -> Result<(), String> {
     let text = if o.monitors {
         monitors_text()?
     } else if o.path.is_empty() {
-        let dir = local_dir()?;
-        render_summaries("%LOCALAPPDATA%\\Furler", &summarize_storage(&dir))
+        let dir = local_dir(&o.locations)?;
+        render_summaries(data_label(&o.locations), &summarize_storage(&dir))
     } else {
         // 入力を書き換えない（`--out` に入力と同じパスを指定すると、入力を上書きするため、拒否する。 全体レビュー U31）。
         if let Some(out) = &o.out

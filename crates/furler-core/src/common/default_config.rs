@@ -16,7 +16,7 @@ pub const DEFAULT_CONFIG_TEXT: &str = include_str!("../../res/default_config.tom
 ///
 /// 読めない、構文の誤り、大きすぎる、などで既定値になった場合は、作らない（既存のファイルを上書きしないため）。
 pub fn create_if_missing(storage: &mut Storage, load: &ConfigLoad, bag: &mut DiagBag) -> bool {
-    if !matches!(load, ConfigLoad::Defaulted(ConfigError::Missing)) {
+    if storage.has_config_file() || !matches!(load, ConfigLoad::Defaulted(ConfigError::Missing)) {
         return false;
     }
     if storage.state() != StorageState::Writable {
@@ -52,6 +52,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let mut s = Storage::new(StorageLayout {
             config_dir: root.join("c"),
+            config_file: None,
             local_dir: root.join("l"),
         });
         s.ensure_dirs(&mut DiagBag::new());
@@ -127,6 +128,7 @@ mod tests {
         let l = load(&s, &mut bag);
         s = Storage::new(StorageLayout {
             config_dir: root.join("file").join("c"),
+            config_file: None,
             local_dir: root.join("file").join("l"),
         });
         fs::write(root.join("file"), b"x").unwrap();

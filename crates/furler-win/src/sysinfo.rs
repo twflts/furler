@@ -3,6 +3,8 @@
 //! レジストリは、読み取りのみ。 書き込まず、キーを作らない。 読めない項目は `None`（診断ツールは「不明」と書く）。
 
 use crate::fs_path::wide;
+use crate::ui::instance::MUTEX_NAME;
+use furler_core::common::cli::object_name;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, GetLastError,
 };
@@ -12,8 +14,6 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::System::Threading::OpenMutexW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 
-/// 単一インスタンスのミューテックスの名前（`ui::instance` と同じ）。
-const INSTANCE_MUTEX_NAME: &str = "Local\\Furler.SingleInstance";
 /// ミューテックスを開くための最小の権利（`SYNCHRONIZE`）。
 const SYNCHRONIZE: u32 = 0x0010_0000;
 /// 文字列の値を読む領域（UTF-16 の単位数）。
@@ -106,11 +106,12 @@ pub fn system_dpi() -> u32 {
     unsafe { GetDpiForSystem() }
 }
 
-/// Furler が起動中か（単一インスタンスのミューテックスが存在するか）。 開くだけで、作らない。
-/// 権限の違いで開けなかった場合（管理者として起動した Furler）は、起動中とみなす。 判定できないときは `None`。
+/// Furler が起動中か（単一インスタンスのミューテックスが存在するか）。 開くだけで、作らない。 `suffix` は、データ フォルダーが
+/// 既定でない場合の接尾辞。 権限の違いで開けなかった場合（管理者として起動した Furler）は、起動中とみなす。
+/// 判定できないときは `None`。
 #[must_use]
-pub fn furler_running() -> Option<bool> {
-    let name = wide(INSTANCE_MUTEX_NAME);
+pub fn furler_running(suffix: Option<&str>) -> Option<bool> {
+    let name = wide(&object_name(MUTEX_NAME, suffix));
     // SAFETY: 名前は NUL で終わる UTF-16。 開いたハンドルは、ここで閉じる。 `GetLastError` は、直前の呼び出しの結果を、同じスレッドで読む。
     unsafe {
         let handle = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());

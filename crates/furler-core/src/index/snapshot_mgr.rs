@@ -10,26 +10,13 @@ use super::snapshot::{
     FORMAT_VERSION, HEADER_LEN, SnapshotError, SnapshotLimits, decode, encode_body, seal,
 };
 use crate::common::diag::{Detail, Diag, DiagBag, SafeText};
+use crate::common::hash::fnv1a64;
 use crate::common::store::{Dir, Storage, StoreError};
 use crate::rules::definition::Definition;
 use std::time::Instant;
 
 const FILE_PREFIX: &str = "idx_";
 const FILE_SUFFIX: &str = ".snap";
-
-fn fnv1a64(parts: &[&[u8]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for p in parts {
-        for b in *p {
-            h ^= u64::from(*b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        // 部品の境界を区別する。
-        h ^= 0xff;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
-}
 
 /// インデックスの名前から、スナップショットのファイル名を決める。 名前は、ASCII の大文字小文字を区別しない。
 #[must_use]

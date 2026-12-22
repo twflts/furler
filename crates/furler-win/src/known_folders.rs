@@ -48,6 +48,7 @@ fn known_folder(id: &GUID) -> Result<PathBuf, u32> {
 pub fn resolve_storage() -> Result<StorageLayout, u32> {
     Ok(StorageLayout {
         config_dir: known_folder(&FOLDERID_RoamingAppData)?.join(APP_DIR),
+        config_file: None,
         local_dir: known_folder(&FOLDERID_LocalAppData)?.join(APP_DIR),
     })
 }

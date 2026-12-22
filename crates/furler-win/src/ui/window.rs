@@ -21,7 +21,8 @@ use crate::fs_path::wide;
 use crate::hook::{HookResult, HookService, WM_APP_HOOK_KEY, WinHookApi, no_call_key};
 use crate::hotkey::{HotkeyService, HotkeyStatus, WinHotkeyApi};
 use crate::key_input::{KeyOutcome, current_mods};
-use furler_core::appconfig::{ReadEnv, settings_from_load};
+use furler_core::appconfig::{ReadEnv, apply_overrides, settings_from_load};
+use furler_core::common::cli::{Overrides, object_name, tray_tip};
 use furler_core::common::diag::{Detail, Diag, DiagBag, SafeText, first_per_id};
 use furler_core::common::startup::Startup;
 use furler_core::common::store::Storage;
@@ -722,13 +723,17 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     // 登録メッセージは、定数でないため、先に判定する。
-    if let Some((taskbar, show)) = with_app(|a| (a.msg_taskbar, a.msg_show)) {
+    if let Some((taskbar, show, quit)) = with_app(|a| (a.msg_taskbar, a.msg_show, a.msg_quit)) {
         if msg == taskbar && taskbar != 0 {
             with_app(|a| a.tray.add());
             return 0;
         }
         if msg == show && show != 0 {
             show_window();
+            return 0;
+        }
+        if msg == quit && quit != 0 {
+            effects::dispatch_action(&Action::Quit);
             return 0;
         }
     }
@@ -1040,15 +1045,18 @@ fn run_menu(cmd: MenuCommand) {
         MenuCommand::Reload => effects::dispatch_action(&Action::ReloadConfig),
         MenuCommand::Quit => effects::dispatch_action(&Action::Quit),
         MenuCommand::OpenSettings => {
-            let path =
-                with_app(|a| a.services.as_ref().map(|s| lock_dir(&s.storage, true))).flatten();
+            let path = with_app(|a| {
+                a.services
+                    .as_ref()
+                    .map(|s| super::services::lock_storage(&s.storage).config_path())
+            })
+            .flatten();
             if let Some(p) = path {
-                effects::open_path(&p.join(furler_core::common::config_read::CONFIG_FILE));
+                effects::open_path(&p);
             }
         }
         MenuCommand::OpenData => {
-            let path =
-                with_app(|a| a.services.as_ref().map(|s| lock_dir(&s.storage, false))).flatten();
+            let path = with_app(|a| a.services.as_ref().map(|s| data_dir(&s.storage))).flatten();
             if let Some(p) = path {
                 effects::open_path(&p);
             }
@@ -1056,14 +1064,10 @@ fn run_menu(cmd: MenuCommand) {
     }
 }
 
-fn lock_dir(storage: &Mutex<Storage>, config: bool) -> std::path::PathBuf {
-    let st = super::services::lock_storage(storage);
-    st.dir_path(if config {
-        furler_core::common::store::Dir::Config
-    } else {
-        furler_core::common::store::Dir::Local
-    })
-    .to_path_buf()
+fn data_dir(storage: &Mutex<Storage>) -> std::path::PathBuf {
+    super::services::lock_storage(storage)
+        .dir_path(furler_core::common::store::Dir::Local)
+        .to_path_buf()
 }
 
 unsafe extern "system" fn edit_proc(
@@ -1172,10 +1176,21 @@ impl Drop for ComSta {
     }
 }
 
-pub fn run(startup: Startup) -> i32 {
+/// 起動のオプションから決まる、画面の起動の指定。
+#[derive(Debug, Default)]
+pub struct Launch {
+    /// 設定ファイルより優先する指定。
+    pub overrides: Overrides,
+    /// ウィンドウのクラスの名前の接尾辞（`command-line/3.2`）。
+    pub suffix: Option<String>,
+    /// 通知領域で区別する名前（`command-line/3.4`）。
+    pub name: Option<String>,
+}
+
+pub fn run(startup: Startup, launch: &Launch) -> i32 {
     // `drop(super::app::take())`（シェルの COM を使う部品の解放）の後に、解放されるよう、最初に置く。
     let _com = ComSta::init();
-    let class = wide(CLASS_NAME);
+    let class = wide(&object_name(CLASS_NAME, launch.suffix.as_deref()));
     // SAFETY: ウィンドウの作成。 クラス名は、呼び出しの間、生きている。
     let (hwnd, edit, edit_subclassed) = unsafe {
         let hinstance = GetModuleHandleW(std::ptr::null());
@@ -1241,7 +1256,8 @@ pub fn run(startup: Startup) -> i32 {
         fs: &crate::actions::WinFs,
         root: &crate::root_probe::WinRootProbe,
     };
-    let settings = settings_from_load(&startup.config, &env, &mut bag);
+    let mut settings = settings_from_load(&startup.config, &env, &mut bag);
+    apply_overrides(&mut settings, launch.overrides);
     let history = Arc::new(HistoryStore::new(
         settings.history.enabled,
         Box::new(SystemClock),
@@ -1251,11 +1267,12 @@ pub fn run(startup: Startup) -> i32 {
         history::restore_if_needed(&history, &st, &mut bag);
     }
     // SAFETY: 引数は文字列と、ウィンドウ。
-    let (dpi, msg_taskbar, msg_show) = unsafe {
+    let (dpi, msg_taskbar, msg_show, msg_quit) = unsafe {
         (
             GetDpiForWindow(hwnd).max(96),
             RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
             RegisterWindowMessageW(wide(super::instance::SHOW_MESSAGE).as_ptr()),
+            RegisterWindowMessageW(wide(super::instance::QUIT_MESSAGE).as_ptr()),
         )
     };
     let services = Services::start(
@@ -1311,7 +1328,7 @@ pub fn run(startup: Startup) -> i32 {
         } else {
             None
         },
-        tray: Tray::new(hwnd),
+        tray: Tray::new(hwnd, tray_tip(launch.name.as_deref())),
         hotkeys: HotkeyService::new(WinHotkeyApi::new(hwnd)),
         hook: HookService::new(WinHookApi::new(hwnd)),
         positions: PositionTable::default(),
@@ -1330,6 +1347,8 @@ pub fn run(startup: Startup) -> i32 {
         services: Some(services),
         msg_taskbar,
         msg_show,
+        msg_quit,
+        overrides: launch.overrides,
         activity: furler_core::ui::status::Activity::Idle,
         settings,
         applied,

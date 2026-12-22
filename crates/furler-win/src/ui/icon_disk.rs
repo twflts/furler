@@ -53,6 +53,7 @@ impl IconDisk {
     pub fn new(dir: PathBuf, hwnd: HWND) -> Self {
         let mut storage = Storage::new(StorageLayout {
             config_dir: dir.clone(),
+            config_file: None,
             local_dir: dir.clone(),
         });
         // 書き込みの途中で終了して残った、一時ファイル（`icons.bin.tmp`）を消す（全体レビュー WIN-12）。

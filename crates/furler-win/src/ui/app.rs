@@ -193,6 +193,10 @@ pub struct App {
     pub msg_taskbar: u32,
     /// 単一インスタンスの「表示」の登録メッセージ。
     pub msg_show: u32,
+    /// `--quit` の「終了」の登録メッセージ。
+    pub msg_quit: u32,
+    /// 設定ファイルより優先する、起動のオプションの指定。 再読み込みでも適用する。
+    pub overrides: furler_core::common::cli::Overrides,
     /// 作業の状態。
     /// 最後に描いた作業の状態（変わったかを、1 秒ごとの処理で調べるための記録）。
     pub activity: Activity,

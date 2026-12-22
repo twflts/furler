@@ -8,7 +8,7 @@
 use super::diag::{CommonDiag, Detail, Diag, DiagBag};
 use super::env_expand::{ExpandError, expand_env};
 use super::limits::CONFIG_MAX_BYTES;
-use super::store::{Dir, Storage, StoreError};
+use super::store::{Storage, StoreError};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::RangeInclusive;
@@ -165,7 +165,7 @@ pub fn parse(bytes: &[u8], bag: &mut DiagBag) -> ConfigLoad {
 
 /// 設定用フォルダーの設定ファイルを読む。 ファイルがなければ、警告せずに既定値にする（`nfr/5.2`）。
 pub fn load(storage: &Storage, bag: &mut DiagBag) -> ConfigLoad {
-    match storage.read_limited(Dir::Config, CONFIG_FILE, CONFIG_MAX_BYTES) {
+    match storage.read_config(CONFIG_MAX_BYTES) {
         Ok(None) => ConfigLoad::Defaulted(ConfigError::Missing),
         Ok(Some(bytes)) => parse(&bytes, bag),
         Err(StoreError::TooLarge { bytes }) => {
@@ -1163,6 +1163,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let mut s = Storage::new(StorageLayout {
             config_dir: root.join("c"),
+            config_file: None,
             local_dir: root.join("l"),
         });
         s.ensure_dirs(&mut DiagBag::new());

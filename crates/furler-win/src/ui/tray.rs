@@ -16,7 +16,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 /// 通知領域のアイコンの操作を、メイン ウィンドウに知らせるメッセージ。
 pub const WM_APP_TRAY: u32 = WM_APP + 2;
 const TRAY_ID: u32 = 1;
-const TIP: &str = "Furler";
 
 /// メニューの項目。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +44,7 @@ const MENU: [(usize, &str, MenuCommand); 5] = [
 #[derive(Debug)]
 pub struct Tray {
     hwnd: HWND,
+    tip: String,
     normal: HICON,
     alert: HICON,
 }
@@ -52,7 +52,7 @@ pub struct Tray {
 impl Tray {
     /// アイコンを読み込む（実行ファイルのリソース 1。 なければ、標準のアイコン）。
     #[must_use]
-    pub fn new(hwnd: HWND) -> Self {
+    pub fn new(hwnd: HWND, tip: String) -> Self {
         // SAFETY: 引数は、現在のモジュールと、リソースの識別子（`MAKEINTRESOURCE(1)`）、標準のアイコンの識別子。
         unsafe {
             let hinstance = GetModuleHandleW(std::ptr::null());
@@ -63,6 +63,7 @@ impl Tray {
             let alert = LoadIconW(std::ptr::null_mut(), IDI_WARNING);
             Self {
                 hwnd,
+                tip,
                 normal,
                 alert,
             }
@@ -78,7 +79,7 @@ impl Tray {
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = WM_APP_TRAY;
         nid.hIcon = icon;
-        for (slot, unit) in nid.szTip.iter_mut().zip(TIP.encode_utf16().take(127)) {
+        for (slot, unit) in nid.szTip.iter_mut().zip(self.tip.encode_utf16().take(127)) {
             *slot = unit;
         }
         nid

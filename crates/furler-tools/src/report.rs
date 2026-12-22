@@ -6,11 +6,14 @@
 use crate::inspect::{FileKind, FileSummary, Verdict, jst, safe};
 use crate::redact::Redactor;
 use furler_core::appconfig::{ReadEnv, settings_from_load};
+use furler_core::common::cli;
 use furler_core::common::config_read::{ConfigError, ConfigLoad, parse};
 use furler_core::common::diag::DiagBag;
 use furler_core::index::snapshot_mgr::snapshot_file_name;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fmt::Write as _;
+use std::path::Path;
 
 /// ログの末尾から出す行数。
 pub const LOG_TAIL_LINES: usize = 50;
@@ -111,6 +114,8 @@ pub struct ReportInput {
     pub os: OsFacts,
     /// 設定用フォルダー。
     pub config_dir: String,
+    /// `--config` で指定した設定ファイル。
+    pub config_file: Option<String>,
     /// ローカル用フォルダー。
     pub local_dir: String,
     /// 設定。
@@ -444,6 +449,9 @@ fn render_config(out: &mut String, input: &ReportInput) {
     let c = &input.config;
     let _ = writeln!(out, "\n## 設定");
     let _ = writeln!(out, "- 設定用フォルダー: {}", input.config_dir);
+    if let Some(file) = &input.config_file {
+        let _ = writeln!(out, "- 設定ファイル（--config）: {file}");
+    }
     let _ = writeln!(out, "- ローカル用フォルダー: {}", input.local_dir);
     let state = match &c.state {
         ConfigState::Missing => "ファイルがない（内蔵の既定値で動作する）".to_string(),
@@ -595,6 +603,10 @@ pub const USAGE: &str = "\
                  （置き換えは、--full でも行う。 内容を確認してから、送ること）
   --no-log       ログ（furler.log）を含めない
   --out <ファイル>  標準出力でなく、UTF-8 のファイルに書く（コンソールの文字コードに依存しない）
+  --config <ファイル>      本体に指定した設定ファイル
+  --profile-dir <フォルダー> 本体に指定したプロファイルのフォルダー
+  --data-dir <フォルダー>   本体に指定したデータのフォルダー
+                 指定した場所は、出力で <config>、<profile-dir>、<data-dir> に置き換える
   --help         この説明
 ";
 
@@ -607,8 +619,27 @@ pub struct ReportArgs {
     pub no_log: bool,
     /// 出力先のファイル。
     pub out: Option<String>,
+    /// 保存先の指定（`--config`、`--profile-dir`、`--data-dir`。 `command-line/6.1`）。
+    pub locations: cli::Options,
     /// 使い方だけを表示する。
     pub help: bool,
+}
+
+/// 指定した保存先を置き換える規則（`command-line/6.3`）。
+#[must_use]
+pub fn location_rules(
+    config: Option<&Path>,
+    profile_dir: Option<&Path>,
+    data_dir: Option<&Path>,
+) -> Vec<(String, String)> {
+    [
+        (config, "<config>"),
+        (profile_dir, "<profile-dir>"),
+        (data_dir, "<data-dir>"),
+    ]
+    .into_iter()
+    .filter_map(|(path, to)| path.map(|p| (p.to_string_lossy().into_owned(), to.to_string())))
+    .collect()
 }
 
 /// 引数を解析する。
@@ -617,9 +648,15 @@ pub struct ReportArgs {
 /// 未知のオプション、`--out` の値の欠落、余分な引数のとき。
 pub fn parse_report_args(args: &[String]) -> Result<ReportArgs, String> {
     let mut a = ReportArgs::default();
+    let mut locations = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            // 値の欠落と重複の扱いは、本体と同じにする（コアの解析に渡す）。
+            "--config" | "--profile-dir" | "--data-dir" => {
+                locations.push(OsString::from(arg));
+                locations.extend(it.next().map(OsString::from));
+            }
             "--full" => a.full = true,
             "--no-log" => a.no_log = true,
             "--help" | "-h" => a.help = true,
@@ -628,6 +665,7 @@ pub fn parse_report_args(args: &[String]) -> Result<ReportArgs, String> {
             s => return Err(format!("余分な引数: {s}")),
         }
     }
+    a.locations = cli::parse_args(&locations).map_err(|e| e.message())?;
     Ok(a)
 }
 
@@ -679,6 +717,7 @@ mod tests {
             generated_at: 0,
             os: OsFacts::default(),
             config_dir: "C:\\Users\\u\\AppData\\Roaming\\Furler".to_string(),
+            config_file: None,
             local_dir: "C:\\Users\\u\\AppData\\Local\\Furler".to_string(),
             config,
             files: Vec::new(),
@@ -697,6 +736,42 @@ mod tests {
     }
 
     /// window-placement/7.3: 設定の報告に、配置の 5 項目が、設定ファイルと同じ書き方で出る。
+    #[test]
+    fn command_line_6_1_the_report_accepts_the_location_options() {
+        let v = |a: &[&str]| a.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        let a = parse_report_args(&v(&[
+            "--config",
+            "c.toml",
+            "--profile-dir",
+            "p",
+            "--data-dir",
+            "d",
+            "--full",
+        ]))
+        .expect("全部");
+        assert!(a.full);
+        assert_eq!(a.locations.config.as_deref(), Some("c.toml"));
+        assert_eq!(a.locations.profile_dir.as_deref(), Some("p"));
+        assert_eq!(a.locations.data_dir.as_deref(), Some("d"));
+        assert!(parse_report_args(&v(&["--config"])).is_err());
+        assert!(parse_report_args(&v(&["--data-dir", "a", "--data-dir", "b"])).is_err());
+    }
+
+    #[test]
+    fn command_line_6_3_the_given_locations_are_replaced() {
+        let rules = location_rules(
+            Some(Path::new(r"D:\me\work\a.toml")),
+            Some(Path::new(r"D:\me\work")),
+            Some(Path::new(r"E:\me-data")),
+        );
+        let text = r"D:\me\work\a.toml D:\me\work\data\x E:\me-data\furler.log";
+        assert_eq!(
+            Redactor::new(&rules).apply(text),
+            r"<config> <profile-dir>\data\x <data-dir>\furler.log"
+        );
+        assert!(location_rules(None, None, None).is_empty());
+    }
+
     #[test]
     fn window_placement_7_3_report_lists_the_placement_settings() {
         let defaults = facts(None);
@@ -1081,6 +1156,7 @@ mod tests {
         assert_eq!(
             a,
             ReportArgs {
+                locations: cli::Options::default(),
                 full: true,
                 no_log: true,
                 out: Some("r.txt".to_string()),

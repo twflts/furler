@@ -7,7 +7,7 @@
 
 use super::config_read::{ConfigError, ConfigLoad, load};
 use super::default_config::create_if_missing;
-use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText};
+use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText, Severity};
 use super::log::{LogWriter, read_level};
 use super::store::{Dir, Storage, StorageLayout, StorageState};
 use std::panic::Location;
@@ -33,7 +33,11 @@ pub struct Startup {
 ///
 /// `layout` は、Win32 層が解決した保存先（失敗は、OS のエラー番号）。 `now` は、ログの時刻。
 #[must_use]
-pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
+pub fn run(
+    layout: Result<StorageLayout, u32>,
+    now: SystemTime,
+    level: Option<Severity>,
+) -> Startup {
     let mut bag = DiagBag::new();
     let layout = match layout {
         Ok(l) => l,
@@ -58,7 +62,7 @@ pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
     }
     // 設定用フォルダーがなければ、設定ファイルは存在し得ない。 読まずに、既定値にする（重複した警告を出さない）。
     // 設定用フォルダーが存在すれば、ローカル用フォルダーを作れなくても、設定ファイルを読む（`nfr/4.4`）。
-    let config = if storage.dir_path(Dir::Config).is_dir() {
+    let config = if storage.has_config_file() || storage.dir_path(Dir::Config).is_dir() {
         load(&storage, &mut bag)
     } else {
         ConfigLoad::Defaulted(ConfigError::Missing)
@@ -68,8 +72,12 @@ pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
     let storage = Arc::new(Mutex::new(storage));
     let log = Arc::new(LogWriter::new(Arc::clone(&storage)));
     // 最初の追記から下限を効かせるため、全体の設定の読み取りの前に、下限だけを読む（警告は、そちらで出る）。
-    if let ConfigLoad::Loaded(doc) = &config {
-        log.set_level(read_level(doc, &mut DiagBag::new()));
+    let from_config = || match &config {
+        ConfigLoad::Loaded(doc) => Some(read_level(doc, &mut DiagBag::new())),
+        ConfigLoad::Defaulted(_) => None,
+    };
+    if let Some(level) = level.or_else(from_config) {
+        log.set_level(level);
     }
     log.append_all(now, bag.all());
     Startup {
@@ -118,6 +126,7 @@ mod tests {
     fn layout(root: &std::path::Path) -> StorageLayout {
         StorageLayout {
             config_dir: root.join("c"),
+            config_file: None,
             local_dir: root.join("l"),
         }
     }
@@ -125,7 +134,7 @@ mod tests {
     #[test]
     fn nfr_4_3_first_run_creates_folders_and_the_default_config_without_warnings() {
         let root = tmp("first");
-        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         assert_eq!(s.storage_state, StorageState::Writable);
         assert!(s.diags.is_empty(), "{:?}", s.diags);
         assert!(matches!(
@@ -133,7 +142,7 @@ mod tests {
             ConfigLoad::Defaulted(ConfigError::Missing)
         ));
         assert!(root.join("c").join(CONFIG_FILE).exists());
-        let second = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let second = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         assert!(matches!(second.config, ConfigLoad::Loaded(_)));
         let _ = fs::remove_dir_all(root);
     }
@@ -147,9 +156,11 @@ mod tests {
         let s = run(
             Ok(StorageLayout {
                 config_dir: blocker.join("c"),
+                config_file: None,
                 local_dir: blocker.join("l"),
             }),
             SystemTime::UNIX_EPOCH,
+            None,
         );
         assert_eq!(s.storage_state, StorageState::ReadOnly);
         assert_eq!(
@@ -175,9 +186,11 @@ mod tests {
         let s = run(
             Ok(StorageLayout {
                 config_dir: root.join("c"),
+                config_file: None,
                 local_dir: blocker.join("l"),
             }),
             SystemTime::UNIX_EPOCH,
+            None,
         );
         assert_eq!(s.storage_state, StorageState::ReadOnly);
         assert_eq!(
@@ -194,7 +207,7 @@ mod tests {
 
     #[test]
     fn nfr_4_1_unresolved_storage_runs_without_saving_and_warns() {
-        let s = run(Err(0x8007_0057), SystemTime::UNIX_EPOCH);
+        let s = run(Err(0x8007_0057), SystemTime::UNIX_EPOCH, None);
         assert!(s.storage.is_none() && s.log.is_none());
         assert_eq!(s.diags.first().map(|d| d.id), Some("storage.unavailable"));
         assert!(matches!(s.config, ConfigLoad::Defaulted(_)));
@@ -205,7 +218,7 @@ mod tests {
         let root = tmp("warn");
         fs::create_dir_all(root.join("c")).unwrap();
         fs::write(root.join("c").join(CONFIG_FILE), "a = = 1\n").unwrap();
-        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         assert_eq!(
             s.diags.iter().map(|d| d.id).collect::<Vec<_>>(),
             vec!["config.syntax"]
@@ -232,7 +245,7 @@ mod tests {
             "[log]\nlevel = \"error\"\n",
         )
         .unwrap();
-        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         let log = s.log.expect("log");
         log.append(
             SystemTime::UNIX_EPOCH,
@@ -243,11 +256,100 @@ mod tests {
     }
 
     #[test]
+    fn command_line_2_1_the_level_option_wins_over_the_config_file() {
+        let root = tmp("level-opt");
+        fs::create_dir_all(root.join("c")).unwrap();
+        fs::write(
+            root.join("c").join(CONFIG_FILE),
+            "[log]\nlevel = \"info\"\n",
+        )
+        .unwrap();
+        let s = run(
+            Ok(layout(&root)),
+            SystemTime::UNIX_EPOCH,
+            Some(Severity::Error),
+        );
+        let warn = Diag::new(CommonDiag::ConfigUnknownKey, Detail::None);
+        s.log.expect("log").append(SystemTime::UNIX_EPOCH, &warn);
+        assert!(!root.join("l").join("furler.log").exists());
+        // 設定ファイルが読めなくても、指定の下限を使う。
+        fs::write(root.join("c").join(CONFIG_FILE), "a = = 1\n").unwrap();
+        let s = run(
+            Ok(layout(&root)),
+            SystemTime::UNIX_EPOCH,
+            Some(Severity::Error),
+        );
+        assert_eq!(
+            s.diags.iter().map(|d| d.id).collect::<Vec<_>>(),
+            ["config.syntax"]
+        );
+        assert!(!root.join("l").join("furler.log").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn command_line_1_1_a_given_config_file_is_read_and_its_folder_is_left_alone() {
+        let root = tmp("cfgfile");
+        let own = root.join("own");
+        fs::create_dir_all(&own).unwrap();
+        let file = own.join("my settings.toml");
+        fs::write(&file, "[log]\nlevel = \"warn\"\n").unwrap();
+        fs::write(own.join("config.toml.tmp"), b"keep").unwrap();
+        // 設定用のフォルダーにある一時ファイルも、指定がある間は掃除しない。
+        let layout = StorageLayout {
+            config_dir: own.clone(),
+            config_file: Some(file.clone()),
+            local_dir: root.join("l"),
+        };
+        let s = run(Ok(layout.clone()), SystemTime::UNIX_EPOCH, None);
+        assert!(matches!(s.config, ConfigLoad::Loaded(_)), "{:?}", s.config);
+        assert!(s.diags.is_empty(), "{:?}", s.diags);
+        assert!(
+            own.join("config.toml.tmp").exists(),
+            "指定のフォルダーは掃除しない"
+        );
+        assert_eq!(
+            s.storage.expect("storage").lock().unwrap().config_path(),
+            file
+        );
+        // 指定のファイルがなくても、既定の設定ファイルは作らない（再読み込みの前に消えた場合）。
+        fs::remove_file(&file).unwrap();
+        let s = run(Ok(layout), SystemTime::UNIX_EPOCH, None);
+        assert!(matches!(
+            s.config,
+            ConfigLoad::Defaulted(ConfigError::Missing)
+        ));
+        assert!(!file.exists() && !own.join("config.toml").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn command_line_4_3_the_default_config_folder_is_not_created_with_a_config_file() {
+        let root = tmp("cfgfile-nodir");
+        fs::create_dir_all(&root).unwrap();
+        let s = run(
+            Ok(StorageLayout {
+                config_dir: root.join("c"),
+                config_file: Some(root.join("missing.toml")),
+                local_dir: root.join("l"),
+            }),
+            SystemTime::UNIX_EPOCH,
+            None,
+        );
+        assert!(matches!(
+            s.config,
+            ConfigLoad::Defaulted(ConfigError::Missing)
+        ));
+        assert!(!root.join("c").exists() && !root.join("missing.toml").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn nfr_4_6_stale_tmp_files_are_removed_at_startup() {
         let root = tmp("tmp");
         fs::create_dir_all(root.join("l")).unwrap();
         fs::write(root.join("l").join("snap.bin.tmp"), b"partial").unwrap();
-        let _ = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let _ = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         assert!(!root.join("l").join("snap.bin.tmp").exists());
         let _ = fs::remove_dir_all(root);
     }
@@ -257,7 +359,7 @@ mod tests {
     #[test]
     fn nfr_6_4_the_panic_hook_logs_the_location_without_the_message() {
         let root = tmp("hook");
-        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH, None);
         let log = s.log.expect("log");
         let previous = std::panic::take_hook();
         install_panic_hook(log);

@@ -12,7 +12,7 @@ use furler_core::actions::clip::path_text;
 use furler_core::actions::plan::{LaunchPlan, plan_args, plan_external, plan_open, plan_run};
 use furler_core::actions::report::{HistorySink, LaunchReport, diags as launch_diags};
 use furler_core::actions::runmode::parse_run_input;
-use furler_core::appconfig::{ReadEnv, settings_from_load};
+use furler_core::appconfig::{ReadEnv, apply_overrides, settings_from_load};
 use furler_core::common::config_read;
 use furler_core::common::diag::{Diag, DiagBag, first_per_id};
 use furler_core::history;
@@ -826,7 +826,8 @@ pub fn reload() {
         fs: &WinFs,
         root: &WinRootProbe,
     };
-    let new = settings_from_load(&load, &env, &mut bag);
+    let mut new = settings_from_load(&load, &env, &mut bag);
+    apply_overrides(&mut new, with_app(|a| a.overrides).unwrap_or_default());
     match plan_reload(&load, &applied, &new.indexes, &new.hotkeys) {
         ReloadDecision::Keep { reason } => {
             // 構文の誤りなどの診断は、読み取りで出ている。 維持したことを加える。

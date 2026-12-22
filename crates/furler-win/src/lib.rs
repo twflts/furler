@@ -14,6 +14,8 @@ pub mod key_input;
 #[cfg(windows)]
 pub mod actions;
 #[cfg(windows)]
+pub mod cli;
+#[cfg(windows)]
 pub mod dll_search;
 #[cfg(windows)]
 pub mod env_lookup;

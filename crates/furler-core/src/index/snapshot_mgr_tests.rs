@@ -57,6 +57,7 @@ fn storage(tag: &str) -> (Storage, PathBuf) {
     let _ = fs::remove_dir_all(&root);
     let mut s = Storage::new(StorageLayout {
         config_dir: root.join("c"),
+        config_file: None,
         local_dir: root.join("l"),
     });
     s.ensure_dirs(&mut DiagBag::new());
@@ -292,6 +293,7 @@ fn index_6_8_orphan_snapshots_are_removed_only_when_the_configuration_is_valid()
     fs::write(local.join(snapshot_file_name("Orphan")), b"o").unwrap();
     let mut blocked = Storage::new(StorageLayout {
         config_dir: root.join("c"),
+        config_file: None,
         local_dir: local.clone(),
     });
     // 権限の失敗を起こせないため、`write_atomic` の失敗の代わりに、空の書き込みで状態を `ReadOnly` にはできない。

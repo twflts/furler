@@ -232,6 +232,23 @@ powershell -ExecutionPolicy Bypass -File tests\gui\verify_status_message.ps1
 - AS-START-*: `Starting...`（`ui` 5.11、5.12）。 リンク先を削除したショートカットを実行し、OS がリンク先を探している間に撮る。 実行がすぐに終わる環境では `MANUAL` になる
 
 
+## 起動のオプション（`verify_command_line.ps1`）
+
+起動のオプション（仕様 `command-line`）の保存先、多重起動、指定の誤り、`--quit`、診断ツールを確かめる。 約 1 分。 事前に `build\build_run.ps1 -Step Release,TestTools` でビルドする。 利用者の設定と保存先は使わず、`%TEMP%\furler-v2\c` の下で起動する。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\gui\verify_command_line.ps1
+```
+
+判定は、`python3 scripts/check_gui_evidence.py dist/verify/command_line/<日時>` で集計する。
+
+次の 2 項目は `MANUAL` になる。 スクリプトの後で、次の手順で確かめる（リポジトリのフォルダーの PowerShell）。
+
+1. CL-TIP: `dist\bin\furler.exe --profile-dir "$env:TEMP\furler-tip\p2"` を実行し、通知領域の Furler のアイコンにポインタを置く。 ツールチップが `Furler - p2` なら合格
+2. CL-OPEN: `Set-Content "$env:TEMP\furler-tip\my.toml" '# my'` の後、`dist\bin\furler.exe --config "$env:TEMP\furler-tip\my.toml" --data-dir "$env:TEMP\furler-tip\d"` を実行し、アイコンのメニューの「Open settings file」を選ぶ。 `my.toml` が開けば合格
+3. 確認の後、2 つのアイコンのメニューから「Quit」を選び、`%TEMP%\furler-tip` を削除する
+
+
 ## 引数入力のモード（`verify_actions_args.ps1`）
 
 仕様 `actions` の要件 6.1、6.4、6.9、6.11、6.14、6.16。 試験データ（`%TEMP%\furler-v2\ui\args`）は、スクリプトが、なければ作る。 設定は `config_args_{a,b,c}.toml`。 事前に `build\build_run.ps1 -Step Release,TestTools` で、`furler.exe` と `echoargs.exe` を作る。 Enter（実行）は、ケース c、d、e で送る。 いずれも、起動されるのは `echoargs.exe`（の複製）だけである。 `open`（OS の関連付け）の方法は、実行しない（ケース e の `.log` は、2 番目の EchoArgs を選ぶ。 `.md` は、Ctrl+Tab で External Launcher モードに入るだけで、起動しない）。
