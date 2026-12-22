@@ -4,7 +4,7 @@ All notable changes to Furler are recorded in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
 
 ### Added
 
@@ -177,6 +177,7 @@ Fix two GUI test scripts: the short-name case of verify_path_rules no longer wri
 First public release. See [README.md](README.md).
 
 
+[0.3.0]: https://github.com/twflts/furler/compare/0.2.1...0.3.0
 [0.2.1]: https://github.com/twflts/furler/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/twflts/furler/compare/0.1...0.2.0
 [0.1.0]: https://github.com/twflts/furler/releases/tag/0.1

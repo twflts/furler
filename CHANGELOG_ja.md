@@ -5,7 +5,7 @@ Furler の主な変更は、このファイルに記録する。
 英語版は [CHANGELOG.md](CHANGELOG.md) である。
 
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
 
 ### 追加
 
@@ -178,6 +178,7 @@ Furler の主な変更は、このファイルに記録する。
 最初の公開版である。 [README_ja.md](README_ja.md) を参照する。
 
 
+[0.3.0]: https://github.com/twflts/furler/compare/0.2.1...0.3.0
 [0.2.1]: https://github.com/twflts/furler/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/twflts/furler/compare/0.1...0.2.0
 [0.1.0]: https://github.com/twflts/furler/releases/tag/0.1
