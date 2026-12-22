@@ -299,6 +299,12 @@ impl<'a> Section<'a> {
         self.get(key).is_some()
     }
 
+    /// キーの値が、文字列か。 読み取りの印は付けない。
+    #[must_use]
+    pub fn is_string(&self, key: &str) -> bool {
+        matches!(self.get(key), Some(Value::String(_)))
+    }
+
     /// 値の誤りを警告し、その配下のキーを、未知のキーとして探さない（誤った型の表や配列の中身を、連鎖して報告しない）。
     fn invalid(&self, path: &str, bag: &mut DiagBag) {
         // 旧キーとして報告済みのパス（`config_legacy`）は、型の誤りとして、二重に警告しない。

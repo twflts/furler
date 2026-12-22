@@ -154,9 +154,12 @@ pub fn read_definition(sec: &Section, ctx: &DefCtx, bag: &mut DiagBag) -> Option
     let match_text = sec.get_opt_str("match_target", bag);
     let options = read_options(sec, bag);
 
-    // dir: 環境変数の未定義と型の誤りは、`get_path` が警告済みである。 未指定だけをここで警告する。
-    if dir_text.is_none() && !sec.contains("dir") {
+    // dir: 環境変数の未定義と型の誤りは、`get_path` が警告済みである。 ここでは、未指定と型の誤りを警告する。
+    // 型の誤りは、`get_path` の文が「既定値を使う」と示すが、`dir` に既定値はないため、定義を使わないことも知らせる。
+    if !sec.contains("dir") {
         push(bag, RulesDiag::DirInvalid, ctx, "dir");
+    } else if !sec.is_string("dir") {
+        push(bag, RulesDiag::KeyInvalid, ctx, "dir");
     }
     let root = dir_text.and_then(|d| resolve_root(&d, ctx, bag));
     ok &= root.is_some();
@@ -898,6 +901,20 @@ dir = 3
             "main definition 5 dir",
         ] {
             assert!(keys.iter().any(|k| k == needle), "{needle} in {keys:?}");
+        }
+    }
+
+    #[test]
+    fn path_rules_5_1_a_dir_that_is_not_one_string_says_that_the_definition_is_ignored() {
+        for value in ["['C:\\x', 'C:\\y']", "3", "true"] {
+            let text = format!("[[definition]]\ndir = {value}\n");
+            let (d, bag, _) = read_all(&text, &ok_root());
+            assert!(d.is_empty(), "{value}");
+            assert_eq!(
+                ids(&bag),
+                vec!["config.invalid_value", "rules.key_invalid"],
+                "{value}"
+            );
         }
     }
 
