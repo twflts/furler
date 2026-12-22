@@ -1,0 +1,35 @@
+# Implementation Plan
+
+- [ ] 1. コア
+- [ ] 1.1 保存先の指定を持つ `Storage`
+  - `StorageLayout` に `config_file` を足し、`config_path()` と `read_config()` を足す。 `startup`、設定の読み込み、既定の設定ファイルの作成が、これを使う
+  - 完了条件: `config_file` を指定した場合に、そのファイルを読み、そのフォルダーに作成も削除もしない試験が通る
+  - _Boundary: common/store、startup_
+  - _Requirements: 1.1, 1.8, 1.9, 4.3_
+- [ ] 1.2 引数の解析と保存先の決定
+  - `common/cli.rs` に、解析、保存先の決定、ヘルプの文言、インスタンスの接尾辞、ツールチップを書く
+  - 完了条件: 要件の V1 の項目の試験が通る。 変異試験の生存が 0
+  - _Boundary: common/cli_
+  - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.11, 2.2, 3.3, 3.4, 4.1, 5.1, 5.2_
+- [ ] 1.3 上書きの適用
+  - `apply_overrides` と、`startup::run` のログの下限の指定
+  - 完了条件: ログの下限と、アイコンのキャッシュの上書きの試験が通る
+  - _Depends: 1.1, 1.2_
+  - _Requirements: 1.10, 2.1_
+- [ ] 2. Win32 層
+- [ ] 2.1 起動の順序、ダイアログ、多重起動、終了の指示、ツールチップ
+  - 完了条件: Windows ターゲットの型検査が通る
+  - _Depends: 1.3_
+  - _Requirements: 3.1, 3.2, 4.2, 5.3, 5.4, 5.5, 6.4_
+- [ ] 3. 診断ツール
+- [ ] 3.1 `furler-report` と `furler-inspect` の保存先の指定とパスの置き換え
+  - 完了条件: 引数の解析と置き換えの試験が通る
+  - _Depends: 1.2_
+  - _Requirements: 6.1, 6.2, 6.3_
+- [ ] 4. 文書と確認
+- [ ] 4.1 README、CHANGELOG
+  - _Requirements: 7.1, 7.2_
+- [ ] 4.2 実機の確認のスクリプト
+  - 完了条件: 利用者の実行で、`checks.csv` の判定が PASS
+  - _Depends: 2.1, 3.1_
+  - _Requirements: 1.1, 1.3, 2.1, 3.1, 3.2, 5.3_
