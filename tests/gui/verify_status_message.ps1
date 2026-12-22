@@ -72,18 +72,6 @@ function Get-WindowHeight {
   return $r.Bottom - $r.Top
 }
 
-# ウィンドウを閉じてから開き直し、検索語を入れる。
-function Open-Query([string]$Query) {
-  Show-Furler
-  Hide-Furler
-  Hide-Furler
-  if (Test-FurlerVisible) { throw "ウィンドウを閉じられない（検索語 '$Query' の前）" }
-  Show-Furler
-  Clear-Query
-  Send-Text $Query
-  Start-Sleep -Milliseconds $SettleMs
-}
-
 # 実行の前の安全の確認。 Furler が前面にあり、対象が、リンク先を削除したショートカットの 1 件だけであること。
 function Assert-SlowTarget {
   $paths = @((Get-SelectedPathViaClipboard) -split '\r?\n' | Where-Object { $_ -ne '' })
@@ -110,9 +98,10 @@ try {
   if (-not $modOk) { throw 'Ctrl の送信が効かないため、対象を確かめられない' }
 
   Save-Step 'starting'
-  Open-Query 'furler_s_slow'
-  Save-Shot 'st0' 'furler'
+  Start-Query 'furler_s_slow'
   Assert-SlowTarget
+  Start-Sleep -Milliseconds $SettleMs
+  Save-Shot 'st0' 'furler'
   $before = Get-LogLength
   $watch = [System.Diagnostics.Stopwatch]::StartNew()
   [FurlerUi]::Press([uint16]0x0D, [uint16]0)
@@ -135,7 +124,7 @@ try {
   # 実行中の OS の処理（と、この後に出る OS の画面）は、Furler の終了で終わらせる。
   Save-Step 'starting-hidden'
   Restart-Furler 'config_status_hidden.toml' $ScanMs
-  Open-Query 'furler_s_slow'
+  Start-Query 'furler_s_slow'
   Assert-SlowTarget
   $h0 = Get-WindowHeight
   $before = Get-LogLength
@@ -151,7 +140,7 @@ try {
 
   Save-Step 'hidden'
   Restart-Furler 'config_status_hidden.toml' $ScanMs
-  Open-Query 'furler_s_note'
+  Start-Query 'furler_s_note'
   Save-Shot 'hid0' 'furler'
   $h0 = Get-WindowHeight
   Send-Key $VK.Tab
@@ -166,7 +155,7 @@ try {
 
   Save-Step 'query-error'
   Restart-Furler 'config_status_regex.toml' $ScanMs
-  Open-Query 'furler'
+  Start-Query 'furler'
   Clear-Query
   Start-Sleep -Milliseconds $SettleMs
   Save-Shot 'qe0' 'furler'
@@ -194,6 +183,8 @@ try {
     Send-Text 'f'
     Save-Shot 'hint2' 'furler'
     Hide-Furler
+    Hide-Furler
+    if (Test-FurlerVisible) { throw 'ウィンドウを閉じられない（案内の 2 回目の表示の前）' }
     Show-Furler
     Save-Shot 'hint3' 'furler'
     Add-ImageCheck 'AS-HINT-SHOW' 'ui/5.13' '案内が出て、入力を変えると消える（文言は hint1.png）' 'mark_status' 'hint1' 'hint2' 'disappear'
