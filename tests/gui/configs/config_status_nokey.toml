@@ -1,0 +1,41 @@
+# Furler の設定（状態の行の一時の表示の確認。 verify_status_message.ps1）。 UTF-8。
+# 試験データ: %TEMP%\furler-v2\s（スクリプトが作り、終わりに消す）。 実行できる対象は、リンク先を削除したショートカットだけである。
+
+[indexes]
+default = "Status"
+
+[[indexes.index]]
+name = "Status"
+search_target = "name"
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\s\items'
+
+[hotkey]
+# スクリプトが先に同じキーを登録するため、Furler の登録は失敗し、呼び出せるキーがなくなる。
+keys = ["C-A-S-F11"]
+hook_keys = []
+
+[ui]
+theme = "system"
+
+[ui.input]
+padding_x = 0
+padding_y = 0
+
+[ui.list]
+line_spacing = 0
+row_padding = 0
+
+[ui.status]
+line_spacing = 0
+row_padding = 0
+
+[ui.window]
+gap = 0
+padding = 0
+title_bar = true
+
+# 状態の行の一時の文を、撮影から判定するための色（check_gui_evidence.py の mark_status）。
+[ui.status.colors]
+mark = "#FF00FF"

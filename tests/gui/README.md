@@ -24,7 +24,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - fixture は、コミットする。 パスは、環境変数で渡す: `%TEMP%`（試験の対象は `%TEMP%\furler-v2\t`）、`%FURLER_TEST_BIN%`（`dist\bin\test`。 スクリプトが設定する）。 ユーザ名、開発のフォルダーなど、個人のパスを書かない（書いていないことは、`grep -rnE "C:\\\\Users\\\\[A-Za-z]|[A-Z]:\\\\work" tests/` で確かめる。 出力が空であること）
 - 記録（撮影、ログ、CSV）は、`dist/verify/<区分>/<日時>[_<Label>]/` に出る。 `dist/` は、コミットしない（個人の情報を含み得る）。 プロジェクトの中にあるため、Claude は、直接読める
 - スクリプトは、Windows の設定（レジストリなど）を変えない。 Furler の設定ファイルは、退避して、終了時に戻す
-- Enter（実行）は、実行できる対象が、`notepad.exe`、`mspaint.exe`、`calc.exe`、`echoargs.exe` に限られる設定（試験専用の設定と、試験用のデータ）のときだけ送ってよい（利用者の承認。 2026-12-02）。 それ以外の設定では、送らない。 現在、Enter を送るのは `verify_actions.ps1` と `verify_actions_args.ps1` だけである。 IME の操作は自動にしない（手作業の手順書に回し、判定は `MANUAL`）
+- Enter（実行）は、実行できる対象が、`notepad.exe`、`mspaint.exe`、`calc.exe`、`echoargs.exe` に限られる設定（試験専用の設定と、試験用のデータ）のときだけ送ってよい（利用者の承認。 2026-12-02）。 それ以外の設定では、送らない。 現在、Enter を送るのは `verify_actions.ps1`、`verify_actions_args.ps1`、`verify_status_message.ps1`（起動できるプログラムのないショートカット）だけである。 IME の操作は自動にしない（手作業の手順書に回し、判定は `MANUAL`）
 - 項目の判定は、スクリプトが測れるものは、スクリプトが `checks.csv` に残す。 画像でしか測れないものは、`image_checks.csv` と撮影に残し、`check_gui_evidence.py` が、固定の規則で判定する。 人（Claude）が、画像を見て判断する項目を、増やさない
 
 
@@ -213,6 +213,22 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 
 - OP-DRAG-b、OP-DRAG-k: マウスのドラッグで、検索語が選択される。 判定: `checks.csv`（`EM_GETSEL`）
 - 手作業: OP-LOOK、OP-CARET、OP-SELECT、OP-INACTIVE、OP-IME。 画素の色や、半透明の見え方は、判定の規則がまだない（次の課題）
+
+
+## 状態の行の一時の表示（`verify_status_message.ps1`）
+
+検索語のエラー、呼び出せるキーがないときの案内、状態の行を表示しない設定での一時の表示、`Starting...` を確かめる。 約 1 分。 事前に `build\build_run.ps1 -Step Release,TestTools` でビルドする。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\gui\verify_status_message.ps1
+```
+
+判定は、`python3 scripts/check_gui_evidence.py dist/verify/status_message/<日時>` で集計する。
+
+- AS-QERR-*: 不正な正規表現 `(` のエラーの出現と消去（`ui` 5.3）
+- AS-HINT-*: 呼び出せるキーがないときの案内（`ui` 5.13）。 スクリプトが先に Ctrl+Alt+Shift+F11 を登録して、Furler の登録を失敗させる
+- AS-HIDDEN-*: `[ui.status] visible = false` で、理由の文がある間だけ状態の行が出る（`ui` 5.12）
+- AS-START-*: `Starting...`（`ui` 5.11、5.12）。 リンク先を削除したショートカットを実行し、OS がリンク先を探している間に撮る。 実行がすぐに終わる環境では `MANUAL` になる
 
 
 ## 引数入力のモード（`verify_actions_args.ps1`）

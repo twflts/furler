@@ -43,6 +43,9 @@
                右側の警告も同じ色のため、含めない）の、この色に近い画素を数える。
                expect が appear なら、shot_a は 20 個未満、shot_b は 20 個以上
                （120 DPI で 32）。 disappear は、その逆。
+    same_status、diff_status
+               mark_status と同じ左側の範囲で、違う画素の数を判定する（しきい値は
+               same、diff と同じ）。 目印の色でない文（`Starting...`）の有無に使う。
     pitch      一覧の 1 行の高さ。 shot_a で最初の行を選び、shot_b で 1 行下を選んだ
                2 枚の、選択行の上端の位置の差。 expect は `eq:V`（V の 96 DPI の
                画素。 許容は row_delta と同じ）か `ge:V`（V 以上。 許容は最小の
@@ -231,6 +234,15 @@ def region_diff_pixels(
     return count
 
 
+def status_left_area(width: int, height: int, dpi: int) -> tuple[range, range]:
+    """下端の状態の行の左側の範囲を、(行の範囲, 列の範囲) で返す（余白と端は除く）。"""
+    inset = scaled(CAPTURE_MARGIN_96 + WINDOW_EDGE_96, dpi)
+    bottom = height - inset
+    top = max(inset, bottom - scaled(STATUS_HEIGHT_96, dpi))
+    right = min(width - inset, inset + scaled(MARK_BAND_WIDTH_96, dpi))
+    return range(top, bottom), range(inset, right)
+
+
 def mark_pixels(img: Image, dpi: int = DEFAULT_DPI) -> int:
     """下端の状態の行の左側の、目印の色（#FF00FF に近い色）の画素の数を数える。
 
@@ -242,13 +254,11 @@ def mark_pixels(img: Image, dpi: int = DEFAULT_DPI) -> int:
         画素の数。 文字の縁の中間色は、赤と青が 200 以上、緑が 90 以下の画素だけを数える。
     """
     width, height, bpp, rows = img
-    inset = scaled(CAPTURE_MARGIN_96 + WINDOW_EDGE_96, dpi)
-    bottom = height - inset
-    top = max(inset, bottom - scaled(STATUS_HEIGHT_96, dpi))
+    lines, columns = status_left_area(width, height, dpi)
     count = 0
-    for y in range(top, bottom):
+    for y in lines:
         row = rows[y]
-        for x in range(inset, min(width - inset, inset + scaled(MARK_BAND_WIDTH_96, dpi))):
+        for x in columns:
             red, green, blue = row[x * bpp : x * bpp + 3]
             if red >= 200 and green <= 90 and blue >= 200:
                 count += 1
@@ -287,6 +297,44 @@ def judge_mark(
     else:
         return _verdict(item, False, "appear か disappear", f"未知の expect: {item['expect']}")
     return _verdict(item, ok, expect, f"前 {before} 個、後 {after} 個（{dpi} DPI）")
+
+
+def judge_status(
+    item: dict[str, str],
+    shots: dict[str, Image],
+    dpis: dict[str, int] | None = None,
+) -> Verdict:
+    """same_status と diff_status の項目を判定する（状態の行の左側の、違う画素の数）。
+
+    Args:
+        item: image_checks.csv の 1 行。
+        shots: 撮影の名前から、画像への対応。
+        dpis: 撮影の名前から、DPI への対応。 ない撮影は 96 とする。
+
+    Returns:
+        判定。
+    """
+    dpis = dpis or {}
+    a, b = item["shot_a"], item["shot_b"]
+    dpi = pair_dpi(a, b, dpis)
+    if dpi is None:
+        actual = f"DPI が違う（{a}: {dpis.get(a)}、{b}: {dpis.get(b)}）"
+        return _verdict(item, False, "同じ DPI の撮影", actual)
+    same = item["kind"].startswith("same")
+    limit = scaled_area(SAME_MAX_AREA_96 if same else DIFF_MIN_AREA_96, dpi)
+    expect = f"違う画素が {limit} 個以下" if same else f"違う画素が {limit} 個以上"
+    width, height, bpp, rows_a = shots[a]
+    if (width, height, bpp) != shots[b][:3]:
+        return _verdict(item, False, expect, "画像の大きさが違う")
+    rows_b = shots[b][3]
+    lines, columns = status_left_area(width, height, dpi)
+    count = sum(
+        rows_a[y][x * bpp : x * bpp + 3] != rows_b[y][x * bpp : x * bpp + 3]
+        for y in lines
+        for x in columns
+    )
+    ok = count <= limit if same else count >= limit
+    return _verdict(item, ok, expect, f"違う画素 {count} 個（{dpi} DPI）")
 
 
 def read_table(path: Path) -> list[dict[str, str]]:
@@ -519,6 +567,8 @@ def judge_images(folder: Path) -> list[Verdict]:
             "diff_input",
         ):
             verdicts[item["id"]] = judge_region(item, shots, dpis)
+        elif item["kind"] in ("same_status", "diff_status"):
+            verdicts[item["id"]] = judge_status(item, shots, dpis)
         elif item["kind"] == "mark_status":
             verdicts[item["id"]] = judge_mark(item, shots, dpis)
         elif item["kind"] == "pitch":

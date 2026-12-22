@@ -485,6 +485,48 @@ class MarkStatusTests(unittest.TestCase):
             self.assertEqual(c.mark_pixels(image(inset + left), dpi), 0, dpi)
             self.assertEqual(c.mark_pixels(image(inset + left - need), dpi), need, dpi)
 
+    def test_status_kinds_compare_only_the_left_of_the_status_line(self):
+        # 文字の色が目印でない一時の文（`Starting...`）は、状態の行の左側の画素の違いで判定する。
+        for dpi in DPIS:
+            lay = Layout(dpi)
+            inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, dpi)
+            y = lay.height - inset - 2
+            need = c.scaled_area(c.DIFF_MIN_AREA_96, dpi)
+            allow = c.scaled_area(c.SAME_MAX_AREA_96, dpi)
+            left = c.scaled(c.MARK_BAND_WIDTH_96, dpi)
+            width = inset + left + need + 10
+            plain = [bytes((255, 255, 255)) * width for _ in range(lay.height)]
+
+            def image(x0: int, count: int, row_y: int = y):
+                row = bytearray(plain[row_y])
+                for x in range(x0, x0 + count):
+                    row[x * 3 : x * 3 + 3] = b"\x00\x00\x00"
+                return (width, lay.height, 3, plain[:row_y] + [bytes(row)] + plain[row_y + 1 :])
+
+            base = image(0, 0)
+            status = c.scaled(c.STATUS_HEIGHT_96, dpi)
+
+            def judge(kind: str, other) -> str:
+                item = {"id": "T", "what": "w", "kind": kind,
+                        "shot_a": "a", "shot_b": "b", "expect": kind}
+                return c.judge_status(item, {"a": base, "b": other}, {"a": dpi, "b": dpi}).result
+
+            self.assertEqual(judge("diff_status", image(inset, need)), "PASS", dpi)
+            self.assertEqual(judge("diff_status", image(inset, need - 1)), "FAIL", dpi)
+            self.assertEqual(judge("same_status", image(inset, allow)), "PASS", dpi)
+            self.assertEqual(judge("same_status", image(inset, allow + 1)), "FAIL", dpi)
+            # 右側の違い（警告の出入り）と、状態の行より上の違いは、数えない。
+            self.assertEqual(judge("same_status", image(inset + left, need)), "PASS", dpi)
+            above = image(inset, need, lay.height - inset - status - 1)
+            self.assertEqual(judge("same_status", above), "PASS", dpi)
+
+    def test_status_kinds_need_shots_of_the_same_size(self):
+        small, tall = Layout(96).image(1), Layout(120).image(1)
+        item = {"id": "T", "what": "w", "kind": "same_status",
+                "shot_a": "a", "shot_b": "b", "expect": "same_status"}
+        self.assertEqual(
+            c.judge_status(item, {"a": small, "b": tall}, {"a": 96, "b": 96}).result, "FAIL")
+
     def test_only_the_marker_color_in_the_status_band_counts(self):
         lay = Layout(96)
         inset = c.scaled(c.CAPTURE_MARGIN_96 + c.WINDOW_EDGE_96, 96)
@@ -868,6 +910,7 @@ class FolderTests(unittest.TestCase):
             "config_redesign": "verify_config_redesign.ps1",
             "window_placement": "verify_window_placement.ps1",
             "list_scrollbar": "verify_list_scrollbar.ps1",
+            "status_message": "verify_status_message.ps1",
         }
         listed = {p.stem for p in (ROOT / "tests/gui/expected").glob("*.txt")}
         self.assertEqual(listed, set(scripts))
@@ -890,7 +933,7 @@ class FolderTests(unittest.TestCase):
                       "dll_search": "DL-", "ui_wincolor": "WC-",
                       "ui_transparency": "TR-", "tools": "TL-",
                       "review_ui": "RV-", "tools_dll_search": "TD-",
-                      "review_m4": "RM4-", "config_redesign": "CR-",
+                      "review_m4": "RM4-", "config_redesign": "CR-", "status_message": "AS-",
                       "window_placement": "WP-", "list_scrollbar": "LS-"}[area]
             written = set(re.findall(rf"'({prefix}[A-Za-z0-9-]+)'", script))
             self.assertLessEqual(written - set(ids), set(), area)
