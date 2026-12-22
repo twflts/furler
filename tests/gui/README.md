@@ -228,6 +228,7 @@ powershell -ExecutionPolicy Bypass -File tests\gui\verify_status_message.ps1
 - AS-QERR-*: 不正な正規表現 `(` のエラーの出現と消去（`ui` 5.3）
 - AS-HINT-*: 呼び出せるキーがないときの案内（`ui` 5.13）。 スクリプトが先に Ctrl+Alt+Shift+F11 を登録して、Furler の登録を失敗させる
 - AS-HIDDEN-*: `[ui.status] visible = false` で、理由の文がある間だけ状態の行が出る（`ui` 5.12）
+- AS-LOG-*: ログの下限 `[log] level` の起動と再読み込みでの反映（`nfr` 6.6、6.8）
 - AS-START-*: `Starting...`（`ui` 5.11、5.12）。 リンク先を削除したショートカットを実行し、OS がリンク先を探している間に撮る。 実行がすぐに終わる環境では `MANUAL` になる
 
 

@@ -141,3 +141,12 @@
   - 要件 8 が挙げる分担先の 4 仕様（`ui`、`actions`、`path-rules`、`search`）に、対応する受け入れ基準が存在することを、照合する
   - 完了条件: 照合の結果が、検証の記録に書かれる
   - _Requirements: 8.1_
+
+
+- [ ] 6. ログの出力の下限
+- [ ] 6.1 `[log] level` の読み取りと適用
+  - `Severity` に大小を定め、`LogWriter` に下限を持たせる。 起動と再読み込みで下限を設定し、`AppSettings` に持つ。 既定の設定ファイル、README、CHANGELOG に `[log]` を加える
+  - 完了条件: 下限より低い記録を書かないこと、誤った値で警告することの試験が通る。 実機で、再読み込みによる下限の変更がログに反映される（`tests/gui/verify_status_message.ps1` の AS-LOG-*）
+  - _Depends: 2.6, 4.2_
+  - _Boundary: LogWriter、appconfig、startup_
+  - _Requirements: 6.6, 6.7, 6.8_

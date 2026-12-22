@@ -4,10 +4,11 @@
 //! 検索語、検索結果のファイル名、履歴の内容を受け取る引数を持たない（診断の型で担保する）。
 //! 書き込みに失敗しても、動作を続ける。
 
-use super::diag::Diag;
+use super::config_read::ConfigDoc;
+use super::diag::{Diag, DiagBag, Severity};
 use super::limits::{LOG_GENERATIONS, LOG_MAX_BYTES};
 use super::store::{Dir, Storage};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -46,6 +47,22 @@ fn unix_secs(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// `[log] level` の値の名前。
+const LEVEL_NAMES: [(&str, Severity); 3] = [
+    ("info", Severity::Info),
+    ("warn", Severity::Warn),
+    ("error", Severity::Error),
+];
+
+/// ログの下限 `[log] level`（`nfr/6.6`、`6.7`）を読む。 省略は `Info`。 誤った値は `Info` にして警告する。
+///
+/// 起動の最初の追記の前にも呼ぶ。 その呼び出しは、`bag` を捨てる（警告は、全体の設定の読み取りが出す）。
+pub fn read_level(doc: &ConfigDoc, bag: &mut DiagBag) -> Severity {
+    doc.section("log", bag)
+        .get_enum("level", &LEVEL_NAMES, bag)
+        .unwrap_or(Severity::Info)
+}
+
 /// ログの書き手。 複数のスレッドから使える。
 #[derive(Debug)]
 pub struct LogWriter {
@@ -53,6 +70,8 @@ pub struct LogWriter {
     max_bytes: u64,
     generations: u8,
     failures: AtomicU64,
+    /// 追記する重大度の下限（`Severity` の番号）。
+    level: AtomicU8,
 }
 
 impl LogWriter {
@@ -70,7 +89,13 @@ impl LogWriter {
             max_bytes,
             generations,
             failures: AtomicU64::new(0),
+            level: AtomicU8::new(Severity::Info as u8),
         }
+    }
+
+    /// 追記する重大度の下限を変える（`nfr/6.6`、`6.8`）。 これより低い診断は、書かない。
+    pub fn set_level(&self, level: Severity) {
+        self.level.store(level as u8, Ordering::Relaxed);
     }
 
     /// 書き込みに失敗した回数。
@@ -100,6 +125,9 @@ impl LogWriter {
     }
 
     fn append_locked(&self, storage: &Storage, now: SystemTime, d: &Diag) {
+        if (d.severity as u8) < self.level.load(Ordering::Relaxed) {
+            return;
+        }
         let line = format!("{} {}\n", format_utc(unix_secs(now)), d.log_text());
         let size = storage.size(Dir::Local, LOG_FILE).unwrap_or(0);
         if size > 0 && size.saturating_add(line.len() as u64) > self.max_bytes {
@@ -124,6 +152,7 @@ impl LogWriter {
 
 #[cfg(test)]
 mod tests {
+    use super::super::config_read::{ConfigLoad, parse};
     use super::super::diag::{CommonDiag, Detail, DiagBag, SafeText};
     use super::super::store::StorageLayout;
     use super::*;
@@ -163,6 +192,100 @@ mod tests {
                 line: Some(n),
             },
         )
+    }
+
+    fn of(severity: Severity) -> Diag {
+        Diag {
+            severity,
+            ..diag(1)
+        }
+    }
+
+    /// 重大度ごとに 1 件ずつ追記して、書かれた重大度の列を返す。
+    fn written(level: Option<Severity>, tag: &str, blocking: bool) -> Vec<String> {
+        let (_t, storage, local) = setup(tag);
+        let log = LogWriter::new(storage);
+        if let Some(level) = level {
+            log.set_level(level);
+        }
+        for s in [Severity::Info, Severity::Warn, Severity::Error] {
+            if blocking {
+                log.append(at(0), &of(s));
+            } else {
+                log.append_without_blocking(at(0), &of(s));
+            }
+        }
+        assert_eq!(log.failures(), 0);
+        fs::read_to_string(local.join(LOG_FILE))
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.split(' ').nth(1).unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn nfr_6_6_records_below_the_level_are_not_written() {
+        assert_eq!(written(None, "lv-default", true), ["INFO", "WARN", "ERROR"]);
+        let levels = [
+            (Severity::Info, &["INFO", "WARN", "ERROR"][..]),
+            (Severity::Warn, &["WARN", "ERROR"][..]),
+            (Severity::Error, &["ERROR"][..]),
+        ];
+        for (i, (level, expected)) in levels.into_iter().enumerate() {
+            assert_eq!(written(Some(level), &format!("lv-{i}"), true), expected);
+            assert_eq!(written(Some(level), &format!("lv-nb-{i}"), false), expected);
+        }
+    }
+
+    #[test]
+    fn nfr_6_8_the_level_can_be_changed_back() {
+        let (_t, storage, local) = setup("lv-back");
+        let log = LogWriter::new(storage);
+        log.set_level(Severity::Error);
+        log.append(at(0), &of(Severity::Info));
+        log.set_level(Severity::Info);
+        log.append(at(0), &of(Severity::Info));
+        let text = fs::read_to_string(local.join(LOG_FILE)).unwrap();
+        assert_eq!(text.lines().count(), 1);
+    }
+
+    fn level(text: &str) -> (Severity, Vec<&'static str>) {
+        let mut bag = DiagBag::new();
+        let ConfigLoad::Loaded(doc) = parse(text.as_bytes(), &mut bag) else {
+            panic!("{text}")
+        };
+        let level = read_level(&doc, &mut bag);
+        (level, bag.all().iter().map(|d| d.id).collect())
+    }
+
+    #[test]
+    fn nfr_6_6_the_level_is_read_from_the_log_table() {
+        for (text, expected) in [
+            ("", Severity::Info),
+            ("[log]\n", Severity::Info),
+            ("[log]\nlevel = \"info\"\n", Severity::Info),
+            ("[log]\nlevel = \"warn\"\n", Severity::Warn),
+            ("[log]\nlevel = \"error\"\n", Severity::Error),
+            // 列挙値の読み方は、他の設定と同じ（`config-redesign/11.1`）。
+            ("[log]\nlevel = \" Error \"\n", Severity::Error),
+        ] {
+            assert_eq!(level(text), (expected, vec![]), "{text}");
+        }
+    }
+
+    #[test]
+    fn nfr_6_7_a_wrong_level_becomes_info_with_a_warning() {
+        for text in [
+            "[log]\nlevel = \"debug\"\n",
+            "[log]\nlevel = 1\n",
+            "[log]\nlevel = [\"warn\"]\n",
+        ] {
+            assert_eq!(
+                level(text),
+                (Severity::Info, vec!["config.invalid_value"]),
+                "{text}"
+            );
+        }
     }
 
     #[test]

@@ -7,8 +7,8 @@
 use super::limits::{DIAG_BAG_MAX, DIAG_PATH_MAX_CHARS, DIAG_TEXT_MAX_CHARS};
 use std::fmt::Write as _;
 
-/// 診断の重大度。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 診断の重大度。 宣言の順が大小の順（`Info` < `Warn` < `Error`）で、ログの下限（`nfr/6.6`）の比較に使う。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     /// 通知。 警告の原因が解消したことなど、利用者の対応を要しない出来事（ログに残る。 画面の警告にならない）。
     Info,

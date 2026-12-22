@@ -10,7 +10,8 @@ use crate::actions::external::{ExternalApp, read_externals};
 use crate::common::config_legacy::report_legacy;
 use crate::common::config_read::{ConfigDoc, ConfigLoad, parse};
 use crate::common::default_config::DEFAULT_CONFIG_TEXT;
-use crate::common::diag::DiagBag;
+use crate::common::diag::{DiagBag, Severity};
+use crate::common::log::read_level;
 use crate::history::config::{HistoryConfig, read_history};
 use crate::index::config::{IndexConfigSet, read_indexes};
 use crate::keys::chord::KeyChord;
@@ -65,6 +66,8 @@ pub struct AppSettings {
     pub row_format: Format,
     /// 状態の行の書式。
     pub status_format: Format,
+    /// ログに追記する重大度の下限（`[log] level`。 `nfr/6.6`）。
+    pub log_level: Severity,
 }
 
 /// 読み込み済みの設定ファイルから、すべての設定を読む。
@@ -87,6 +90,7 @@ pub fn read_all(doc: &ConfigDoc, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSet
     let ui = read_ui(doc, env.lookup, bag);
     let row_format = read_row_format(doc, bag);
     let status_format = read_status_format(doc, bag);
+    let log_level = read_level(doc, bag);
     doc.report_unknown(bag);
     AppSettings {
         indexes,
@@ -102,6 +106,7 @@ pub fn read_all(doc: &ConfigDoc, env: &ReadEnv<'_>, bag: &mut DiagBag) -> AppSet
         ui,
         row_format,
         status_format,
+        log_level,
     }
 }
 
@@ -135,6 +140,7 @@ pub fn builtin_settings(env: &ReadEnv<'_>) -> AppSettings {
             ui: UiSettings::default(),
             row_format: crate::ui::rowfmt::default_row_format(),
             status_format: crate::ui::rowfmt::default_status_format(),
+            log_level: Severity::Info,
         },
     }
 }
@@ -192,6 +198,21 @@ mod tests {
         };
         let s = settings_from_load(&load, &env, &mut bag);
         (s, bag.all().iter().map(|d| d.id).collect())
+    }
+
+    #[test]
+    fn nfr_6_6_the_log_level_is_read_with_the_other_settings() {
+        let (s, ids) = read("[log]\nlevel = \"warn\"\n");
+        assert_eq!(s.log_level, Severity::Warn);
+        assert!(!ids.contains(&"config.unknown_key"), "{ids:?}");
+        assert!(!ids.contains(&"config.invalid_value"), "{ids:?}");
+        let (s, ids) = read("[log]\nlevel = \"all\"\n");
+        assert_eq!(s.log_level, Severity::Info);
+        assert_eq!(
+            ids.iter().filter(|i| **i == "config.invalid_value").count(),
+            1,
+            "{ids:?}"
+        );
     }
 
     #[test]
@@ -355,7 +376,7 @@ mod tests {
                 }
                 count += 1;
             }
-            assert_eq!(count, 25, "the number of TOML examples");
+            assert_eq!(count, 26, "the number of TOML examples");
         }
     }
 

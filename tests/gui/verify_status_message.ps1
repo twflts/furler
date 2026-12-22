@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
   状態の行の一時の表示（ui 5.3、5.10〜5.13、keybindings-modes 1.5）の実機の確認を、自動で行う。
+  あわせて、ログの下限 [log] level の反映（nfr 6.6、6.8）を確かめる。
   手順と期待は tests\gui\README.md の「状態の行の一時の表示」。 判定は scripts\check_gui_evidence.py が行う。
 
 .DESCRIPTION
@@ -166,6 +167,19 @@ try {
   Save-Shot 'qe2' 'furler'
   Add-ImageCheck 'AS-QERR-SHOW' 'ui/5.3' '不正な正規表現のエラーが、状態の行に出る（文言は qe1.png）' 'mark_status' 'qe0' 'qe1' 'appear'
   Add-ImageCheck 'AS-QERR-CLEAR' 'ui/5.10' '検索語を直すと、エラーが消える' 'mark_status' 'qe1' 'qe2' 'disappear'
+
+  Save-Step 'log-level'
+  Restart-Furler 'config_status_log_error.toml' $ScanMs
+  $n = Get-IdCount $script:CaseLogStart 'config.unknown_key'
+  Test-Check 'AS-LOG-START' 'nfr/6.6' 'level = "error" で起動すると、警告はログに書かれない' '0 件' "$n 件" ($n -eq 0)
+  $before = Get-LogLength
+  Set-Case 'config_status_log_info.toml'; Invoke-Reload
+  $n = Get-IdCount $before 'config.unknown_key'
+  Test-Check 'AS-LOG-INFO' 'nfr/6.8' 'level = "info" に変えて再読み込みすると、同じ警告がログに書かれる' '1 件以上' "$n 件" ($n -ge 1)
+  $before = Get-LogLength
+  Set-Case 'config_status_log_error.toml'; Invoke-Reload
+  $n = Get-IdCount $before 'config.unknown_key'
+  Test-Check 'AS-LOG-ERROR' 'nfr/6.8' 'level = "error" に戻して再読み込みすると、警告はログに書かれない' '0 件' "$n 件" ($n -eq 0)
 
   Save-Step 'no-call-key'
   # MOD_ALT 1、MOD_CONTROL 2、MOD_SHIFT 4。 0x7A は F11。

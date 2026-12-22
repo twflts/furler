@@ -843,6 +843,8 @@ pub fn reload() {
             let (Some(old), Some(hwnd)) = (old, hwnd) else {
                 return;
             };
+            // 適用する設定の下限を、この後の追記より先に効かせる（`nfr/6.8`）。 設定を維持する場合は、変えない。
+            old.log.set_level(new.log_level);
             history.set_enabled(new.history.enabled);
             // 無効で始めて、有効にしたとき、履歴ファイルを読む（読み込み済みなら、何もしない。 全体レビュー SRCH-10）。
             {

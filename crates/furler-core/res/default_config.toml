@@ -124,6 +124,11 @@ include = ["*.lnk", "*.url"]
 # [history]
 # enabled = true
 
+# ---- Log -----------------------------------------------------------------
+# %LOCALAPPDATA%\Furler\furler.log. Warnings on the screen are not affected by this setting.
+# [log]
+# level = "info"          # lowest severity written: "info", "warn" or "error"
+
 # ---- Window --------------------------------------------------------------
 # [ui]
 # close_on_blur = false   # hide the window when another window becomes active

@@ -8,7 +8,7 @@
 use super::config_read::{ConfigError, ConfigLoad, load};
 use super::default_config::create_if_missing;
 use super::diag::{CommonDiag, Detail, Diag, DiagBag, SafeText};
-use super::log::LogWriter;
+use super::log::{LogWriter, read_level};
 use super::store::{Dir, Storage, StorageLayout, StorageState};
 use std::panic::Location;
 use std::sync::{Arc, Mutex};
@@ -67,6 +67,10 @@ pub fn run(layout: Result<StorageLayout, u32>, now: SystemTime) -> Startup {
     let state = storage.state();
     let storage = Arc::new(Mutex::new(storage));
     let log = Arc::new(LogWriter::new(Arc::clone(&storage)));
+    // 最初の追記から下限を効かせるため、全体の設定の読み取りの前に、下限だけを読む（警告は、そちらで出る）。
+    if let ConfigLoad::Loaded(doc) = &config {
+        log.set_level(read_level(doc, &mut DiagBag::new()));
+    }
     log.append_all(now, bag.all());
     Startup {
         storage: Some(storage),
@@ -216,6 +220,25 @@ mod tests {
             fs::read_to_string(root.join("c").join(CONFIG_FILE)).unwrap(),
             "a = = 1\n"
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nfr_6_6_the_level_of_the_config_file_applies_from_the_first_record() {
+        let root = tmp("level");
+        fs::create_dir_all(root.join("c")).unwrap();
+        fs::write(
+            root.join("c").join(CONFIG_FILE),
+            "[log]\nlevel = \"error\"\n",
+        )
+        .unwrap();
+        let s = run(Ok(layout(&root)), SystemTime::UNIX_EPOCH);
+        let log = s.log.expect("log");
+        log.append(
+            SystemTime::UNIX_EPOCH,
+            &Diag::new(CommonDiag::ConfigUnknownKey, Detail::None),
+        );
+        assert!(!root.join("l").join("furler.log").exists());
         let _ = fs::remove_dir_all(root);
     }
 

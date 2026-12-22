@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `[log] level` (`"info"`, `"warn"`, or `"error"`; default `"info"`) sets the lowest severity written to `furler.log`. With `"info"`, the output is the same as before.
+
+
 ### Changed
 
 - Messages such as a launch failure, an error in the search text, and the call key hint now appear in the first line of the status row instead of a line under the input box. If the status row is hidden by the setting, it appears only while there is a message.

@@ -88,7 +88,15 @@ fn all_inputs() -> Vec<(String, String)> {
 }
 
 /// 変換の後に残る診断の例外。 いずれも、旧い設定に、意図して書かれた誤り（その診断を確かめる fixture）である。
-const EXPECTED_DIAGNOSTICS: [(&str, &[&str]); 7] = [
+const EXPECTED_DIAGNOSTICS: [(&str, &[&str]); 9] = [
+    (
+        "configs/config_status_log_error.toml",
+        &["config.unknown_key"],
+    ),
+    (
+        "configs/config_status_log_info.toml",
+        &["config.unknown_key"],
+    ),
     ("configs/config_args_e.toml", &["launch.name_reserved"]),
     ("configs/config_excl_c.toml", &["rules.exclude_invalid"]),
     ("configs/config_hook_c.toml", &["hotkey.hook_duplicate"]),
@@ -277,9 +285,9 @@ fn the_gui_configs_read_with_only_the_expected_diagnostics() {
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    // 136 件（旧い構文のコピーの元）と、`verify_config_redesign.ps1` の 4 件と、`verify_window_placement.ps1` の 1 件。
+    // 136 件（旧い構文のコピーの元）と、`verify_config_redesign.ps1` の 4 件と、`verify_window_placement.ps1` の 1 件と、`verify_status_message.ps1` の 6 件。
     // 旧い構文の設定は `legacy/` に置く。
-    assert_eq!(names.len(), 141);
+    assert_eq!(names.len(), 147);
     for name in names {
         let key = format!("configs/{name}");
         let text = std::fs::read_to_string(dir.join(&name)).expect("read");

@@ -81,6 +81,7 @@ These are the tables and keys you can set. The section in the right column expla
 | `[keys]`, `[keys.bindings]`, `[keys.apps]`                   | Key bindings                                              | [Key bindings](#key-bindings)                                                   |
 | `[search]`                                                   | Search method and search text limits                      | [Search](#search)                                                               |
 | `[history]`                                                  | Ranking by history                                        | [History](#history)                                                             |
+| `[log]`                                                      | Severity written to the log                               | [Log](#log)                                                                     |
 | `[ui]`, `[ui.icons]`, `[ui.warnings]`                        | Style, theme, icon display and size, warnings             | [Window and appearance](#window-and-appearance)                                 |
 | `[ui.window]`, `[ui.backdrop]`                               | Saved position, title bar, padding, border, backdrop      | [Window and appearance](#window-and-appearance)                                 |
 | `[ui.font]`, `[ui.colors]`                                   | Overall font and colors                                   | [Fonts](#fonts), [Colors](#colors)                                              |
@@ -404,6 +405,20 @@ Furler splits the search text into words at half-width spaces and finds the item
 ### History
 
 While `[history] enabled` is `true` (default), Furler puts frequently used and recently used targets at the top of the results. With `false`, it does not use the history and sorts in ascending order of name and path. The history holds only the path, the run count, and the last run time. It does not record search text. To clear the history, use `clear_history` (default `C-S-Delete`).
+
+
+### Log
+
+Notices, warnings, and errors are appended to `%LOCALAPPDATA%\Furler\furler.log`. Before the file exceeds 1 MiB, it is moved to `furler.log.1` and `furler.log.2`; two old generations are kept.
+
+| Key     | Type   | Description                                                                                                                                               | Default  |
+|---------|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
+| `level` | string | Lowest severity written to the log: `"info"` (notices, warnings, errors), `"warn"` (warnings, errors), or `"error"`. Warnings on the screen do not change | `"info"` |
+
+```toml
+[log]
+level = "warn"
+```
 
 
 ### Window and appearance
