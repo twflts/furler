@@ -63,7 +63,7 @@ function Start-WithIcons([string]$CaseFile) {
 
 Initialize-UiVerify -ProjectDir $ProjectDir -Area 'ui_icon_cache' -Label $Label -SettleMs $SettleMs -LocalPatterns @('icon_cache', 'icon_cache_alt', 'idx_*.snap')
 try {
-  $logStart = Get-LogLength
+  $runLogStart = Get-LogLength
 
   Save-Step 'reload-dir'
   # 保存のファイルがない状態で起動し、保存の前に、保存先を変える設定（g）を読み直す。 終了で、新しい保存先だけに保存される。
@@ -82,8 +82,8 @@ try {
   Save-Shot 'first' 'furler'
   Stop-FurlerGracefully
   Test-Check 'IS-SAVE' 'ui/12.8' '終了の後、保持した画像が、保存のファイルに保存される' 'icon_cache\icons.bin がある' (Get-CacheNames) (Test-CacheFile 'icon_cache')
-  $files = @(Get-ChildItem -LiteralPath (Join-Path $script:LocalDir 'icon_cache') -File -ErrorAction SilentlyContinue)
-  Test-Check 'IS-ONE-FILE' 'ui/12.8' '保存のファイルは 1 つ' '1 個' "$($files.Count) 個: $(@($files | ForEach-Object { $_.Name }) -join ' ')" ($files.Count -eq 1)
+  $cacheFiles = @(Get-ChildItem -LiteralPath (Join-Path $script:LocalDir 'icon_cache') -File -ErrorAction SilentlyContinue)
+  Test-Check 'IS-ONE-FILE' 'ui/12.8' '保存のファイルは 1 つ' '1 個' "$($cacheFiles.Count) 個: $(@($cacheFiles | ForEach-Object { $_.Name }) -join ' ')" ($cacheFiles.Count -eq 1)
 
   Save-Step 'load'
   $before = Get-LogLength
@@ -94,7 +94,7 @@ try {
   Test-Check 'IS-LOAD' 'ui/12.8' '次の起動の後に、保存した画像を読み込む' '読み込んだ件数が 1 以上' "件数 $loaded（-1 は、ログの行がない）" ($loaded -ge 1)
   Stop-FurlerGracefully
 
-  $failed = (Get-IdCount $logStart 'ui.icon_cache_write_failed') + (Get-IdCount $logStart 'ui.icon_cache_unreadable') + (Get-IdCount $logStart 'internal.panic')
+  $failed = (Get-IdCount $runLogStart 'ui.icon_cache_write_failed') + (Get-IdCount $runLogStart 'ui.icon_cache_unreadable') + (Get-IdCount $runLogStart 'internal.panic')
   Test-Check 'IS-LOG' 'ui/12.8' '保存の失敗、読めないファイル、内部エラーが、ログにない' '0 件' "$failed 件" ($failed -eq 0)
 } catch {
   Save-Abort $_

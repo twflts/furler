@@ -308,17 +308,17 @@ try {
 
   Save-Step 'tools'
   if (-not (Test-Path -LiteralPath $Report) -or -not (Test-Path -LiteralPath $Inspect)) { throw '診断ツールがない（build\build_run.ps1 -Step Release）' }
-  $out = Join-Path $Base 'report.txt'
-  & $Report --profile-dir $P1 --out $out
+  $toolOut = Join-Path $Base 'report.txt'
+  & $Report --profile-dir $P1 --out $toolOut
   $code = $LASTEXITCODE
-  $text = if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out -Raw -Encoding UTF8 } else { '' }
+  $text = if (Test-Path -LiteralPath $toolOut) { Get-Content -LiteralPath $toolOut -Raw -Encoding UTF8 } else { '' }
   $hidden = $text.IndexOf($P1, [System.StringComparison]::OrdinalIgnoreCase) -lt 0
   $ok = ($code -eq 0) -and $text.Contains('<profile-dir>') -and $hidden -and $text.Contains('config.unknown_key')
   Test-Check 'CL-REPORT' 'command-line/6.1,6.3' 'furler-report は、指定の保存先を調べ、パスを置き換える' '<profile-dir> があり、実際のパスがない。 指定の設定の警告がある' "終了コード $code、置き換え $($text.Contains('<profile-dir>'))、実際のパスなし $hidden" $ok
-  $out = Join-Path $Base 'inspect.txt'
-  & $Inspect --profile-dir $P1 --out $out
+  $toolOut = Join-Path $Base 'inspect.txt'
+  & $Inspect --profile-dir $P1 --out $toolOut
   $code = $LASTEXITCODE
-  $text = if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out -Raw -Encoding UTF8 } else { '' }
+  $text = if (Test-Path -LiteralPath $toolOut) { Get-Content -LiteralPath $toolOut -Raw -Encoding UTF8 } else { '' }
   $ok = ($code -eq 0) -and $text.Contains('<profile-dir>\data') -and $text.Contains('idx_')
   Test-Check 'CL-INSPECT' 'command-line/6.2' 'furler-inspect は、指定のデータ フォルダーを一覧にする' '<profile-dir>\data と idx_' "終了コード $code、一致 $ok" $ok
   Stop-Cl $a $P1Arg
@@ -340,8 +340,8 @@ try {
   $snap = @(Get-ChildItem -LiteralPath $Data -Filter 'idx_*.snap' -ErrorAction SilentlyContinue).Count
   $log = Test-Path -LiteralPath (Join-Path $Data 'furler.log')
   Test-Check 'CL-DATA' 'command-line/1.3' '--data-dir に、ログとスナップショットを置く' 'furler.log と idx_*.snap' "furler.log $log、snap $snap 件" ($log -and ($snap -ge 1))
-  $files = @(Get-ChildItem -LiteralPath $CfgDir -Force | ForEach-Object { $_.Name }) -join ' '
-  Test-Check 'CL-CONFIG-DIR' 'command-line/4.3' '--config のフォルダーには、何も作らない' 'my.toml だけ' $files ($files -eq 'my.toml')
+  $cfgNames = @(Get-ChildItem -LiteralPath $CfgDir -Force | ForEach-Object { $_.Name }) -join ' '
+  Test-Check 'CL-CONFIG-DIR' 'command-line/4.3' '--config のフォルダーには、何も作らない' 'my.toml だけ' $cfgNames ($cfgNames -eq 'my.toml')
 
   Save-Step 'quit-none'
   $absent = Join-Path $Base 'absent'
@@ -367,6 +367,9 @@ try {
   Save-Step 'default'
   $same = (Get-DefaultState) -eq $defaultBefore
   Test-Check 'CL-DEFAULT' 'command-line/1.3' '指定の起動は、既定の保存先を変えない' '変化なし' "変化なし: $same" $same
+} catch {
+  Save-Abort $_
+  throw
 } finally {
   # このスクリプトが起動して、残っているプロセスだけを終了する。
   foreach ($p in $script:Procs) { if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(5000) } }
