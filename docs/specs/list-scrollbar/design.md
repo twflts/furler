@@ -237,6 +237,8 @@ pub fn top(&self) -> usize;                // 先頭の行
 
 - 方式の選択: 外観のスタイルが `classic` なら標準のバー、`modern` なら自前のバー。 設定が偽のときは、どちらも作らない
 - `classic`: Furler のウィンドウの子ウィンドウ（`SCROLLBAR`、縦）を、バーの矩形に置く。 範囲は 0〜`count - 1`、1 ページの大きさは `rows`、位置は `top`（`SetScrollInfo`）。 `needed` が偽の間は、子ウィンドウを隠す。 `WM_VSCROLL` は、`SB_LINEUP`、`SB_LINEDOWN` を 1 行、`SB_PAGEUP`、`SB_PAGEDOWN` を `page_top`、`SB_THUMBTRACK` と `SB_THUMBPOSITION` を `GetScrollInfo` の `SIF_TRACKPOS`（32 ビット）、`SB_TOP`、`SB_BOTTOM` を端として、`scroll_to` する。 `SB_ENDSCROLL` で、フォーカスを入力欄に戻す
+- 子ウィンドウは、`WS_EX_LAYERED` で作り、アルファ 255 で合成させる。 OS の部品が描く画素にはアルファがなく、背景の素材の上で透けるためである。 子ウィンドウのレイヤードは、Windows 8 以降で、マニフェストの対応 OS の宣言が要る [^1]
+- 描画（`WM_PAINT`）の前に、子ウィンドウの全体を `COLOR_3DFACE` で塗る。 OS の部品は、矢印ボタンをバーの幅より狭く描くことがあり、描かれない画素に背後の画面が写るためである
 - `modern`: `paint_window` が、バーの矩形に、つまみを丸い角で描く（トラックは描かない）。 マウスの処理は、次のとおりである
 - 状態（`modern`）:
     - 待機: ボタンが押されていない
@@ -317,3 +319,5 @@ pub fn top(&self) -> usize;                // 先頭の行
 
 - 調査と決定の記録: `docs/specs/list-scrollbar/research.md`
 - 既存の仕様: `docs/specs/ui/requirements.md`（要件 3.5、3.11、3.13、3.16、10.3、13）、`docs/specs/window-placement/design.md`（実効の行数）
+
+[^1]: Microsoft. "Using Windows"（Using Layered Windows）. https://learn.microsoft.com/en-us/windows/win32/winmsg/using-windows （アクセス日 2026-12-23）

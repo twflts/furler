@@ -13,17 +13,26 @@ use furler_core::ui::scrollbar::{
 use furler_core::ui::scrollbar::{bar_needed, bar_width, split_list};
 use furler_core::ui::settings::UiDiag;
 use furler_core::ui::style::UiStyle;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    COLOR_3DFACE, FillRect, GetDC, GetSysColorBrush, InvalidateRect, ReleaseDC,
+};
 use windows_sys::Win32::UI::Controls::SetScrollInfo;
 use windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXVSCROLL;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetScrollInfo, MoveWindow, SB_BOTTOM, SB_CTL, SB_ENDSCROLL,
-    SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP,
-    SBS_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS, SW_HIDE, SW_SHOWNA,
-    ShowWindow, WS_CHILD,
+    CallWindowProcW, CreateWindowExW, DestroyWindow, GWLP_WNDPROC, GetClientRect, GetScrollInfo,
+    LWA_ALPHA, MoveWindow, SB_BOTTOM, SB_CTL, SB_ENDSCROLL, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN,
+    SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SBS_VERT, SCROLLINFO, SIF_PAGE, SIF_POS,
+    SIF_RANGE, SIF_TRACKPOS, SW_HIDE, SW_SHOWNA, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    ShowWindow, WM_PAINT, WNDPROC, WS_CHILD, WS_EX_LAYERED,
 };
+
+thread_local! {
+    /// `classic` のバーの、元のウィンドウ プロシージャ。 クラスが同じため、作り直しても同じ値である。
+    static BAR_PREV: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
 
 /// 一覧の矩形を、行の領域とバーの矩形に分けた結果。 バーを出さない間は、`rows` が一覧の矩形と同じで、`bar` の幅が 0。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,12 +197,14 @@ pub fn sync() {
 }
 
 /// 縦の標準のスクロールバーを、子ウィンドウとして作る。 失敗したとき `None`。
+/// レイヤードの子ウィンドウにして、アルファ 255 で合成させる。 OS の部品が描く画素にはアルファがなく、背景の素材の上で
+/// 透けるためである。 子ウィンドウのレイヤードは、Windows 8 以降で、マニフェストの対応 OS の宣言が要る。
 fn create_bar(parent: HWND) -> Option<HWND> {
     let class = wide("SCROLLBAR");
     // SAFETY: 親は、このスレッドのウィンドウ。 クラス名は、NUL で終わる UTF-16（OS が登録した標準のクラス）。
     let bar = unsafe {
         CreateWindowExW(
-            0,
+            WS_EX_LAYERED,
             class.as_ptr(),
             std::ptr::null(),
             WS_CHILD | SBS_VERT as u32,
@@ -207,7 +218,55 @@ fn create_bar(parent: HWND) -> Option<HWND> {
             std::ptr::null(),
         )
     };
-    (!bar.is_null()).then_some(bar)
+    if bar.is_null() {
+        return None;
+    }
+    // SAFETY: 上で作った子ウィンドウ。 属性を指定できないレイヤード ウィンドウは表示されないため、破棄する。
+    // `bar_proc` は、置き換えの前の値を `BAR_PREV` に入れてから、呼ばれる（同じスレッドで、間にメッセージを処理しない）。
+    unsafe {
+        if SetLayeredWindowAttributes(bar, 0, u8::MAX, LWA_ALPHA) == 0 {
+            DestroyWindow(bar);
+            return None;
+        }
+        let prev = SetWindowLongPtrW(bar, GWLP_WNDPROC, bar_proc as *const () as usize as isize);
+        BAR_PREV.with(|p| p.set(prev));
+    }
+    Some(bar)
+}
+
+/// `classic` のバーの描画の前に、全体を背景の色で塗る。 OS のバーは、矢印ボタンをバーの幅より狭く描くことがあり、描かれない
+/// 画素に、背後の画面が写るためである（144 DPI の実機で確認。 狭く描く原因は未確認）。
+unsafe extern "system" fn bar_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_PAINT {
+        // SAFETY: このスレッドのウィンドウと、ローカルの矩形。 DC は、使ったら解放する。 ブラシは、OS が持つ。
+        unsafe {
+            // 塗った後に、元の描画が全体を描き直すように、全体を無効にする。
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+            let dc = GetDC(hwnd);
+            if !dc.is_null() {
+                let mut client = RECT::default();
+                GetClientRect(hwnd, &raw mut client);
+                FillRect(dc, &raw const client, GetSysColorBrush(COLOR_3DFACE));
+                ReleaseDC(hwnd, dc);
+            }
+        }
+    }
+    let prev = BAR_PREV.with(std::cell::Cell::get);
+    // SAFETY: `prev` は、`SetWindowLongPtrW` が返した、元のウィンドウ プロシージャ。
+    unsafe {
+        CallWindowProcW(
+            std::mem::transmute::<isize, WNDPROC>(prev),
+            hwnd,
+            msg,
+            wparam,
+            lparam,
+        )
+    }
 }
 
 /// つまみのドラッグの追跡位置（32 ビット。 `WM_VSCROLL` の `wParam` の上位 16 ビットは、32,767 を超えると切れる）。

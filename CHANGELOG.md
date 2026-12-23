@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - README: the key of a definition is `match_target` (not `match`), `face` and `cjk_face` also accept a single string, and two old icon key names are corrected.
+- The `classic` scrollbar was not drawn correctly over a backdrop material (such as `mica`), and at some DPI settings the screen behind the window showed around its arrow buttons.
 
 
 ## [0.2.1] - 2026-12-17
