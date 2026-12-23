@@ -60,6 +60,7 @@ Windows 実機で、ウィンドウの透過（`[ui.backdrop] type = "transparen
 | TR-LOG            | 透過の指定が失敗していない（`ui.backdrop_unsupported` が 0 件）            |
 | TR-LOOK           | 見て判断する項目（下の手作業）。 MANUAL                                    |
 | TR-C-BAR-REF      | g: スクロールバーが出る                                                    |
+| TR-C-BAR-HOLE     | g: スクロールバーの範囲に、描き残し（背後の縞が写る画素）がない            |
 | TR-C-MICA-OPAQUE  | h: 後ろの縞が透けない                                                      |
 | TR-C-MICA-TEXT    | h: 文字が不透明である                                                      |
 | TR-C-MICA-SELECT  | h: 選択した行が、不透明の選択の色である                                    |

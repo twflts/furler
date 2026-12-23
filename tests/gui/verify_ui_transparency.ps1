@@ -30,7 +30,7 @@
     b, d, f: 縞の 3 色が、50 % で混ざった色（±4）、それぞれ 3000 画素以上。 文字（黒に近い色）が 300 画素以上
     c: 同上（全体のアルファ 127/255）。 文字（黒に近い色）が 30 画素未満（文字も薄いため）
     e: 縞の 3 色が、そのままの色（±8）も、混ざった色（±8）も、30 画素未満
-    g: スクロールバーが出ている
+    g: スクロールバーが出ている。 スクロールバーの範囲に、縞の色がない
     h: 縞の色が見えない（素材は不透明）。 文字が黒で 300 画素以上。 選択した行（COLOR_HIGHLIGHT）が 3000 画素以上。
        スクロールバーの画素が、g と 90 % 以上一致する
     i: 背景の色（COLOR_WINDOW）の画素が、g の 50 % 未満（素材が見えている）。 文字が黒で 300 画素以上
@@ -161,11 +161,12 @@ function Set-StripeBounds($Form, [int]$InsetPx) {
   [System.Windows.Forms.Application]::DoEvents()
 }
 
-# 撮影した画像の、Furler のウィンドウの内側（撮影の余白を除く）で、色の画素を数える。
+# 撮影した画像の、Furler のウィンドウの内側で、色の画素を数える。 撮影の余白（16 画素）に加えて、ウィンドウの縁の 3 画素を除く
+# （縁の外側には、背後の画面の文字が写り込む）。
 function Get-InnerCount([string]$Shot, [int[]]$Rgb, [int]$Tol) {
   $png = Join-Path $script:Out "$Shot.png"
   $dpi = [FurlerUi]::GetDpiForWindow((Get-FurlerWindow))
-  $m = [int](16 * $dpi / 96)
+  $m = [int](19 * $dpi / 96)
   $img = [System.Drawing.Image]::FromFile($png)
   $w = $img.Width; $h = $img.Height
   $img.Dispose()
@@ -273,8 +274,8 @@ try {
     Clear-Query
     Send-Text 'a'
     $dpi = [FurlerUi]::GetDpiForWindow((Get-FurlerWindow))
-    # j は、右端のスクロールバーの背後にも縞が要るため、ウィンドウの全体に重ねる。
-    $inset = if ($c -eq 'j') { 0 } else { [int](8 * $dpi / 96) }
+    # g と j は、右端のスクロールバーの背後にも縞が要るため、ウィンドウの全体に重ねる。
+    $inset = if (($c -eq 'g') -or ($c -eq 'j')) { 0 } else { [int](8 * $dpi / 96) }
     Set-StripeBounds $stripeForm $inset
     Start-Sleep -Milliseconds $script:SettleMs
     Save-Shot $prefix 'furler'
@@ -306,6 +307,13 @@ try {
         $bar = Get-BarArea
         $script:Reference = @{ Shot = $prefix; Bar = $bar; White = (Get-InnerCount $prefix $bg 4) }
         Test-Check 'TR-C-BAR-REF' 'list-scrollbar/2.1' 'classic、素材なし: スクロールバーが出る（以降の判定の基準）' 'スクロールバーが表示されている' $(if ($bar) { "位置 $($bar.Area -join ',')" } else { 'なし' }) ($null -ne $bar)
+        $holes = 0
+        if ($bar) {
+          foreach ($s in $stripes) {
+            $holes += [TransparencyImage]::CountNear((Join-Path $script:Out "$prefix.png"), $s[0], $s[1], $s[2], 8, $bar.Area[0], $bar.Area[1], $bar.Area[2], $bar.Area[3])
+          }
+        }
+        Test-Check 'TR-C-BAR-HOLE' 'list-scrollbar/4.1' 'classic、素材なし: スクロールバーの範囲に、描き残し（背後の縞が写る画素）がない' '縞の色の画素が 0' "$holes 画素" (($null -ne $bar) -and ($holes -eq 0))
       }
       'h' {
         Test-NoStripes 'TR-C-MICA-OPAQUE' 'ui/13.6' 'classic の mica: 後ろの縞が透けない' $prefix 30
