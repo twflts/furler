@@ -17,6 +17,12 @@
     f  classic、transparent、指定なし（classic も層の既定 50 %）
     c  modern、layered、window_opacity = 50（ウィンドウの全体が 50 %。 文字も薄い）
     e  modern、指定なし（c の後に、再読み込みで戻す。 縞が見えない）
+    g〜k は、classic と素材、layered の組み合わせ（rows = 5、scrollbar = true。 一覧のスクロールバーは OS の部品）
+    g  ライト、指定なし（スクロールバーの基準の撮影）
+    h  ライト、mica、指定なし（層の既定 50 %）
+    i  ライト、mica、背景の不透明度 0 %（素材だけ）
+    j  ライト、layered、window_opacity = 50
+    k  ダーク、mica（OS のスクロールバーは、ダークに従わない）
 
   判定（期待する色は、このスクリプトが計算する）:
     mix(stripe, bg, p) = stripe × (100 − p) + bg × p（成分ごと。 ±4 を許す）。 bg は、COLOR_WINDOW（modern と classic のライト）。
@@ -24,21 +30,27 @@
     b, d, f: 縞の 3 色が、50 % で混ざった色（±4）、それぞれ 3000 画素以上。 文字（黒に近い色）が 300 画素以上
     c: 同上（全体のアルファ 127/255）。 文字（黒に近い色）が 30 画素未満（文字も薄いため）
     e: 縞の 3 色が、そのままの色（±8）も、混ざった色（±8）も、30 画素未満
+    g: スクロールバーが出ている
+    h: 縞の色が見えない（素材は不透明）。 文字が黒で 300 画素以上。 選択した行（COLOR_HIGHLIGHT）が 3000 画素以上。
+       スクロールバーの画素が、g と 90 % 以上一致する
+    i: 背景の色（COLOR_WINDOW）の画素が、g の 50 % 未満（素材が見えている）。 文字が黒で 300 画素以上
+    j: b と同じ縞の判定。 文字が 30 画素未満。 スクロールバーの画素が、g と縞を 50 % で混ぜた色に、90 % 以上一致する
+    k: 縞の色が見えない。 スクロールバーの画素が、g と 90 % 以上一致する
     クリック（a の後）: 縞の補助のウィンドウが受けた左ボタンの数が 0、かつ、Furler が前面のまま
 
-  Enter（実行）は送らない。 実行の前に、通知領域のアイコンから Furler を終了する。 実行中（約 1 分）は、マウスとキーボードに触れない。
+  Enter（実行）は送らない。 実行の前に、通知領域のアイコンから Furler を終了する。 実行中（約 2 分）は、マウスとキーボードに触れない。
   結果は dist\verify\ui_transparency\<日時>[_<Label>]\ に出る。
 
   ※ このスクリプトは、作成した環境（Linux）に PowerShell がなく、Claude は実行できない。 初回の実行で不具合があれば、
      画面の出力を知らせてほしい。
 
 .PARAMETER Cases
-  実行するケースの記号を、カンマで区切った 1 つの文字列で指定する。 既定は a,b,d,f,c,e（この順で、layered から戻す判定ができる）。
+  実行するケースの記号を、カンマで区切った 1 つの文字列で指定する。 既定は a,b,d,f,c,e,g,h,i,j,k（c、e の順で、layered から戻す判定ができる。 h〜k の判定は、g の撮影を基準にする）。
 #>
 [CmdletBinding()]
 param(
   [string]$ProjectDir = '',
-  [ValidatePattern('^[abdfce](,[abdfce])*$')][string]$Cases = 'a,b,d,f,c,e',
+  [ValidatePattern('^[a-k](,[a-k])*$')][string]$Cases = 'a,b,d,f,c,e,g,h,i,j,k',
   [ValidatePattern('^[A-Za-z0-9_-]*$')][string]$Label = '',
   [ValidateRange(100, 10000)][int]$SettleMs = 800
 )
@@ -52,6 +64,28 @@ Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System.Drawing;
 
 public static class TransparencyImage {
+    // 範囲の中で、撮影の画素が、基準の撮影の同じ位置の画素と、色 (r, g, b) を percent % の割合で混ぜた色から、各成分で tol
+    // 以内の割合（0〜1）。 範囲が空なら 0。
+    public static double MatchRatio(string referencePath, string path, int r, int g, int b, int percent, int tol, int left, int top, int right, int bottom) {
+        using (Bitmap reference = new Bitmap(referencePath))
+        using (Bitmap bmp = new Bitmap(path)) {
+            int n = 0, total = 0;
+            right = System.Math.Min(right, System.Math.Min(bmp.Width, reference.Width));
+            bottom = System.Math.Min(bottom, System.Math.Min(bmp.Height, reference.Height));
+            for (int y = System.Math.Max(0, top); y < bottom; y++) {
+                for (int x = System.Math.Max(0, left); x < right; x++) {
+                    Color a = reference.GetPixel(x, y);
+                    Color c = bmp.GetPixel(x, y);
+                    total++;
+                    if (System.Math.Abs(c.R - (a.R * (100 - percent) + r * percent) / 100) <= tol
+                        && System.Math.Abs(c.G - (a.G * (100 - percent) + g * percent) / 100) <= tol
+                        && System.Math.Abs(c.B - (a.B * (100 - percent) + b * percent) / 100) <= tol) { n++; }
+                }
+            }
+            return total == 0 ? 0 : (double)n / total;
+        }
+    }
+
     // 範囲（left, top, right, bottom。 右と下は含まない）の中で、色が (r, g, b) から、各成分で tol 以内の画素の数。
     public static int CountNear(string path, int r, int g, int b, int tol, int left, int top, int right, int bottom) {
         using (Bitmap bmp = new Bitmap(path)) {
@@ -81,6 +115,11 @@ $min = 3000
 $textMin = 300
 $textMax = 30
 $script:DecoyState = @{ clicks = 0 }
+$highlight = [System.Drawing.SystemColors]::Highlight
+$highlightRgb = @([int]$highlight.R, [int]$highlight.G, [int]$highlight.B)
+$barMatch = 0.9
+# g（素材なし）の撮影の名前、スクロールバーの位置、背景の色の画素数。 h〜k の判定の基準。
+$script:Reference = $null
 
 function Format-Rgb([int[]]$C) { '#{0:X2}{1:X2}{2:X2}' -f $C[0], $C[1], $C[2] }
 
@@ -147,7 +186,7 @@ function Test-Stripes([string]$Id, [string]$What, [string]$Shot, [int]$Percent, 
 }
 
 # 縞の 3 色が、そのままの色も、混ざった色（50 %）も、見えない（それぞれ $Max 画素未満）ことを判定する。
-function Test-NoStripes([string]$Id, [string]$What, [string]$Shot, [int]$Max) {
+function Test-NoStripes([string]$Id, [string]$Req, [string]$What, [string]$Shot, [int]$Max) {
   $counts = @()
   $ok = $true
   foreach ($s in $stripes) {
@@ -157,7 +196,7 @@ function Test-NoStripes([string]$Id, [string]$What, [string]$Shot, [int]$Max) {
       if ($n -ge $Max) { $ok = $false }
     }
   }
-  Test-Check $Id 'ui/17.10' $What "縞の色（そのまま、50 % 混合）が、それぞれ $Max 画素未満" ($counts -join ' ') $ok
+  Test-Check $Id $Req $What "縞の色（そのまま、50 % 混合）が、それぞれ $Max 画素未満" ($counts -join ' ') $ok
 }
 
 # 文字（黒に近い色。 各成分 24 以内）の画素数を、判定する。 不透明な文字は多く、全体を透かすと、ほぼなくなる。
@@ -165,6 +204,46 @@ function Test-Text([string]$Id, [string]$What, [string]$Shot, [bool]$Opaque) {
   $n = Get-InnerCount $Shot @(0, 0, 0) 24
   if ($Opaque) { Test-Check $Id 'ui/17.1' $What "黒に近い画素が $textMin 以上" "$n 画素" ($n -ge $textMin) }
   else { Test-Check $Id 'ui/17.3' $What "黒に近い画素が $textMax 未満" "$n 画素" ($n -lt $textMax) }
+}
+
+# classic のスクロールバー（SCROLLBAR 子ウィンドウ）の、撮影の画像の中の範囲（left, top, right, bottom）と、中央の画面の x。
+# 表示されていなければ $null。 撮影（Save-Shot）は、ウィンドウの周りの 16 画素（96 DPI）を含む。
+function Get-BarArea {
+  $hwnd = Get-FurlerWindow
+  $child = [FurlerUi]::FindChild($hwnd, 'SCROLLBAR')
+  if (($child -eq [IntPtr]::Zero) -or -not [FurlerUi]::IsWindowVisible($child)) { return $null }
+  $b = New-Object FurlerUi+RECT
+  [void][FurlerUi]::GetWindowRect($child, [ref]$b)
+  $r = Get-FurlerRect
+  $margin = [int](16 * [FurlerUi]::GetDpiForWindow($hwnd) / 96)
+  $x0 = $r.Left - $margin; $y0 = $r.Top - $margin
+  return @{ Area = @(($b.Left - $x0), ($b.Top - $y0), ($b.Right - $x0), ($b.Bottom - $y0)); ScreenX = [int](($b.Left + $b.Right) / 2) }
+}
+
+# 画面の x の位置にある縞の色。 縞がなければ $null。
+function Get-StripeColorAt($Form, [int]$ScreenX) {
+  foreach ($panel in $Form.Controls) {
+    $left = $Form.Left + $panel.Left
+    if (($ScreenX -ge $left) -and ($ScreenX -lt $left + $panel.Width)) {
+      return @([int]$panel.BackColor.R, [int]$panel.BackColor.G, [int]$panel.BackColor.B)
+    }
+  }
+  return $null
+}
+
+# スクロールバーの画素が、g の撮影（$Percent が 0 でなければ、色 $Behind を混ぜた色）と一致する割合を判定する。
+function Test-Bar([string]$Id, [string]$Req, [string]$What, [string]$Shot, [int[]]$Behind = @(0, 0, 0), [int]$Percent = 0) {
+  $bar = Get-BarArea
+  $want = "スクロールバーがあり、基準の撮影と $([int]($barMatch * 100)) % 以上一致する"
+  if (-not ($script:Reference -and $script:Reference.Bar -and $bar)) {
+    Test-Check $Id $Req $What $want "基準（g の撮影）かスクロールバーがない" $false
+    return
+  }
+  $area = $script:Reference.Bar.Area
+  $same = ($area -join ',') -eq ($bar.Area -join ',')
+  $ratio = [TransparencyImage]::MatchRatio((Join-Path $script:Out "$($script:Reference.Shot).png"), (Join-Path $script:Out "$Shot.png"),
+    $Behind[0], $Behind[1], $Behind[2], $Percent, 8, $area[0], $area[1], $area[2], $area[3])
+  Test-Check $Id $Req $What $want "一致 $([int][math]::Floor($ratio * 100)) %、位置は基準と$(if ($same) { '同じ' } else { "違う（$($bar.Area -join ',')）" })" ($same -and ($ratio -ge $barMatch))
 }
 
 foreach ($c in ($CaseList | Select-Object -Unique)) {
@@ -190,9 +269,13 @@ try {
       Show-Furler
       Invoke-Reload
     }
+    # g と h〜k でスクロールバーの位置をそろえるため、検索語を毎回入れ直す。
+    Clear-Query
     Send-Text 'a'
     $dpi = [FurlerUi]::GetDpiForWindow((Get-FurlerWindow))
-    Set-StripeBounds $stripeForm ([int](8 * $dpi / 96))
+    # j は、右端のスクロールバーの背後にも縞が要るため、ウィンドウの全体に重ねる。
+    $inset = if ($c -eq 'j') { 0 } else { [int](8 * $dpi / 96) }
+    Set-StripeBounds $stripeForm $inset
     Start-Sleep -Milliseconds $script:SettleMs
     Save-Shot $prefix 'furler'
     switch ($c) {
@@ -218,12 +301,45 @@ try {
         Test-Stripes 'TR-B-SEE' 'layered、window_opacity = 50: 縞の色が、背景と混ざって見える' $prefix 50 4
         Test-Text 'TR-B-TEXT' 'layered: 文字も薄い（黒に近い画素がほぼない）' $prefix $false
       }
-      'e' { Test-NoStripes 'TR-R-NONE' 'layered から none に戻した: 縞の色が見えない' $prefix 30 }
+      'e' { Test-NoStripes 'TR-R-NONE' 'ui/17.10' 'layered から none に戻した: 縞の色が見えない' $prefix 30 }
+      'g' {
+        $bar = Get-BarArea
+        $script:Reference = @{ Shot = $prefix; Bar = $bar; White = (Get-InnerCount $prefix $bg 4) }
+        Test-Check 'TR-C-BAR-REF' 'list-scrollbar/2.1' 'classic、素材なし: スクロールバーが出る（以降の判定の基準）' 'スクロールバーが表示されている' $(if ($bar) { "位置 $($bar.Area -join ',')" } else { 'なし' }) ($null -ne $bar)
+      }
+      'h' {
+        Test-NoStripes 'TR-C-MICA-OPAQUE' 'ui/13.6' 'classic の mica: 後ろの縞が透けない' $prefix 30
+        Test-Text 'TR-C-MICA-TEXT' 'classic の mica: 文字は不透明（黒に近い画素が多い）' $prefix $true
+        $n = Get-InnerCount $prefix $highlightRgb 4
+        Test-Check 'TR-C-MICA-SELECT' 'ui/13.17' 'classic の mica: 選択した行は、不透明の選択の色' "COLOR_HIGHLIGHT の画素が $min 以上" "$n 画素" ($n -ge $min)
+        Test-Bar 'TR-C-MICA-BAR' 'list-scrollbar/4.6' 'classic の mica: スクロールバーが、素材なしと同じに見える' $prefix
+      }
+      'i' {
+        $n = Get-InnerCount $prefix $bg 4
+        $base = if ($script:Reference) { $script:Reference.White } else { 0 }
+        Test-Check 'TR-C-MICA-SEEN' 'ui/13.14' 'classic の mica、不透明度 0 %: 背景に素材が見える' "背景の色の画素が、素材なし（$base）の 50 % 未満" "$n 画素" (($base -gt 0) -and ($n -lt $base / 2))
+        Test-Text 'TR-C-MICA-TEXT0' 'classic の mica、不透明度 0 %: 文字は不透明のまま' $prefix $true
+      }
+      'j' {
+        Test-Stripes 'TR-C-LAYERED-SEE' 'classic の layered、window_opacity = 50: 縞の色が、背景と混ざって見える' $prefix 50 4
+        Test-Text 'TR-C-LAYERED-TEXT' 'classic の layered: 文字も薄い（黒に近い画素がほぼない）' $prefix $false
+        $bar = Get-BarArea
+        $behind = if ($bar) { Get-StripeColorAt $stripeForm $bar.ScreenX } else { $null }
+        if ($behind) { Test-Bar 'TR-C-LAYERED-BAR' 'list-scrollbar/4' 'classic の layered: スクロールバーが、同じ割合で透けて見える' $prefix $behind 50 }
+        else { Test-Check 'TR-C-LAYERED-BAR' 'list-scrollbar/4' 'classic の layered: スクロールバーが、同じ割合で透けて見える' 'スクロールバーがあり、背後に縞がある' "スクロールバー $(if ($bar) { 'あり' } else { 'なし' })、背後の縞なし" $false }
+      }
+      'k' {
+        Test-NoStripes 'TR-C-DARK-OPAQUE' 'ui/13.6' 'classic のダークの mica: 後ろの縞が透けない' $prefix 30
+        Test-Bar 'TR-C-DARK-BAR' 'list-scrollbar/4.6' 'classic のダークの mica: スクロールバーが、素材なし（ライト）と同じに見える' $prefix
+      }
     }
   }
   Hide-Furler
   $unsupported = Get-IdCount $logBefore 'ui.backdrop_unsupported'
   Test-Check 'TR-LOG' 'ui/17.9' '透過の指定が失敗していない（警告がない）' 'ui.backdrop_unsupported が 0 件' "$unsupported 件" ($unsupported -eq 0)
+  $failures = Get-IdCount $logBefore 'ui.resource_failed'
+  Test-Check 'TR-C-LOG' 'ui/13.15' '描画の資源の失敗がない（警告がない）' 'ui.resource_failed が 0 件' "$failures 件" ($failures -eq 0)
+  Add-Check 'TR-C-LOOK' 'ui/16.7' 'classic の mica と layered の見た目（枠の線、入力欄、状態の行、選択した行、スクロールバー、ダーク）' '撮影 g〜k を見て判断する項目' '手作業の手順書（docs\verification\ui_transparency_runbook.md）' 'MANUAL'
   Add-Check 'TR-LOOK' 'ui/17' '見た目の好み、壁紙の上の読みやすさ、角、タイトルバー、IME' '見て判断する項目' '手作業の手順書（docs\verification\ui_transparency_runbook.md）' 'MANUAL'
 } finally {
   if ($stripeForm) { $stripeForm.Close(); $stripeForm.Dispose() }

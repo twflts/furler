@@ -1,0 +1,32 @@
+# Furler の設定（ウィンドウの透過の実機の確認用。 docs/verification/ui_transparency_runbook.md）。 ドッグフーディング用の設定のインデックスとホットキーを使う。 UTF-8。
+# 反映は、通知領域のアイコンの「設定の再読み込み」、またはウィンドウで F5。
+# ---- インデックス --------------------------------------------------------
+# Apps: 試験用の exe、lnk、url（tests\gui\gui_testdata.ps1 が %TEMP%\furler-v2\ui に作る）。
+# paths の `*` は `\` を含む。 `...\apps\*.exe` は、apps の配下（サブフォルダー）のすべての exe に一致する。
+
+[indexes]
+default = "Apps"
+
+[[indexes.index]]
+name = "Apps"
+search_target = "name"
+paths = ['%TEMP%\furler-v2\ui\apps\*.exe', '%TEMP%\furler-v2\ui\apps2\*.exe']
+
+[[indexes.index.definition]]
+dir = '%TEMP%\furler-v2\ui\menu'
+include = ["*.lnk", "*.url"]
+
+[hotkey]
+hook_keys = ["W-a"]
+keys = ["W-C-i"]
+
+[ui]
+style = "classic"
+theme = "light"
+
+[ui.list]
+rows = 5
+scrollbar = true
+
+[ui.backdrop]
+type = "mica"

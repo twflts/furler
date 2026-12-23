@@ -11,7 +11,7 @@ Furler の Windows 実機での動作（V2）を、PowerShell のスクリプト
 - `configs/`: 設定の fixture（`config_*.toml`）。 コミットする。 個人のパスを含めない。 `config_opacity_*`、`config_style_*`、`config_icon_*`、`config_reload_*`、`config_kind_*`、`config_scale_*`、`config_ui_*` は、試験用のデータ（`%TEMP%\furler-v2\ui`）を指す。 手作業の手順書が使う `config_410*`、`config_47*`、`config_48*`、`config_excl_*`、`config_hook_*`、`config_paths_*`、`config_pos_*` は、まだ、利用者の環境のパス（Program Files など）を指す
 - `expected/<区分>.txt`: 記録に残るべき項目の ID の一覧。 一覧にあって記録にない項目は、判定で `MISSING`（FAIL）になる
 - `probe_keys.ps1`: 押したキーの仮想キーコードを記録する補助
-- `verify_ui_transparency.ps1`: ウィンドウの透過（`[ui.backdrop] type = "transparent"`、`"layered"`）の実機の確認。 縞の補助のウィンドウを Furler の背後に置き、撮影した画像の画素で、透け方、文字の不透明、クリックの届き先を判定する。 設定は `configs/config_transparency_*.toml`、手順は `docs/verification/ui_transparency_runbook.md`
+- `verify_ui_transparency.ps1`: ウィンドウの透過（`[ui.backdrop] type = "transparent"`、`"layered"`）の実機の確認。 縞の補助のウィンドウを Furler の背後に置き、撮影した画像の画素で、透け方、文字の不透明、クリックの届き先を判定する。 `classic` と `mica`、`layered` の組み合わせ（スクロールバーを含む）も判定する。 設定は `configs/config_transparency_*.toml`、手順は `docs/verification/ui_transparency_runbook.md`
 - `verify_ui_wincolor.ps1`: Windows の色への追従（`windows_accent` など、割合、棒）の実機の確認。 選択した行と棒の色、選択した行の不透明度（mica）、ポインタの下の行の塗りを、撮影した画像の画素で判定する。 設定は `configs/config_wincolor_*.toml`、手順は `docs/verification/ui_windows_colors_runbook.md`
 - `probe_system_colors.ps1`: Windows の色（`GetSysColor`、`DwmGetColorizationColor`、レジストリ、`UISettings`）を、読み取るだけで記録する補助。 `-Label` を変えて 3 回実行し、実行の間に、設定アプリで色を手作業で変える。 結果は `dist/verify/colors/<日時>_<Label>/colors.csv`
 - `probe_monitors.ps1`: モニターの番号（`\\.\DISPLAYn`）を、読み取るだけで記録する補助（仕様 `window-placement`）。 `-Identify` で、各モニターに番号を表示し、設定アプリの「識別」の番号と見比べる。 結果は `dist/verify/monitors/<日時>/monitors.csv`
