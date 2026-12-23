@@ -123,15 +123,17 @@ Write each index as a `[[indexes.index]]` table with the `name` key. Write the k
 A name is 1 to 128 characters. Names are compared without regard to case, and each name can be used once. An index with no name, a name that is too long, or a duplicate name is skipped with a warning. `search_target` is `"name"` (file name; default) or `"path"` (full path).
 
 The "Type" column of the tables is the type of the value you can write in the settings file. Furler warns about a value of another type and does not use it.
+The types are `string`, `int`, `float` (decimal number), `bool`, and `table`. A type with `[]` is an array.
+Where types are separated by commas, you can write any of them. `(string, table)[]` is an array that can mix strings and tables.
 
-| Key                                    | Type                       | Description                              | Default         |
-|----------------------------------------|----------------------------|------------------------------------------|-----------------|
-| `default` of `[indexes]`               | String                     | Name of the index used at startup        | The first index |
-| `exclude` of `[indexes]`               | Array of strings or tables | Shared exclusions (see below)            | none            |
-| `name` of `[[indexes.index]]`          | String                     | Name of the index (required)             | none            |
-| `search_target` of `[[indexes.index]]` | String                     | `"name"` or `"path"`                     | `"name"`        |
-| `paths` of `[[indexes.index]]`         | Array of strings or tables | Files to register (see below)            | none            |
-| `definition` of `[[indexes.index]]`    | Array of tables            | Registration with conditions (see below) | none            |
+| Key                                    | Type              | Description                              | Default         |
+|----------------------------------------|-------------------|------------------------------------------|-----------------|
+| `default` of `[indexes]`               | string            | Name of the index used at startup        | The first index |
+| `exclude` of `[indexes]`               | (string, table)[] | Shared exclusions (see below)            | none            |
+| `name` of `[[indexes.index]]`          | string            | Name of the index (required)             | none            |
+| `search_target` of `[[indexes.index]]` | string            | `"name"` or `"path"`                     | `"name"`        |
+| `paths` of `[[indexes.index]]`         | (string, table)[] | Files to register (see below)            | none            |
+| `definition` of `[[indexes.index]]`    | table[]           | Registration with conditions (see below) | none            |
 
 You can register files with `paths`, with `[[indexes.index.definition]]`, or with both.
 
@@ -181,17 +183,17 @@ Write `paths` with long names (`Program Files`), not short 8.3 names (such as `P
 
 `[[indexes.index.definition]]` specifies, for each directory, the conditions for the files to register.
 
-| Key            | Type                       | Description                                                      | Default  |
-|----------------|----------------------------|------------------------------------------------------------------|----------|
-| `dir`          | String                     | Directory to scan (required)                                     | none     |
-| `include`      | Array of strings or tables | Patterns of files to register. If omitted, all files             | all      |
-| `exclude`      | Array of strings or tables | Patterns to exclude. Takes priority over `include`               | none     |
-| `match_target` | String                     | What the patterns match: `"name"` (name) or `"path"` (full path) | `"name"` |
-| `recurse`      | Boolean                    | Scan subfolders                                                  | `true`   |
-| `hidden`       | Boolean                    | Include hidden files                                             | `true`   |
-| `system`       | Boolean                    | Include system files                                             | `false`  |
-| `follow_links` | Boolean                    | Follow junctions and symbolic links (see the note)               | `false`  |
-| `include_dirs` | Boolean                    | Include the folders themselves                                   | `false`  |
+| Key            | Type              | Description                                                      | Default  |
+|----------------|-------------------|------------------------------------------------------------------|----------|
+| `dir`          | string            | Directory to scan (required)                                     | none     |
+| `include`      | (string, table)[] | Patterns of files to register. If omitted, all files             | all      |
+| `exclude`      | (string, table)[] | Patterns to exclude. Takes priority over `include`               | none     |
+| `match_target` | string            | What the patterns match: `"name"` (name) or `"path"` (full path) | `"name"` |
+| `recurse`      | bool              | Scan subfolders                                                  | `true`   |
+| `hidden`       | bool              | Include hidden files                                             | `true`   |
+| `system`       | bool              | Include system files                                             | `false`  |
+| `follow_links` | bool              | Follow junctions and symbolic links (see the note)               | `false`  |
+| `include_dirs` | bool              | Include the folders themselves                                   | `false`  |
 
 `dir` does not take an array (Furler warns and does not use that definition). For several folders, write several `[[indexes.index.definition]]` tables, or list them in `paths`. `name` is a key of the index (`[[indexes.index]]`); inside a definition it is ignored with a warning.
 
@@ -226,12 +228,12 @@ exclude = [
 
 `[hotkey] keys` lists the keys that show the window (default `Win+Ctrl+I`, written `"W-C-i"`). Keys are written the same way as key bindings (see "Key bindings"). A key needs at least one of `Ctrl`, `Alt`, and `Win` (`C-`, `A-`, `W-`).
 
-| Key                 | Type             | Description                                    | Default     |
-|---------------------|------------------|------------------------------------------------|-------------|
-| `keys`              | Array of strings | Keys that show the window                      | `["W-C-i"]` |
-| `hook_keys`         | Array of strings | Keys received with a keyboard hook (see below) | `[]`        |
-| `win_tap_guard`     | String           | `"off"`, `"swallow"`, `"mask"` (see below)     | `"off"`     |
-| `win_tap_window_ms` | Integer          | 10 to 2000 (see below)                         | `200`       |
+| Key                 | Type     | Description                                    | Default     |
+|---------------------|----------|------------------------------------------------|-------------|
+| `keys`              | string[] | Keys that show the window                      | `["W-C-i"]` |
+| `hook_keys`         | string[] | Keys received with a keyboard hook (see below) | `[]`        |
+| `win_tap_guard`     | string   | `"off"`, `"swallow"`, `"mask"` (see below)     | `"off"`     |
+| `win_tap_window_ms` | int      | 10 to 2000 (see below)                         | `200`       |
 
 A key that Windows or another application already uses, and so cannot be registered in `keys` (the warning shows `error 1409`), such as `Win+A` (`"W-a"`), goes in `hook_keys`. Furler receives `hook_keys` with a keyboard hook, and does not use a hook when the list is empty. The hook does not work while a window with administrator rights is in front. To call Furler only with `hook_keys` (without the default `Ctrl+Win+I`), write `keys = []` together with at least one valid `hook_keys` key; Furler accepts this without a warning.
 
@@ -410,13 +412,13 @@ Furler splits the search text into words at half-width spaces and finds the item
 
 `[search]` specifies the search methods and the limits of the search text.
 
-| Key                   | Type             | Description                                             | Default                              | Notes                                     |
-|-----------------------|------------------|---------------------------------------------------------|--------------------------------------|-------------------------------------------|
-| `modes`               | Array of strings | Array of search methods. The first is the default       | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
-| `max_query_chars`     | Integer          | Maximum number of characters in the search text         | `1024`                               | 1 to 1024                                 |
-| `regex_and`           | String           | AND behavior of the regular expression mode             | `"off"`                              | `"space"`, `"bracket_aware"` (see below)  |
-| `regex_and_max_terms` | Integer          | Maximum number of terms when `regex_and` is not `"off"` | `8`                                  | 1 to 1000                                 |
-| `kind_order`          | String           | The order in which result kinds are compared            | `"none"`                             | `"folders_first"`, `"files_first"`        |
+| Key                   | Type     | Description                                             | Default                              | Notes                                     |
+|-----------------------|----------|---------------------------------------------------------|--------------------------------------|-------------------------------------------|
+| `modes`               | string[] | Array of search methods. The first is the default       | `["substring", "wildcard", "regex"]` | `next_search_mode` switches in this order |
+| `max_query_chars`     | int      | Maximum number of characters in the search text         | `1024`                               | 1 to 1024                                 |
+| `regex_and`           | string   | AND behavior of the regular expression mode             | `"off"`                              | `"space"`, `"bracket_aware"` (see below)  |
+| `regex_and_max_terms` | int      | Maximum number of terms when `regex_and` is not `"off"` | `8`                                  | 1 to 1000                                 |
+| `kind_order`          | string   | The order in which result kinds are compared            | `"none"`                             | `"folders_first"`, `"files_first"`        |
 
 - The values of `modes` are `"substring"` (partial match), `"wildcard"` (wildcard), and `"regex"` (regular expression). You can reorder them and list only some. An empty array, an unknown name, or a duplicate is an error: Furler shows a warning and uses the default order
 - `regex_and` set to `"off"` makes the regular expression mode treat the whole search text (including half-width spaces) as one regular expression. `"space"` separates terms at half-width spaces and matches only names that match every term (write a space inside a term as `\x20`). `"bracket_aware"` works like `"space"`, but does not separate at a space inside `[ ]` or right after `\`
@@ -447,12 +449,12 @@ level = "warn"
 
 `[ui]` specifies how the window is displayed.
 
-| Key             | Type    | Description                                              | Default    |
-|-----------------|---------|----------------------------------------------------------|------------|
-| `close_on_blur` | Boolean | Closes the window when another window comes to the front | `false`    |
-| `style`         | String  | Appearance style (`"modern"`, `"classic"`; see below)    | `"modern"` |
-| `theme`         | String  | `"system"` (follows the OS), `"light"`, `"dark"`         | `"system"` |
-| `ime_live`      | Boolean | Updates the results during IME conversion too            | `false`    |
+| Key             | Type   | Description                                              | Default    |
+|-----------------|--------|----------------------------------------------------------|------------|
+| `close_on_blur` | bool   | Closes the window when another window comes to the front | `false`    |
+| `style`         | string | Appearance style (`"modern"`, `"classic"`; see below)    | `"modern"` |
+| `theme`         | string | `"system"` (follows the OS), `"light"`, `"dark"`         | `"system"` |
+| `ime_live`      | bool   | Updates the results during IME conversion too            | `false`    |
 
 
 #### Styles
@@ -485,14 +487,14 @@ level = "warn"
 
 `[ui.window]` specifies the position and border of the window. The background material and transparency are in `[ui.backdrop]` (below).
 
-| Key                 | Type    | Description                                                                       | Default              |
-|---------------------|---------|-----------------------------------------------------------------------------------|----------------------|
-| `remember_position` | Boolean | Remembers the position to which you moved the window, for each monitor            | `false`              |
-| `title_bar`         | Boolean | Shows the standard Windows title bar ("Furler" and the close button)              | `false`              |
-| `padding`           | Integer | Padding from the edge of the window to the content (0 to 64; in pixels at 96 DPI) | Depends on the style |
-| `border_width`      | Integer | Thickness of the border that Furler draws (0 to 8; 0 means no border)             | Depends on the style |
-| `gap`               | Integer | Gap between the input box, the list, and the status row (0 to 32)                 | Depends on the style |
-| `corner`            | String  | Corner shape (`"system"`, `"round"`, `"small"`, `"square"`)                       | Depends on the style |
+| Key                 | Type   | Description                                                                       | Default              |
+|---------------------|--------|-----------------------------------------------------------------------------------|----------------------|
+| `remember_position` | bool   | Remembers the position to which you moved the window, for each monitor            | `false`              |
+| `title_bar`         | bool   | Shows the standard Windows title bar ("Furler" and the close button)              | `false`              |
+| `padding`           | int    | Padding from the edge of the window to the content (0 to 64; in pixels at 96 DPI) | Depends on the style |
+| `border_width`      | int    | Thickness of the border that Furler draws (0 to 8; 0 means no border)             | Depends on the style |
+| `gap`               | int    | Gap between the input box, the list, and the status row (0 to 32)                 | Depends on the style |
+| `corner`            | string | Corner shape (`"system"`, `"round"`, `"small"`, `"square"`)                       | Depends on the style |
 
 - When you enable remembering the position, Furler saves the position to `%LOCALAPPDATA%\Furler\window_pos.toml`
 - `[ui.status] visible = false` hides the status row at the bottom of the window (search mode, index name, count, warnings). The window becomes shorter by that row. While it is hidden, warnings do not appear on screen and remain only in the log (`furler.log`). However, the row appears while there is a temporary message for it (the next item), except for `Starting...`. The default is `true`
@@ -505,13 +507,13 @@ level = "warn"
 
 `[ui.window.placement]` specifies the monitor on which the window appears, the size of the window, and its position. If you write nothing, the window appears as before: on the monitor of the active window, at half the width of the work area, centered horizontally, and with its top edge at 20 % of the work area height.
 
-| Key       | Type              | Description                                                                           | Default    |
-|-----------|-------------------|---------------------------------------------------------------------------------------|------------|
-| `monitor` | Integer or string | Monitor on which to show the window (`"active"`, `"cursor"`, or a number such as `2`) | `"active"` |
-| `width`   | Integer or string | Width of the window (`"auto"`, a pixel value, or a percentage such as `"60%"`)        | `"auto"`   |
-| `height`  | Integer or string | Height of the window (`"auto"`, a pixel value, or a percentage such as `"50%"`)       | `"auto"`   |
-| `left`    | Integer or string | Left edge of the window (`"center"`, a pixel value, or a percentage such as `"10%"`)  | `"center"` |
-| `top`     | Integer or string | Top edge of the window (`"center"`, a pixel value, or a percentage such as `"20%"`)   | `"20%"`    |
+| Key       | Type        | Description                                                                           | Default    |
+|-----------|-------------|---------------------------------------------------------------------------------------|------------|
+| `monitor` | int, string | Monitor on which to show the window (`"active"`, `"cursor"`, or a number such as `2`) | `"active"` |
+| `width`   | int, string | Width of the window (`"auto"`, a pixel value, or a percentage such as `"60%"`)        | `"auto"`   |
+| `height`  | int, string | Height of the window (`"auto"`, a pixel value, or a percentage such as `"50%"`)       | `"auto"`   |
+| `left`    | int, string | Left edge of the window (`"center"`, a pixel value, or a percentage such as `"10%"`)  | `"center"` |
+| `top`     | int, string | Top edge of the window (`"center"`, a pixel value, or a percentage such as `"20%"`)   | `"20%"`    |
 
 - `monitor`: `"active"` is the monitor of the foreground window when you call Furler. `"cursor"` is the monitor that has the mouse cursor (if Furler cannot get the cursor position, it uses `"active"`). A number `N` is the monitor whose display device name is `\\.\DISPLAYN`. The number is not always the same as the number that Windows shows in Settings > System > Display > Identify, and the primary monitor is not always number 1. Check the numbers with `furler-inspect.exe --monitors` (see below). If no monitor has the number, Furler uses the monitor of the active window and shows a warning once (until you reload the settings)
 - `width`: `"auto"` is 50 % of the work area width, within 640 to 1,100 pixels at 96 DPI. A pixel value (320 to 7,680) is in pixels at 96 DPI, and Furler scales it to the DPI of the monitor. A percentage (20 % to 100 %) is a percentage of the work area width
@@ -567,14 +569,14 @@ scrollbar = true
 
 `[ui.icons]` specifies the icons.
 
-| Key             | Type              | Description                                                            | Default                            |
-|-----------------|-------------------|------------------------------------------------------------------------|------------------------------------|
-| `enabled`       | Boolean           | Shows icons                                                            | `true`                             |
-| `size`          | Integer or string | Icon size (`"auto"`, or 12 to 64)                                      | `"auto"`                           |
-| `min_size`      | Integer           | Minimum size when `"auto"` (12 to 64)                                  | `16`                               |
-| `scaling`       | String            | How icons are reduced (see below)                                      | `"smooth_cached"`                  |
-| `cache_entries` | Integer           | Number of reduced icons kept in memory (32 to 65536)                   | `256`                              |
-| `cache_dir`     | String            | Where reduced icons are saved (a path that starts with a drive letter) | `%LOCALAPPDATA%\Furler\icon_cache` |
+| Key             | Type        | Description                                                            | Default                            |
+|-----------------|-------------|------------------------------------------------------------------------|------------------------------------|
+| `enabled`       | bool        | Shows icons                                                            | `true`                             |
+| `size`          | int, string | Icon size (`"auto"`, or 12 to 64)                                      | `"auto"`                           |
+| `min_size`      | int         | Minimum size when `"auto"` (12 to 64)                                  | `16`                               |
+| `scaling`       | string      | How icons are reduced (see below)                                      | `"smooth_cached"`                  |
+| `cache_entries` | int         | Number of reduced icons kept in memory (32 to 65536)                   | `256`                              |
+| `cache_dir`     | string      | Where reduced icons are saved (a path that starts with a drive letter) | `%LOCALAPPDATA%\Furler\icon_cache` |
 
 - `size = "auto"` uses the largest standard size (16, 20, 24, 32, 40, 48, 64) that is not above the text height of the list. It does not go below `min_size`
 
@@ -596,10 +598,10 @@ For kinds whose icon is decided only by the extension association (such as `.txt
 
 `[ui.warnings]` specifies the "some folders cannot be read" warning.
 
-| Key                  | Type    | Description                                                 | Default |
-|----------------------|---------|-------------------------------------------------------------|---------|
-| `unreadable`         | Boolean | Shows the "some folders cannot be read" warning             | `true`  |
-| `unreadable_seconds` | Integer | Seconds to show that warning (0 to 3600; 0: until resolved) | `10`    |
+| Key                  | Type | Description                                                 | Default |
+|----------------------|------|-------------------------------------------------------------|---------|
+| `unreadable`         | bool | Shows the "some folders cannot be read" warning             | `true`  |
+| `unreadable_seconds` | int  | Seconds to show that warning (0 to 3600; 0: until resolved) | `10`    |
 
 The "some folders cannot be read" warning does not show folder paths. The log keeps up to 20 paths regardless of the value of `[ui.warnings] unreadable` (`scan.skipped_folder`).
 
@@ -608,12 +610,12 @@ The "some folders cannot be read" warning does not show folder paths. The log ke
 
 `[ui.backdrop]` specifies the background material and transparency.
 
-| Key                  | Type    | Description                                                                                                                   | Default  |
-|----------------------|---------|-------------------------------------------------------------------------------------------------------------------------------|----------|
-| `type`               | String  | Background material (`"none"`, `"mica"`, `"acrylic"`, `"mica_alt"`) or transparency (`"transparent"`, `"layered"`; see below) | `"none"` |
-| `background_opacity` | Integer | Overall default opacity of the backgrounds (0 to 100 %; see below)                                                            | none     |
-| `margin_opacity`     | Integer | Overall default opacity of the margin backgrounds (0 to 100 %; see below)                                                     | none     |
-| `window_opacity`     | Integer | Opacity of the whole window for `type = "layered"` (10 to 100 %)                                                              | `80`     |
+| Key                  | Type   | Description                                                                                                                   | Default  |
+|----------------------|--------|-------------------------------------------------------------------------------------------------------------------------------|----------|
+| `type`               | string | Background material (`"none"`, `"mica"`, `"acrylic"`, `"mica_alt"`) or transparency (`"transparent"`, `"layered"`; see below) | `"none"` |
+| `background_opacity` | int    | Overall default opacity of the backgrounds (0 to 100 %; see below)                                                            | none     |
+| `margin_opacity`     | int    | Overall default opacity of the margin backgrounds (0 to 100 %; see below)                                                     | none     |
+| `window_opacity`     | int    | Opacity of the whole window for `type = "layered"` (10 to 100 %)                                                              | `80`     |
 
 The values of `type` differ as follows.
 
@@ -648,15 +650,15 @@ While a background material or `"transparent"` (`[ui.backdrop] type`) is in use,
 - Margins are the padding at the edge of the window (`padding`) and the gaps between parts (`gap`). The upper and lower sections each take half of a gap. The inner padding of the input box (`padding_x`, `padding_y`) belongs to the inside of the input box
 - While the status row is hidden, the list section extends to the bottom
 
-| Key                                                          | Type    | Part                         | When not specified                                                                          |
-|--------------------------------------------------------------|---------|------------------------------|---------------------------------------------------------------------------------------------|
-| `[ui.backdrop] background_opacity`                           | Integer | Overall default inside areas | The style default (below)                                                                   |
-| `[ui.backdrop] margin_opacity`                               | Integer | Overall default of margins   | `[ui.backdrop] background_opacity`                                                          |
-| `[ui.input] background_opacity`                              | Integer | Inside the input box         | The overall default                                                                         |
-| `[ui.list] background_opacity`                               | Integer | Inside the list              | The overall default                                                                         |
-| `[ui.status] background_opacity`                             | Integer | Inside the status row        | The overall default                                                                         |
-| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | Integer | Margin of each section       | `[ui.backdrop] margin_opacity`                                                              |
-| `[ui.list.selection] background_opacity`                     | Integer | Selected row                 | `100` (for `modern` and `"transparent"`, the value of `background_opacity` if you wrote it) |
+| Key                                                          | Type | Part                         | When not specified                                                                          |
+|--------------------------------------------------------------|------|------------------------------|---------------------------------------------------------------------------------------------|
+| `[ui.backdrop] background_opacity`                           | int  | Overall default inside areas | The style default (below)                                                                   |
+| `[ui.backdrop] margin_opacity`                               | int  | Overall default of margins   | `[ui.backdrop] background_opacity`                                                          |
+| `[ui.input] background_opacity`                              | int  | Inside the input box         | The overall default                                                                         |
+| `[ui.list] background_opacity`                               | int  | Inside the list              | The overall default                                                                         |
+| `[ui.status] background_opacity`                             | int  | Inside the status row        | The overall default                                                                         |
+| `margin_opacity` in `[ui.input]`, `[ui.list]`, `[ui.status]` | int  | Margin of each section       | `[ui.backdrop] margin_opacity`                                                              |
+| `[ui.list.selection] background_opacity`                     | int  | Selected row                 | `100` (for `modern` and `"transparent"`, the value of `background_opacity` if you wrote it) |
 
 - The defaults are `100` inside the input box and `0` for the margins. Inside the list and the status row, a light layer of the background color (`50` for light, `30` for dark) applies when a material or `"transparent"` is in use. `"classic"` and `"modern"` use the same layer
 - A background color does not change the opacity. If you write a background color but no opacity, the area keeps the default opacity above, and the material shows through the color. Write an opacity (for example `background_opacity = 100`) to paint the area opaque. This differs from version 0.1.x, where a background color made the area opaque. `furler-inspect --migrate-config` keeps the old look by adding `background_opacity = 100` where it is needed
@@ -680,12 +682,12 @@ margin_opacity = 0             # Only the margin around the list shows just the 
 
 `[ui.font]` specifies the overall font. You can specify it for each area with `[ui.input.font]`, `[ui.list.font]`, and `[ui.status.font]` (the input box, the result list, and the status row).
 
-| Key             | Type                       | Description                                                                                                        |
-|-----------------|----------------------------|--------------------------------------------------------------------------------------------------------------------|
-| `face`          | String or array of strings | A font name or an array of font names for alphanumeric characters and so on. Furler uses the first installed one   |
-| `cjk_face`      | String or array of strings | A font name or an array of font names for Japanese, Chinese, and Korean characters. If omitted, Furler uses `face` |
-| `size`          | Integer or decimal         | Size (in points; 6 to 72; decimals in steps of 0.1 such as `10.5` are allowed)                                     |
-| `same_as_input` | Boolean                    | `[ui.list.font]` only. With `true`, the list inherits `face` and `size` from the input box                         |
+| Key             | Type             | Description                                                                                                        |
+|-----------------|------------------|--------------------------------------------------------------------------------------------------------------------|
+| `face`          | string, string[] | A font name or an array of font names for alphanumeric characters and so on. Furler uses the first installed one   |
+| `cjk_face`      | string, string[] | A font name or an array of font names for Japanese, Chinese, and Korean characters. If omitted, Furler uses `face` |
+| `size`          | int, float       | Size (in points; 6 to 72; decimals in steps of 0.1 such as `10.5` are allowed)                                     |
+| `same_as_input` | bool             | `[ui.list.font]` only. With `true`, the list inherits `face` and `size` from the input box                         |
 
 - The input box (including the labels `Args:`, `Run:`, and `External Launcher:`) uses a single font. `[ui.input.font]` reads only `face` and `size` (`cjk_face` gets a warning as an unknown key)
 - Items you do not specify for an area are inherited, item by item, from the overall setting, the font of the style, and the OS font, in this order
@@ -714,16 +716,16 @@ cjk_face = ["Yu Gothic UI"]      # A different font for Japanese characters only
 
 | Key                | Type   | Description                             | Where you can specify it             |
 |--------------------|--------|-----------------------------------------|--------------------------------------|
-| `background`       | String | Background                              | Overall, input box, list, status row |
-| `foreground`       | String | Text                                    | Overall, input box, list, status row |
-| `dim`              | String | Inconspicuous text such as paths        | Overall, list, status row            |
-| `accent`           | String | Emphasis                                | Overall, list, status row            |
-| `mark`             | String | Marks and errors                        | Overall, list, status row            |
-| `border`           | String | Border                                  | Overall, input box                   |
-| `label`            | String | Label of the input box                  | Input box                            |
-| `caret`            | String | Caret of the input box                  | Input box                            |
-| `focus`            | String | Color of the line under the input box   | Input box                            |
-| `hover_background` | String | Background of the row under the pointer | List                                 |
+| `background`       | string | Background                              | Overall, input box, list, status row |
+| `foreground`       | string | Text                                    | Overall, input box, list, status row |
+| `dim`              | string | Inconspicuous text such as paths        | Overall, list, status row            |
+| `accent`           | string | Emphasis                                | Overall, list, status row            |
+| `mark`             | string | Marks and errors                        | Overall, list, status row            |
+| `border`           | string | Border                                  | Overall, input box                   |
+| `label`            | string | Label of the input box                  | Input box                            |
+| `caret`            | string | Caret of the input box                  | Input box                            |
+| `focus`            | string | Color of the line under the input box   | Input box                            |
+| `hover_background` | string | Background of the row under the pointer | List                                 |
 
 - You can specify the background of the input box separately from the background of the list
 - The colors of the selected row are in `[ui.list.selection]` (`background`, `foreground`, `indicator_color`; see "Matching Windows colors")
@@ -789,16 +791,16 @@ The three examples above are separate settings (do not write the same tables on 
 
 Write padding and gap values in pixels at 96 DPI. They scale with the DPI of the monitor. For a value out of range, Furler uses the inherited value (the default of the style) for that item only and shows a warning. The defaults below are the values of `"modern"`, and the values of `"classic"` are in parentheses.
 
-| Key                                       | Type              | Description                                                                              | Range and default            |
-|-------------------------------------------|-------------------|------------------------------------------------------------------------------------------|------------------------------|
-| `[ui.input] border_width`                 | Integer           | Thickness of the border of the input box                                                 | 0 to 8, `1` (`1`)            |
-| `[ui.input] padding_x`, `padding_y`       | Integer           | Inner padding of the input box, horizontal and vertical                                  | 0 to 32, `8`, `8` (`6`, `6`) |
-| `[ui.input] label_gap`                    | Integer           | Gap between the label (`Args: ...`, `Run:`, `External Launcher: ...`) and the typed text | 0 to 32, `8` (`8`)           |
-| `[ui.list] row_padding`                   | Integer           | Top and bottom padding of a result row                                                   | 0 to 16, `4` (`3`)           |
-| `[ui.list] line_spacing`                  | Integer           | Line spacing of the list (added to the text height)                                      | 0 to 32, `8` (`6`)           |
-| `[ui.list] row_height`                    | Integer or string | Height of one result                                                                     | 12 to 128, `"auto"`          |
-| `[ui.input] height`                       | Integer or string | Height of the input box (including the border)                                           | 16 to 128, `"auto"`          |
-| `[ui.status] row_padding`, `line_spacing` | Integer           | Top and bottom padding and line spacing of the status row                                | `4`, `8` (`3`, `6`)          |
+| Key                                       | Type        | Description                                                                              | Range and default            |
+|-------------------------------------------|-------------|------------------------------------------------------------------------------------------|------------------------------|
+| `[ui.input] border_width`                 | int         | Thickness of the border of the input box                                                 | 0 to 8, `1` (`1`)            |
+| `[ui.input] padding_x`, `padding_y`       | int         | Inner padding of the input box, horizontal and vertical                                  | 0 to 32, `8`, `8` (`6`, `6`) |
+| `[ui.input] label_gap`                    | int         | Gap between the label (`Args: ...`, `Run:`, `External Launcher: ...`) and the typed text | 0 to 32, `8` (`8`)           |
+| `[ui.list] row_padding`                   | int         | Top and bottom padding of a result row                                                   | 0 to 16, `4` (`3`)           |
+| `[ui.list] line_spacing`                  | int         | Line spacing of the list (added to the text height)                                      | 0 to 32, `8` (`6`)           |
+| `[ui.list] row_height`                    | int, string | Height of one result                                                                     | 12 to 128, `"auto"`          |
+| `[ui.input] height`                       | int, string | Height of the input box (including the border)                                           | 16 to 128, `"auto"`          |
+| `[ui.status] row_padding`, `line_spacing` | int         | Top and bottom padding and line spacing of the status row                                | `4`, `8` (`3`, `6`)          |
 
 - If you omit `[ui.input] border_width`, the default of the style applies. `[ui.window] border_width` does not change the border of the input box. The ranges of `[ui.status]` are the same as those of `[ui.list]`
 
@@ -883,15 +885,15 @@ elements = [
 
 `icon` and `fill` have no key besides `type`. `space` has only `width`. The other types have the following keys.
 
-| Key                                     | Type            | Description                                                          | Value                            | Default |
-|-----------------------------------------|-----------------|----------------------------------------------------------------------|----------------------------------|---------|
-| `color`                                 | String          | Color                                                                | `"dim"`, `"accent"`, `"#RRGGBB"` | none    |
-| `bold`, `italic`, `underline`, `strike` | Boolean         | Applies bold, italic, underline, or strikethrough                    | `true`                           | none    |
-| `styles`                                | Array of tables | Array of rules that decorate part of the text under conditions       | Array of rules                   | none    |
-| `prefix`, `suffix`                      | String          | Strings shown before and after the value, only when there is a value | String                           | none    |
-| `max_width`                             | Integer         | Maximum number of columns. Furler abbreviates the excess             | 1 to 100000                      | none    |
-| `ellipsis`                              | String          | Abbreviation mark                                                    | String                           | `"…"`  |
-| `truncate`                              | String          | Where to abbreviate                                                  | `"end"`, `"start"`, `"middle"`   | `"end"` |
+| Key                                     | Type    | Description                                                          | Value                            | Default |
+|-----------------------------------------|---------|----------------------------------------------------------------------|----------------------------------|---------|
+| `color`                                 | string  | Color                                                                | `"dim"`, `"accent"`, `"#RRGGBB"` | none    |
+| `bold`, `italic`, `underline`, `strike` | bool    | Applies bold, italic, underline, or strikethrough                    | `true`                           | none    |
+| `styles`                                | table[] | Array of rules that decorate part of the text under conditions       | Array of rules                   | none    |
+| `prefix`, `suffix`                      | string  | Strings shown before and after the value, only when there is a value | String                           | none    |
+| `max_width`                             | int     | Maximum number of columns. Furler abbreviates the excess             | 1 to 100000                      | none    |
+| `ellipsis`                              | string  | Abbreviation mark                                                    | String                           | `"…"`  |
+| `truncate`                              | string  | Where to abbreviate                                                  | `"end"`, `"start"`, `"middle"`   | `"end"` |
 
 - `"dim"` for `color` is the inconspicuous color, and `"accent"` is the emphasis color
 - For a `name` element, only `truncate = "end"` is valid, so that the extension stays. With `"start"` or `"middle"`, Furler discards the whole format, uses the default, and shows a warning (`ui.row_invalid`)
@@ -902,11 +904,11 @@ With the following keys, `kind` can change the string for each kind. Furler conc
 
 | Key      | Type   | Kind                                       | Default |
 |----------|--------|--------------------------------------------|---------|
-| `dir`    | String | Folder                                     | `"\\"`  |
-| `link`   | String | Symbolic link, junction                    | `"@"`   |
-| `system` | String | File with the system attribute             | `""`    |
-| `cloud`  | String | File whose content is not local (OneDrive) | `""`    |
-| `file`   | String | File to which none of the above applies    | `""`    |
+| `dir`    | string | Folder                                     | `"\\"`  |
+| `link`   | string | Symbolic link, junction                    | `"@"`   |
+| `system` | string | File with the system attribute             | `""`    |
+| `cloud`  | string | File whose content is not local (OneDrive) | `""`    |
+| `file`   | string | File to which none of the above applies    | `""`    |
 
 ```toml
 [[ui.list.line]]
@@ -949,13 +951,13 @@ elements = [
 
 The keys of a rule are as follows.
 
-| Key                                     | Type    | Description                                                     | Value                                               | Default |
-|-----------------------------------------|---------|-----------------------------------------------------------------|-----------------------------------------------------|---------|
-| `match`                                 | String  | The range the rule applies to                                   | `"all"`, `"ext"`, `"stem"`, `"hit"`, `"regex"`      | `"all"` |
-| `pattern`                               | String  | Regular expression, required for `match = "regex"`              | Regular expression (up to 128 characters)           | none    |
-| `when`                                  | Table   | Condition on the items the rule applies to                      | `dir`, `link`, `system`, `cloud`, `pinned`, `index` | none    |
-| `bold`, `italic`, `underline`, `strike` | Boolean | `true` applies it, and `false` cancels an earlier specification | `true`, `false`                                     | none    |
-| `color`                                 | String  | Color                                                           | `"dim"`, `"accent"`, `"#RRGGBB"`, `"default"`       | none    |
+| Key                                     | Type   | Description                                                     | Value                                               | Default |
+|-----------------------------------------|--------|-----------------------------------------------------------------|-----------------------------------------------------|---------|
+| `match`                                 | string | The range the rule applies to                                   | `"all"`, `"ext"`, `"stem"`, `"hit"`, `"regex"`      | `"all"` |
+| `pattern`                               | string | Regular expression, required for `match = "regex"`              | Regular expression (up to 128 characters)           | none    |
+| `when`                                  | table  | Condition on the items the rule applies to                      | `dir`, `link`, `system`, `cloud`, `pinned`, `index` | none    |
+| `bold`, `italic`, `underline`, `strike` | bool   | `true` applies it, and `false` cancels an earlier specification | `true`, `false`                                     | none    |
+| `color`                                 | string | Color                                                           | `"dim"`, `"accent"`, `"#RRGGBB"`, `"default"`       | none    |
 
 The values of `match` are as follows.
 
@@ -969,14 +971,14 @@ The values of `match` are as follows.
 
 The conditions of `when` are as follows. The rule applies only to an item that satisfies all the conditions you write.
 
-| Condition | Type    | Description                                         |
-|-----------|---------|-----------------------------------------------------|
-| `dir`     | Boolean | `true` for a folder, `false` for a file             |
-| `link`    | Boolean | Junction, symbolic link                             |
-| `system`  | Boolean | System attribute                                    |
-| `cloud`   | Boolean | The content is not local (OneDrive and so on)       |
-| `pinned`  | Boolean | Pinned                                              |
-| `index`   | String  | Name of the index being searched (case-insensitive) |
+| Condition | Type   | Description                                         |
+|-----------|--------|-----------------------------------------------------|
+| `dir`     | bool   | `true` for a folder, `false` for a file             |
+| `link`    | bool   | Junction, symbolic link                             |
+| `system`  | bool   | System attribute                                    |
+| `cloud`   | bool   | The content is not local (OneDrive and so on)       |
+| `pinned`  | bool   | Pinned                                              |
+| `index`   | string | Name of the index being searched (case-insensitive) |
 
 - `pattern` is case-insensitive (you cannot write `(?-i)` to turn case sensitivity back on, and the `x` flag such as `(?x)` is not accepted)
 - `"default"` for `color` cancels an earlier color specification
@@ -1041,13 +1043,13 @@ There are four operations that open a target with an external application or wit
 
 The keys of `[[launch.apps]]` are as follows.
 
-| Key     | Type             | Description                 | Default                              | Notes                                                          |
-|---------|------------------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
-| `name`  | String           | Name (required)             | none                                 | Becomes the value in `[keys.apps]`                             |
-| `exe`   | String           | Executable (required)       | none                                 | Expands `%NAME%`. A bare name is searched in `PATH`            |
-| `args`  | Array of strings | Array of argument strings   | none                                 | One argument per element. If omitted, starts without arguments |
-| `dir`   | String           | Working directory           | Parent directory of the first target | none                                                           |
-| `kinds` | String           | Kinds of targets it accepts | `"any"`                              | `"files"`, `"folders"`                                         |
+| Key     | Type     | Description                 | Default                              | Notes                                                          |
+|---------|----------|-----------------------------|--------------------------------------|----------------------------------------------------------------|
+| `name`  | string   | Name (required)             | none                                 | Becomes the value in `[keys.apps]`                             |
+| `exe`   | string   | Executable (required)       | none                                 | Expands `%NAME%`. A bare name is searched in `PATH`            |
+| `args`  | string[] | Array of argument strings   | none                                 | One argument per element. If omitted, starts without arguments |
+| `dir`   | string   | Working directory           | Parent directory of the first target | none                                                           |
+| `kinds` | string   | Kinds of targets it accepts | `"any"`                              | `"files"`, `"folders"`                                         |
 
 - `name` must be unique. A definition with no name or a duplicate name is disabled with a warning. `open` and `cmd` are reserved names that point to the built-in methods in `methods`, so you cannot use them (Furler disables such a definition with a warning)
 - If `exe` does not exist, Furler shows a warning but keeps the definition valid and checks again when it runs
@@ -1098,10 +1100,10 @@ ext = ["bat", "cmd"]
 methods = ["cmd"]
 ```
 
-| Key       | Type                       | Description                                                                                                                             | Default | Notes                       |
-|-----------|----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------|
-| `ext`     | String or array of strings | Extension (required)                                                                                                                    | none    | Write without a dot         |
-| `methods` | Array of strings           | Array of the methods to start with (required). Each element is the built-in `open` or `cmd`, or the `name` of a `[[launch.apps]]` entry | none    | `[]` disables the extension |
+| Key       | Type             | Description                                                                                                                             | Default | Notes                       |
+|-----------|------------------|-----------------------------------------------------------------------------------------------------------------------------------------|---------|-----------------------------|
+| `ext`     | string, string[] | Extension (required)                                                                                                                    | none    | Write without a dot         |
+| `methods` | string[]         | Array of the methods to start with (required). Each element is the built-in `open` or `cmd`, or the `name` of a `[[launch.apps]]` entry | none    | `[]` disables the extension |
 
 > **Important:** An extension you write in `[[launch.extensions]]` uses only the `methods` you write. Furler does not keep the built-in default method for it. To keep `open` for `exe` and add `Bz`, write `methods = ["open", "Bz"]`.
 
